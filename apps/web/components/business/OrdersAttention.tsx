@@ -30,10 +30,12 @@ export function OrdersAttention() {
     const visible = () => { if (!document.hidden) void attention.reload(); };
     document.addEventListener('visibilitychange', visible);
     window.addEventListener('boat:orders-changed', visible);
+    window.addEventListener('boat:dashboard-refresh',visible);
     return () => {
       clearInterval(interval);
       document.removeEventListener('visibilitychange', visible);
       window.removeEventListener('boat:orders-changed', visible);
+      window.removeEventListener('boat:dashboard-refresh',visible);
     };
   }, [allowed, attention.reload]);
   const counts = useMemo(() => new Map(
