@@ -83,10 +83,10 @@ export function KnowledgeSourceEditor({
       '/ai/knowledge/' + id + '/edit',
     );
     setExtractions(await api<Extraction[]>('/ai/knowledge/' + id + '/extractions'));
+    await loadHistory(1);
     setFile(null);setLoadError(false);setExtractedPreview('');
     setSnapshot(JSON.stringify([result.source.title,result.source.content??'',result.source.source_ref??'',parseFaq(result.source.content??'')]));
     setSource(result.source);
-    await loadHistory(1);
     fill(result.source);
   }
   useEffect(() => {
