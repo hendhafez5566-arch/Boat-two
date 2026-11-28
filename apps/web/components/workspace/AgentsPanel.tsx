@@ -98,6 +98,7 @@ export default function Agents() {
 
   const blankAgent = {
     id: '',
+    revision:0,
     name: '',
     instructions: '',
     providerId: '',
