@@ -83,7 +83,8 @@ export class AiController {
   @Roles('owner', 'admin')
   @Put('settings')
   save(@Req() req: AuthedRequest, @Body() body: unknown) {
-    return this.ai.saveSettings(req.user.tenantId, parse(settingsSchema, body));
+    const {revision,...settings}=parse(settingsSchema.extend({revision:z.number().int().min(0)}),body);
+    return this.ai.saveSettings(req.user.tenantId,settings,revision);
   }
 
   @Get('usage')
