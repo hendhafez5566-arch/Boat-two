@@ -223,7 +223,7 @@ export default function Inbox() {
       setListError(false);
       setItems(r.items);
       setNextBefore(r.nextCursor);
-    } catch (e: any) {
+    } catch {
       if (currentQuery.current === qs&&request===listGeneration.current){setListError(true);}
     } finally {
       if (currentQuery.current === qs&&request===listGeneration.current) setListLoading(false);
@@ -384,7 +384,7 @@ export default function Inbox() {
 
   // تحديثات لحظية
   const timer = useRef<ReturnType<typeof setTimeout>>();
-  useEffect(()=>()=>{if(timer.current)clearTimeout(timer.current);},[]);
+  useEffect(()=>()=>{if(timer.current)clearTimeout(timer.current);++listGeneration.current;++openGeneration.current;},[]);
   const refreshSoon = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
