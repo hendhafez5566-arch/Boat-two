@@ -70,7 +70,7 @@ function SequenceWorkspace({
 }) {
   const { t } = useLocale();
   const channels = useData<{ id: string; name: string; type: string }[]>('/channels', []);
-  const workspace=useData<{settings?:{timezone?:string}}>('/workspace',{});
+  const workspace=useData<{tenant?:{settings?:{timezone?:string}}}>('/workspace',{});
   const [cur, setCur] = useState<Seq | null>(null);
   const [stats, setStats] = useState<Stats>({});
   const [msg, setMsg] = useState('');
@@ -280,7 +280,7 @@ function SequenceWorkspace({
           onOpen={(id) => void open(id)}
           onCreate={() => {
             setMsg('');setSuccess(false);setFieldErrors([]);setCondFor(null);
-            const next={...blank(eligibleChannels[0]?.id),timezone:workspace.data.settings?.timezone||'UTC'};setCur(next);setSavedSnapshot(JSON.stringify(next));
+            const next={...blank(eligibleChannels[0]?.id),timezone:workspace.data.tenant?.settings?.timezone||'UTC'};setCur(next);setSavedSnapshot(JSON.stringify(next));
           }}
         />
       </div>
