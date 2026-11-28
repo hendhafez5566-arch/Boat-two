@@ -266,6 +266,13 @@ export class KnowledgeService {
       return { source, history };
     });
   }
+  revisionIndex(tenant: string,id: string,page: number,limit: number) {
+    return this.db.withTenant(tenant,async c=>{
+      const total=Number((await c.query('SELECT count(*)::int AS n FROM knowledge_revisions WHERE source_id=$1',[id])).rows[0].n);
+      const items=(await c.query('SELECT revision,title,actor_id,created_at FROM knowledge_revisions WHERE source_id=$1 ORDER BY revision DESC LIMIT $2 OFFSET $3',[id,limit,(page-1)*limit])).rows;
+      return {items,total};
+    });
+  }
   revisionDetails(tenant: string, id: string, revision: number) {
     return this.db.withTenant(tenant, async (c) => {
       const row = (
