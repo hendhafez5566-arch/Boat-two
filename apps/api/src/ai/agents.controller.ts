@@ -56,6 +56,24 @@ export class AgentsController {
       ).rows,
     }));
   }
+  @Get('runs/index') runsIndex(@Req() r:AuthedRequest,@Query() query:unknown){
+    const q=parse(z.object({q:z.string().trim().max(200).default(''),status:z.string().max(40).default(''),page:z.coerce.number().int().min(1).max(100000).default(1),limit:z.coerce.number().int().min(1).max(100).default(25)}),query);
+    return this.db.withTenant(r.user.tenantId,async c=>{
+      const where=" WHERE ($1='' OR status=$1) AND ($2='' OR strpos(lower(COALESCE(model,'')),lower($2))>0 OR strpos(id::text,lower($2))>0 OR strpos(COALESCE(agent_id::text,''),lower($2))>0)";
+      const total=Number((await c.query('SELECT count(*)::int AS n FROM ai_runs'+where,[q.status,q.q])).rows[0].n);
+      const items=(await c.query('SELECT id,agent_id,input_tokens,output_tokens,cost_microusd,model,status,error,created_at,provider_id,input_rate_microusd,output_rate_microusd FROM ai_runs'+where+' ORDER BY created_at DESC,id DESC LIMIT $3 OFFSET $4',[q.status,q.q,q.limit,(q.page-1)*q.limit])).rows;
+      return {items,total};
+    });
+  }
+  @Get('models/index') modelsIndex(@Req() r:AuthedRequest,@Query() query:unknown){
+    const q=parse(z.object({q:z.string().trim().max(200).default(''),page:z.coerce.number().int().min(1).max(100000).default(1),limit:z.coerce.number().int().min(1).max(100).default(25)}),query);
+    return this.db.withTenant(r.user.tenantId,async c=>{
+      const from=" FROM ai_model_versions v JOIN ai_providers p ON p.id=v.provider_id WHERE ($1='' OR strpos(lower(p.name||' '||v.model||' '||v.kind),lower($1))>0)";
+      const total=Number((await c.query('SELECT count(*)::int AS n'+from,[q.q])).rows[0].n);
+      const items=(await c.query('SELECT v.*,p.name AS provider_name,p.retired_at,p.enabled'+from+' ORDER BY v.created_at DESC,v.id DESC LIMIT $2 OFFSET $3',[q.q,q.limit,(q.page-1)*q.limit])).rows;
+      return {items,total};
+    });
+  }
   @Get('models') models(@Req() r: AuthedRequest) {
     return this.db.withTenant(
       r.user.tenantId,
