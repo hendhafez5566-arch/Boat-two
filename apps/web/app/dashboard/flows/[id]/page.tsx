@@ -238,6 +238,7 @@ function Editor({ id }: { id: string }) {
   const [statsAvailable, setStatsAvailable] = useState({ nodes: false, buttons: false });
   const [btnDims, setBtnDims] = useState<Record<string, { width: number; height: number }>>({});
   const [seqInfo, setSeqInfo] = useState<Record<string, SeqInfo>>({});
+  const [sequenceLoadError,setSequenceLoadError]=useState(false),[sequenceAttempt,setSequenceAttempt]=useState(0);
   useEffect(() => {
     let alive = true;
     api<
@@ -251,6 +252,7 @@ function Editor({ id }: { id: string }) {
     >('/sequences')
       .then((rows) => {
         if (!alive) return;
+        setSequenceLoadError(false);
         setSeqInfo(
           Object.fromEntries(
             rows.map((s) => [
@@ -265,11 +267,11 @@ function Editor({ id }: { id: string }) {
           ),
         );
       })
-      .catch(() => {});
+      .catch(() => {if(alive)setSequenceLoadError(true);});
     return () => {
       alive = false;
     };
-  }, []);
+  }, [sequenceAttempt]);
   useEffect(() => {
     let alive = true;
     const load = () =>
@@ -319,8 +321,11 @@ function Editor({ id }: { id: string }) {
       window.location.href = '/login';
       return;
     }
+    let active=true;
+    setLoaded(false);setChannelsLoaded(false);setRecovery(null);
     (async () => {
       const f = await api<any>(`/flows/${id}`);
+      if(!active)return;
       const g = toFlow(f.draft_graph);
       const localDraft = readFlowRecovery(id);
       const remoteContent = JSON.stringify({
@@ -350,10 +355,12 @@ function Editor({ id }: { id: string }) {
       });
       api<{ id: string; name: string; type: string }[]>('/channels')
         .then((rows) => {
+          if(!active)return;
           setChannels(rows);
           setChannelsLoaded(true);
         })
         .catch(() => {
+          if(!active)return;
           setChannelsLoaded(false);
           setMsg(
             t(
@@ -362,9 +369,8 @@ function Editor({ id }: { id: string }) {
             ),
           );
         });
-    })().catch(() =>
-      setMsg(t('تعذّر تحميل التدفق. أعد المحاولة.', 'Could not load the flow. Please retry.')),
-    );
+    })().catch(() => {if(active)setMsg(t('تعذّر تحميل التدفق. أعد المحاولة.', 'Could not load the flow. Please retry.'));});
+    return()=>{active=false;};
   }, [id, setNodes, setEdges]);
 
   // Stable handler: an inline onSelectionChange makes React Flow re-fire it on every
@@ -1753,6 +1759,7 @@ function Editor({ id }: { id: string }) {
           )}
         </div>
       )}
+      {sequenceLoadError&&<p className={styles.feedback} role="alert">{t('تعذر تحميل التسلسلات المرتبطة.','Could not load linked sequences.')} <button type="button" onClick={()=>setSequenceAttempt(n=>n+1)}>{t('إعادة المحاولة','Retry')}</button></p>}
       {!loaded && !msg && (
         <p className={styles.loading} role="status">
           {t('جارٍ تحميل التدفق…', 'Loading flow…')}
