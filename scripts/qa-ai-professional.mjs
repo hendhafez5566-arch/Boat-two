@@ -20,6 +20,8 @@ try{for(const language of ['ar','en'])for(const width of [390,1366]){
  await page.getByRole('spinbutton',{name:t('عدد رسائل السياق','Conversation history limit'),exact:true}).fill('8');
  let prompted=false;page.once('dialog',d=>{prompted=true;return d.dismiss();});await page.getByRole('link',{name:t('المساعدون والميزانية','Agents & budget'),exact:true}).click();assert.ok(prompted);
  await page.getByRole('button',{name:t('حفظ الإعدادات','Save settings'),exact:true}).click();await page.getByText(t('تم حفظ إعدادات المساعد.','Assistant settings saved.'),{exact:true}).waitFor();
+ const settings=await api('/ai/settings',token);assert.equal(settings.max_history,8);assert.ok(settings.revision>0);
+ await api('/ai/settings',token,{revision:settings.revision-1,max_history:12},'PUT',409);
  assert.equal((await api('/ai/settings',token)).max_history,8);
  await page.getByRole('navigation',{name:t('أقسام المساعد','Assistant sections')}).getByRole('button',{name:t('اختبار الرد','Test reply')}).click();
  await page.getByRole('textbox',{name:t('سؤال تجريبي','Test question'),exact:true}).fill('Synthetic question with no catalog match');
@@ -35,6 +37,8 @@ try{for(const language of ['ar','en'])for(const width of [390,1366]){
  page.once('dialog',d=>d.dismiss());await editor.getByRole('button',{name:t('إغلاق','Close'),exact:true}).click();await editor.waitFor();
  await editor.getByRole('button',{name:t('حفظ المساعد','Save agent'),exact:true}).click();await editor.waitFor({state:'hidden'});
  const agent=(await api('/agents',token)).agents.find(a=>a.name==='AI QA assistant');assert.ok(agent);assert.equal(agent.enabled,false);
+ await api('/agents/'+agent.id,token,{name:agent.name,revision:agent.revision},'PATCH');
+ await api('/agents/'+agent.id,token,{name:'Stale agent',revision:agent.revision},'PATCH',409);
  await page.getByRole('searchbox',{name:t('بحث المساعدين','Search assistants'),exact:true}).fill('nonexistent');
  await page.locator('[data-ai-empty=assistants]').waitFor();
  await page.getByRole('button',{name:t('مسح الفلاتر','Clear filters'),exact:true}).click();
