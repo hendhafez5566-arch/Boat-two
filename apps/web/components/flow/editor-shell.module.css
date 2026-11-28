@@ -1479,3 +1479,31 @@
 .zoomDock output { min-width: 45px; text-align: center; font-size: 13px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .zoomDock .zoomFit { padding-inline: 8px; font-size: 12px; }
 @media(max-width:700px){.zoomDock{bottom:12px;inset-inline-end:12px}.zoomDock button{min-width:36px;height:36px}}
+
+/* Floating conversation preview, independent of modal and inspector layout. */
+.previewChat {
+  position: absolute;
+  z-index: 45;
+  top: 100px;
+  bottom: 22px;
+  inset-inline-end: 18px;
+  width: min(460px, calc(100% - 90px));
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 1px solid #d4e1de;
+  border-radius: 24px;
+  background: #fff;
+  box-shadow: 0 16px 48px #193b4440, 0 3px 12px #193b4412;
+}
+.previewChat :global(.tp) { flex: 1 1 0; min-height: 0; }
+@media (max-width: 1000px) {
+  .previewChat { top: 100px; width: min(440px, calc(100% - 72px)); bottom: 14px; inset-inline-end: 12px; }
+}
+@media (max-width: 700px) {
+  .previewChat { top: 8px; bottom: 8px; inset-inline: 8px; width: auto; z-index: 60; border-radius: 16px; }
+}
+@media (max-height: 520px) and (min-width: 701px) {
+  .previewChat { top: 76px; bottom: 8px; }
+}
