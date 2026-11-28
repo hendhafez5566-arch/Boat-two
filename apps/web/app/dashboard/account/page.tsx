@@ -15,6 +15,7 @@ type Profile = { phone: string; address: string; timezone: string; language: str
 type User = {
   id: string;
   email: string;
+  email_verified_at?:string|null;
   full_name: string | null;
   account_profile: Partial<Profile>;
 };
@@ -150,6 +151,7 @@ export default function Account() {
                     <NavIcon name="mail" />
                     <input type="email" readOnly value={me.data?.user.email || ''} />
                   </span>
+                  {me.data&&<small>{me.data.user.email_verified_at?t('تم التحقق من البريد','Email verified'):<Link href="/account-email?kind=verify">{t('البريد غير مؤكد — تأكيد البريد','Email unverified — verify email')}</Link>}</small>}
                 </label>
                 <label>
                   {t('رقم واتساب', 'WHATSAPP MOBILE NUMBER')}
