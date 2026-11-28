@@ -67,7 +67,7 @@ export class SequencesService implements OnModuleInit, OnModuleDestroy {
                   s.stop_on_reply, jsonb_array_length(s.steps) AS step_count, s.updated_at,
                   (SELECT count(*)::int FROM sequence_enrollments e WHERE e.sequence_id = s.id AND e.status = 'active') AS active,
                   (SELECT count(*)::int FROM sequence_enrollments e WHERE e.sequence_id = s.id AND e.status = 'completed') AS completed
-             FROM sequences s JOIN channels ch ON ch.id = s.channel_id ORDER BY s.created_at DESC LIMIT 200`,
+             FROM sequences s JOIN channels ch ON ch.id = s.channel_id ORDER BY s.created_at DESC,s.id DESC`,
           )
         ).rows,
     );
