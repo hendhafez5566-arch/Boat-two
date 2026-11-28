@@ -899,7 +899,7 @@ function Editor({ id }: { id: string }) {
       const el = e.target as HTMLElement | null;
       if (
         el &&
-        (el.closest('dialog[open]') ||
+        (el.closest('dialog[open], #flow-preview-chat') ||
           /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) ||
           el.isContentEditable)
       )
