@@ -145,6 +145,7 @@ export function SubscriptionUsageProvider({ children }: { children: ReactNode })
     };
     document.addEventListener('visibilitychange', onVisibility);
     window.addEventListener('boat:crm-changed', queueRefresh);
+    window.addEventListener('boat:dashboard-refresh',queueRefresh);
     window.addEventListener('boat:crm-imported', queueRefresh);
     const onOffline = () => {
       setConnected(false);
@@ -160,6 +161,7 @@ export function SubscriptionUsageProvider({ children }: { children: ReactNode })
       window.removeEventListener('offline', onOffline);
       document.removeEventListener('visibilitychange', onVisibility);
       window.removeEventListener('boat:crm-changed', queueRefresh);
+      window.removeEventListener('boat:dashboard-refresh',queueRefresh);
       window.removeEventListener('boat:crm-imported', queueRefresh);
       requestRefresh.current = () => {};
     };
