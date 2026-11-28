@@ -436,6 +436,19 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
     ...fields.data.map((field) => ['attribute:' + field.key, field.label]),
     ['attributes', t('كل بيانات الحقول المخصصة', 'All custom field data')],
   ];
+  async function queueLargeExport(){
+    if(!canManage||exportPending.current)return;
+    exportPending.current=true;setExporting(true);setExportError('');
+    try{
+      const filters=Object.fromEntries(filter);
+      filters.q=searchDraft;
+      const job=await api<{id:string;total:number}>('/crm/jobs',{method:'POST',body:JSON.stringify({kind:'export',filters})});
+      setExportOpen(false);setImportOpen(true);
+      setMessage(t('تم إنشاء مهمة تصدير ثابتة للنتائج المطابقة ('+job.total+' عميل). تابعها في إدارة الملفات.','Snapshot export queued for '+job.total+' matching contacts. Track it in file management.'));
+      window.dispatchEvent(new Event('boat:crm-jobs'));
+    }catch(e){setExportError((e as Error).message);}
+    finally{exportPending.current=false;setExporting(false);}
+  }
   async function exportContacts() {
     if (exportPending.current || !exportFields.length) return;
     exportPending.current = true;
@@ -446,8 +459,8 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
       if (r.total > r.items.length)
         throw new Error(
           t(
-            'ضيّق التصفية إلى 10000 جهة اتصال أو أقل.',
-            'Narrow the filter to 10,000 contacts or fewer.',
+            canManage?'استخدم التصدير بالخلفية أدناه للنتائج الكبيرة.':'ضيّق التصفية إلى 10000 جهة اتصال أو أقل.',
+            canManage?'Use the background export below for larger results.':'Narrow the filter to 10,000 contacts or fewer.',
           ),
         );
       const headers = exportOptions.map(([key]) => key).filter((key) => exportFields.includes(key));
@@ -637,6 +650,10 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
             <button type="submit" className="btn" disabled={exporting || !exportFields.length}>
               {exporting ? t('جارٍ التصدير…', 'Exporting…') : t('تنزيل CSV', 'Download CSV')}
             </button>
+            {canManage&&<section className="stack">
+              <p className="muted">{t('للنتائج الكبيرة حتى 50,000 عميل: أنشئ لقطة ثابتة بالفلتر الحالي. يتضمن الملف الأساسي وJSON بيانات الهوية والوسوم والحقول المخصصة وتاريخ الأرشفة؛ لا يطبق اختيار أعمدة CSV أعلاه.','For large results up to 50,000 contacts: freeze a snapshot using the current filter. The standard file and JSON include identity, tags, custom fields and archive data; the CSV column selection above does not apply.')}</p>
+              <button type="button" className="btn" disabled={exporting} onClick={()=>void queueLargeExport()}>{t('تصدير بالخلفية','Background export')}</button>
+            </section>}
           </form>
         </Dialog>
         <Dialog
