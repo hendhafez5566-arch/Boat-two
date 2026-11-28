@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { activeBotSettings, duringBusinessHours } from './bot-runtime-settings';
+import { activeBotSettings, duringBusinessHours, shouldRunGetStarted } from './bot-runtime-settings';
 import { BotManagerSettings, ChannelsService } from './channels.service';
 
 test('drafts never activate runtime behavior; absent active settings preserve legacy behavior', () => {
@@ -142,4 +142,13 @@ test('runtime input waits use activated minutes, retain legacy 24-hour default, 
     { flowId: 'flow', versionId: 'version', result: { ...result, waitKind: 'delay' } },
   );
   assert.equal(writes[2].values[9], null);
+});
+
+test('get-started frequency respects new conversations and rolling daily cooldown',()=>{
+ const now=new Date('2026-11-29T00:00:00Z');
+ assert.equal(shouldRunGetStarted('every_time',true,null,now),true);
+ assert.equal(shouldRunGetStarted('every_time',false,null,now),false);
+ assert.equal(shouldRunGetStarted('once_a_day',false,null,now),true);
+ assert.equal(shouldRunGetStarted('once_a_day',true,'2026-11-28T00:00:01Z',now),false);
+ assert.equal(shouldRunGetStarted('once_a_day',false,'2026-11-28T00:00:00Z',now),true);
 });
