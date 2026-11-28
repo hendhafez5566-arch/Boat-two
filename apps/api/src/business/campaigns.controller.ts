@@ -60,8 +60,8 @@ export class CampaignsController {
     return this.db.withTenant(r.user.tenantId, (c) => campaignSummary(c, scope));
   }
   @Post('audience') audience(@Req() r: AuthedRequest, @Body() body: unknown) {
-    const b = parse(z.object({ channelId: z.string().uuid(), filters: filtersSchema }), body);
-    return this.campaigns.audience(r.user.tenantId, b.channelId, b.filters);
+    const b = parse(z.object({ channelId: z.string().uuid(), filters: filtersSchema,frequencyHours:z.number().int().min(1).max(720).default(24) }), body);
+    return this.campaigns.audience(r.user.tenantId, b.channelId, b.filters,b.frequencyHours);
   }
   @Post() create(@Req() r: AuthedRequest, @Body() body: unknown) {
     const b = parse(schema, body);
