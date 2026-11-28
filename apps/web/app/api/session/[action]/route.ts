@@ -11,7 +11,7 @@ export async function POST(req:NextRequest,{params}:{params:Promise<{action:stri
  if(!actions.has(action))return json({message:'Not found'},404);
  // Mutations are browser-only, same-origin. Never accept arbitrary proxy paths or forwarded credentials.
  const origin=req.headers.get('origin'),host=req.headers.get('host');
- let trusted=false;try{const source=new URL(origin??'');trusted=source.host===host&&['http:','https:'].includes(source.protocol);}catch{}
+ let trusted=false;try{const source=new URL(origin??'');trusted=source.host===host&&['http:','https:'].includes(source.protocol);}catch{trusted=false;}
  if(!trusted||(req.headers.get('sec-fetch-site')&&req.headers.get('sec-fetch-site')!=='same-origin'))return json({message:'Invalid request origin'},403);
  let body:Record<string,unknown>;
  try{if(Number(req.headers.get('content-length')??0)>16384)return json({message:'Request too large'},413);const value=await req.text();if(value.length>16384)return json({message:'Request too large'},413);body=JSON.parse(value);if(!body||typeof body!=='object'||Array.isArray(body))throw Error();}
