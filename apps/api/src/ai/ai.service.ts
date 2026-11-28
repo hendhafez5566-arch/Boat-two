@@ -4,7 +4,7 @@ import { AiToolExecution } from './tool-execution';
 import { OpenAiProvider } from './providers/openai';
 import { CryptoService } from '../messaging/crypto.service';
 import { ExternalEffects } from '../events/external-effect';
-import { BadRequestException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger } from '@nestjs/common';
 import { env } from '../config/env';
 import { DatabaseService } from '../database/database.service';
 import { PlansService } from '../plans/plans.service';
@@ -15,6 +15,7 @@ import { LlmProvider, LlmTool, LlmRequest } from './providers/types';
 import { periodStart } from './retrieval';
 
 export interface AiSettings {
+  revision?:number;
   enabled: boolean;
   auto_reply: boolean;
   business_name: string | null;
@@ -104,19 +105,22 @@ export class AiService {
             ...r.rows[0],
             temperature: Number(r.rows[0].temperature),
           } as AiSettings)
-        : DEFAULT_SETTINGS;
+        : {...DEFAULT_SETTINGS,revision:0};
     });
   }
 
-  async saveSettings(tenantId: string, s: Partial<AiSettings>) {
-    const m = { ...(await this.getSettings(tenantId)), ...s };
-    await this.db.withTenant(tenantId, (c) =>
-      c.query(
+  async saveSettings(tenantId: string, s: Partial<AiSettings>, expectedRevision?:number) {
+    return this.db.withTenant(tenantId, async (c) => {
+      await c.query('SELECT id FROM tenants FOR NO KEY UPDATE');
+      const current=await this.getSettings(tenantId);
+      if(expectedRevision!==undefined&&expectedRevision!==(current.revision??0))throw new ConflictException('Assistant settings changed; reload before saving');
+      const m={...current,...s};
+      await c.query(
         `INSERT INTO ai_settings (tenant_id, enabled, auto_reply, business_name, instructions, tone, language, handoff_enabled,
                                   fallback_message, handoff_message, max_history, temperature, updated_at)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12, now())
          ON CONFLICT (tenant_id) DO UPDATE SET enabled=$2, auto_reply=$3, business_name=$4, instructions=$5, tone=$6,
-           language=$7, handoff_enabled=$8, fallback_message=$9, handoff_message=$10, max_history=$11, temperature=$12, updated_at=now()`,
+           language=$7, handoff_enabled=$8, fallback_message=$9, handoff_message=$10, max_history=$11, temperature=$12, revision=ai_settings.revision+1, updated_at=now()`,
         [
           tenantId,
           m.enabled,
@@ -131,9 +135,9 @@ export class AiService {
           m.max_history,
           m.temperature,
         ],
-      ),
-    );
-    return this.getSettings(tenantId);
+      );
+      return this.getSettings(tenantId);
+    });
   }
 
   async usage(tenantId: string) {
