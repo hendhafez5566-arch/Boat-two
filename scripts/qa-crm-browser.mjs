@@ -57,6 +57,7 @@ try {
       .fill('CRM ' + business + ' ' + randomUUID().slice(0, 6));
     await page.locator('input[name=email]').fill(randomUUID() + '@example.test');
     await page.locator('input[name=password]').fill('Synthetic-' + randomUUID());
+    await page.locator('input[name=confirmRegistrationPassword]').fill(await page.locator('input[name=password]').inputValue());
     await page.getByRole('button', { name: 'Create workspace', exact: true }).click();
     await page.waitForURL('**/dashboard/onboarding');
     const session = await page.evaluate(() => JSON.parse(localStorage.getItem('session')));
