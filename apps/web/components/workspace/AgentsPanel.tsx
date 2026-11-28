@@ -14,6 +14,7 @@ import { useLocale } from '../product/locale';
 import { useData } from '../business/useData';
 type Agent = {
   id: string;
+  revision:number;
   name: string;
   instructions: string;
   provider_id: string | null;
@@ -55,9 +56,10 @@ export default function Agents() {
     providers: [],
     runs: [],
   });
-  const sources = useData<{ id: string; title: string; status: string }[]>('/ai/knowledge', []);
+  const sources = useData<{ id: string; title: string; status: string; archived_at?:string|null }[]>('/ai/knowledge', []);
   const [form, setForm] = useState({
     id: '',
+    revision:0,
     name: '',
     instructions: '',
     providerId: '',
@@ -84,7 +86,7 @@ export default function Agents() {
   useEffect(()=>{if(page>pages)setPage(pages);},[page,pages]);
   useEffect(()=>{if(!feedback)return;const timer=setTimeout(()=>setFeedback(''),4000);return()=>clearTimeout(timer);},[feedback]);
   useEffect(()=>{const unload=(e:BeforeUnloadEvent)=>{if(dirty||lock.current){e.preventDefault();e.returnValue='';}};const click=(e:MouseEvent)=>{if(e.button!==0||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;const a=(e.target as Element)?.closest?.('a[href]') as HTMLAnchorElement|null;if(a&&!a.download&&a.target!=='_blank'&&a.href!==location.href&&!mayLeave()){e.preventDefault();e.stopPropagation();}};window.addEventListener('beforeunload',unload);document.addEventListener('click',click,true);return()=>{window.removeEventListener('beforeunload',unload);document.removeEventListener('click',click,true);};},[dirty,t]);
-  const readySources = sources.data.filter((source) => source.status === 'ready');
+  const readySources = sources.data.filter((source) => source.status === 'ready'&&!source.archived_at);
   const enabledAgents = data.data.agents.filter((agent) => agent.enabled);
   const activeProviders = data.data.providers.filter((provider) => provider.enabled && !provider.retired_at);
   const agentCount = (count: number) => data.error ? '—' : data.loading ? '…' : count;
@@ -106,6 +108,7 @@ export default function Agents() {
     setFeedback('');
     const next=agent ? {
       id: agent.id,
+      revision:agent.revision,
       name: agent.name,
       instructions: agent.instructions,
       providerId: agent.provider_id || '',
@@ -251,6 +254,7 @@ export default function Agents() {
             await act(
               '/agents' + (form.id ? '/' + form.id : ''),
               {
+                ...(form.id?{revision:form.revision}:{}),
                 name: form.name.trim(),
                 instructions: form.instructions,
                 providerId: form.providerId || null,
@@ -336,7 +340,7 @@ export default function Agents() {
             <label className="flex gap-2 py-1" key={s.id}>
               <input
                 type="checkbox"
-                disabled={s.status !== 'ready' && !form.sourceIds.includes(s.id)}
+                disabled={(s.status !== 'ready'||!!s.archived_at) && !form.sourceIds.includes(s.id)}
                 checked={form.sourceIds.includes(s.id)}
                 onChange={(e) =>
                   setForm({
