@@ -27,7 +27,7 @@ export class CampaignsService {
         `WITH classified AS (
           SELECT CASE
             WHEN archived_at IS NOT NULL THEN 'archived'
-            WHEN EXISTS(SELECT 1 FROM contact_channels cc WHERE cc.contact_id=contacts.id AND cc.channel_id=${w.params.length+1} AND cc.blocked_at IS NOT NULL) THEN 'blocked'
+            WHEN EXISTS(SELECT 1 FROM contact_channels cc WHERE cc.contact_id=contacts.id AND cc.channel_id=$${w.params.length+1} AND cc.blocked_at IS NOT NULL) THEN 'blocked'
             WHEN NOT EXISTS(SELECT 1 FROM contact_channels cc WHERE cc.contact_id=contacts.id AND cc.channel_id=$${w.params.length+1}) THEN 'not_linked'
             WHEN EXISTS(SELECT 1 FROM contact_consents s WHERE s.contact_id=contacts.id AND s.channel_id=$${w.params.length+1} AND s.status='opted_in') THEN CASE WHEN NOT EXISTS(SELECT 1 FROM conversations cv WHERE cv.contact_id=contacts.id AND cv.channel_id=$${w.params.length+1} AND cv.status<>'closed') THEN 'no_conversation' WHEN EXISTS(SELECT 1 FROM campaign_recipients cr JOIN campaigns cp ON cp.id=cr.campaign_id WHERE cr.canonical_contact_id=contacts.id AND cp.channel_id=$${w.params.length+1} AND cr.status='queued' AND cr.updated_at>now()-make_interval(hours=>$${w.params.length+2})) THEN 'frequency_cap' ELSE 'eligible' END
             WHEN EXISTS(SELECT 1 FROM contact_consents s WHERE s.contact_id=contacts.id AND s.channel_id=$${w.params.length+1} AND s.status='opted_out') THEN 'opted_out'
