@@ -75,11 +75,18 @@ try{for(const language of ['ar','en'])for(const width of [390,1366]){
  const permanent='Synthetic-'+uuid();await loginPage.locator('input[name=newPassword]').fill(permanent);await loginPage.locator('input[name=confirmPassword]').fill(permanent);await loginPage.locator('button.auth-submit').click();
  await loginPage.waitForURL(/\/dashboard/);
  const employeeSession=JSON.parse(await loginPage.evaluate(()=>localStorage.getItem('session')));
+ assert.equal(employeeSession.accessToken,undefined);
+ employeeSession.accessToken=await loginPage.evaluate(async marker=>{
+   const r=await fetch('/api/session/access',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refreshToken:marker})});
+   if(!r.ok)throw Error('Session bootstrap failed');
+   return (await r.json()).accessToken;
+ },employeeSession.refreshToken);
  assert.match(employeeSession.refreshToken,/^cookie:[0-9a-f-]{36}$/);
  const protectedCookie=(await loginPage.context().cookies()).find(c=>c.name==='boat_refresh');
  assert.ok(protectedCookie?.httpOnly&&protectedCookie?.secure);
  assert.equal(protectedCookie.sameSite,'Strict');
  assert.equal(protectedCookie.path,'/api/session');
+ assert.ok((await loginPage.context().cookies()).some(c=>c.name==='boat_access'&&c.httpOnly&&c.secure&&c.sameSite==='Strict'));
  assert.ok(!(await loginPage.evaluate(()=>document.cookie)).includes('boat_refresh'));
  console.log('PASS browser refresh token is HttpOnly, Secure and SameSite Strict');
  assert.equal(employeeSession.role,'agent');
@@ -100,7 +107,7 @@ try{for(const language of ['ar','en'])for(const width of [390,1366]){
  assert.equal(stale,409);
  const logoutStatus=await loginPage.evaluate(async marker=>(await fetch('/api/session/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refreshToken:marker})})).status,refreshResult.session.refreshToken);
  assert.equal(logoutStatus,204);
- assert.ok(!(await employeeContext.cookies()).some(c=>c.name==='boat_refresh'));
+ assert.ok(!(await employeeContext.cookies()).some(c=>['boat_refresh','boat_access'].includes(c.name)));
  console.log('PASS browser session rotation and logout revoke the previous session');
  await employeeContext.close();page.once('dialog',d=>d.accept());await page.keyboard.press('Escape');await direct.waitFor({state:'hidden'});
  await page.goto(web+'/dashboard/settings/attachments');
