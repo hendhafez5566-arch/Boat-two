@@ -25,12 +25,14 @@ export default function SequenceCenter({
   channelId,
   onOpen,
   onCreate,
+  createDisabled=false,
   busy,
   error,
 }: {
   channelId: string;
   onOpen: (id: string) => void;
   onCreate: () => void;
+  createDisabled?:boolean;
   busy: boolean;
   error: string;
 }) {
@@ -61,7 +63,7 @@ export default function SequenceCenter({
           <Button disabled={busy} onClick={() => setBulk(true)}>
             {t('تعيين جماعي', 'Bulk Assign')}
           </Button>
-          <Button variant="primary" disabled={busy} onClick={onCreate}>
+          <Button variant="primary" disabled={busy||createDisabled} onClick={onCreate}>
             ＋ {t('إنشاء', 'Create')}
           </Button>
         </div>
