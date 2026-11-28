@@ -32,6 +32,7 @@ export function AuthExperience({
     if(lock.current||closed)return;
     setError('');
     const f = new FormData(e.currentTarget);
+    if(register&&f.get('password')!==f.get('confirmRegistrationPassword')){setError(t('كلمتا المرور غير متطابقتين','Passwords do not match'));return;}
     if(setup&&f.get('newPassword')!==f.get('confirmPassword')){setError(t('كلمتا المرور غير متطابقتين','Passwords do not match'));return;}
     lock.current=true;setBusy(true);
     try {
@@ -60,7 +61,10 @@ export function AuthExperience({
     } catch (err) {
       const e=err as Error & {details?:{code?:string}};
       if(!register&&e.details?.code==='PASSWORD_CHANGE_REQUIRED'){setSetup(true);setError('');}
-      else setError(e.message);
+      else {
+        const known:Record<string,string>={'Invalid email or password':t('البريد الإلكتروني أو كلمة المرور غير صحيحة','Invalid email or password'),'Email already registered':t('البريد الإلكتروني مسجل بالفعل','Email already registered'),'Self-registration is currently closed':t('التسجيل الذاتي مغلق حاليًا','Self-registration is currently closed'),'Registration is temporarily unavailable':t('التسجيل غير متاح مؤقتًا','Registration is temporarily unavailable'),'Too many authentication attempts; try again in five minutes':t('محاولات كثيرة. حاول بعد خمس دقائق','Too many authentication attempts; try again in five minutes')};
+        setError(known[e.message]??t('تعذّر إكمال العملية. تحقق من البيانات وحاول مرة أخرى.','Could not complete the request. Check your details and try again.'));
+      }
     }finally{lock.current=false;setBusy(false);}
   }
   return (
@@ -167,6 +171,7 @@ export function AuthExperience({
                 </button>
               </div>
             </label>
+            {register&&<label>{t('تأكيد كلمة المرور','Confirm password')}<input name="confirmRegistrationPassword" type="password" autoComplete="new-password" required minLength={8} maxLength={128}/></label>}
             {setup&&!register&&<>
               <p role="status" className="notice">{t('أول تسجيل دخول: اختر كلمة مرور خاصة بك قبل فتح مساحة العمل.','First sign-in: choose your own password before accessing the workspace.')}</p>
               <label>{t('كلمة المرور الجديدة','New password')}<input name="newPassword" type="password" autoComplete="new-password" required minLength={8} maxLength={128}/></label>
