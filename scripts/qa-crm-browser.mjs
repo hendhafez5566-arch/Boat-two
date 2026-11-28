@@ -61,6 +61,13 @@ try {
     await page.getByRole('button', { name: 'Create workspace', exact: true }).click();
     await page.waitForURL('**/dashboard/onboarding');
     const session = await page.evaluate(() => JSON.parse(localStorage.getItem('session')));
+      if(session.refreshToken.startsWith('cookie:')){
+        session.accessToken=await page.evaluate(async marker=>{
+          const r=await fetch('/api/session/access',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refreshToken:marker})});
+          if(!r.ok)throw Error('Session bootstrap failed');
+          return (await r.json()).accessToken;
+        },session.refreshToken);
+      }
     const token = session.accessToken;
     const me = await req('/auth/me', null, token);
     const tenantId =
