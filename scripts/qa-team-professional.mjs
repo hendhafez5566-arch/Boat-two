@@ -75,6 +75,13 @@ try{for(const language of ['ar','en'])for(const width of [390,1366]){
  const permanent='Synthetic-'+uuid();await loginPage.locator('input[name=newPassword]').fill(permanent);await loginPage.locator('input[name=confirmPassword]').fill(permanent);await loginPage.locator('button.auth-submit').click();
  await loginPage.waitForURL(/\/dashboard/);
  const employeeSession=JSON.parse(await loginPage.evaluate(()=>localStorage.getItem('session')));
+ assert.match(employeeSession.refreshToken,/^cookie:[0-9a-f-]{36}$/);
+ const protectedCookie=(await loginPage.context().cookies()).find(c=>c.name==='boat_refresh');
+ assert.ok(protectedCookie?.httpOnly&&protectedCookie?.secure);
+ assert.equal(protectedCookie.sameSite,'Strict');
+ assert.equal(protectedCookie.path,'/api/session');
+ assert.ok(!(await loginPage.evaluate(()=>document.cookie)).includes('boat_refresh'));
+ console.log('PASS browser refresh token is HttpOnly, Secure and SameSite Strict');
  assert.equal(employeeSession.role,'agent');
  const me=await api('/auth/me',employeeSession.accessToken);assert.equal(me.user.account_profile.phone,'+201234567890');
  await api('/team/members',employeeSession.accessToken,{fullName:'Unauthorized',email:uuid()+'@example.test',role:'agent'},'POST',403);
