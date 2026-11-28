@@ -56,6 +56,10 @@ export default function Agents() {
     providers: [],
     runs: [],
   });
+  const [runPage,setRunPage]=useState(1),[runQuery,setRunQuery]=useState(''),[runStatus,setRunStatus]=useState('');
+  const runPath='/agents/runs/index?'+new URLSearchParams({q:runQuery,status:runStatus,page:String(runPage)});
+  const runs=useData<{items:Run[];total:number}>(runPath,{items:[],total:0});
+  const runReady=runs.loadedPath===runPath&&!runs.loading&&!runs.error;
   const sources = useData<{ id: string; title: string; status: string; archived_at?:string|null }[]>('/ai/knowledge', []);
   const [form, setForm] = useState({
     id: '',
@@ -556,14 +560,14 @@ export default function Agents() {
                   <small>{t('تفاصيل المحاولات ونتائج الإجراءات عند تشخيص مشكلة', 'Call outcomes and action history for troubleshooting')}</small>
                 </span>
                 <span className={styles.technicalCount}>
-                  {data.data.runs.length}
-                  {' '}{t('استدعاء حديث', 'recent calls')}
+                  {runReady?runs.data.total:'—'}
+                  {' '}{t('استدعاء مسجل', 'recorded calls')}
                 </span>
               </summary>
               <div className={styles.technicalBody}>
                 <section className="card table-wrap">
-                  <h2>{t('آخر استدعاءات AI', 'Recent AI calls')}</h2>
-                  {data.data.runs.length > 0 && <table className="product-table">
+                  <h2>{t('سجل استدعاءات AI', 'AI call history')}</h2><div className="form-actions"><input type="search" aria-label={t('بحث الاستدعاءات','Search calls')} maxLength={200} value={runQuery} onChange={e=>{setRunQuery(e.target.value);setRunPage(1);}}/><input aria-label={t('حالة الاستدعاء','Call status')} maxLength={40} value={runStatus} onChange={e=>{setRunStatus(e.target.value);setRunPage(1);}} placeholder={t('كل الحالات','All statuses')}/><button className="btn" onClick={()=>void runs.reload()} disabled={runs.loading}>{t('تحديث','Refresh')}</button></div>{runs.error&&<p role="alert">{runs.error}</p>}{runs.loading&&<p role="status">{t('جارٍ التحميل…','Loading…')}</p>}
+                  {runReady&&runs.data.items.length>0 && <table className="product-table">
           <thead>
             <tr>
               <th>{t('النموذج', 'Model')}</th>
@@ -580,7 +584,7 @@ export default function Agents() {
             </tr>
           </thead>
           <tbody>
-            {data.data.runs.map((r) => (
+            {runs.data.items.map((r) => (
               <tr key={r.id}>
                 <td>{r.model}</td>
                 <td>{r.input_tokens}</td>
@@ -619,7 +623,8 @@ export default function Agents() {
             ))}
           </tbody>
                   </table>}
-                  {!data.data.runs.length && (
+                  <div className="form-actions"><small>{runReady?runs.data.total:'—'} · {runPage}/{Math.max(1,Math.ceil(runs.data.total/25))}</small><button className="btn" disabled={runs.loading||runPage<=1} onClick={()=>setRunPage(n=>n-1)}>{t('السابق','Previous')}</button><button className="btn" disabled={runs.loading||runPage*25>=runs.data.total} onClick={()=>setRunPage(n=>n+1)}>{t('التالي','Next')}</button></div>
+                  {runReady&&!runs.data.items.length && (
                     <p className={styles.technicalEmpty}>
                       {t('مافيش استدعاءات مسجلة حتى الآن. دي مش مشكلة لو المساعد لسه متفعّلش.', 'No AI calls recorded yet. This is expected before the assistant is used.')}
                     </p>
