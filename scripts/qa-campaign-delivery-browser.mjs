@@ -29,6 +29,7 @@ const campaign=await call('/campaigns',token,{name:'Retry QA campaign',channelId
 const ledger=()=>call('/campaigns/'+campaign.id+'/recipients',token);
 const widget=async()=>{const r=await fetch(base+widgetPath,{headers:{'x-visitor-token':visitor.token}});assert.ok(r.ok);return (await r.json()).messages;};
 await call('/channels/'+channel.id,token,{status:'disabled'},'PATCH');
+await call('/campaigns/'+campaign.id+'/schedule',token,{at:new Date().toISOString(),expectedRevision:campaign.revision+1},'POST',409);
 await call('/campaigns/'+campaign.id+'/schedule',token,{at:new Date().toISOString(),expectedRevision:campaign.revision});
 const failed=await poll(async()=>{const l=await ledger();return l.items.find(x=>x.status==='failed'&&x.can_retry===true);},'retryable processing failure');
 assert.equal(failed.message_id,null);
