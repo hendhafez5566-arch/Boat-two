@@ -51,7 +51,7 @@ const blankStep = (): Step => ({
 const blank = (channelId = ''): Seq => ({
   name: '',
   channelId,
-  timezone: 'Africa/Cairo',
+  timezone: 'UTC',
   deliveryTime: null,
   stopOnReply: true,
   steps: [blankStep()],
@@ -70,6 +70,7 @@ function SequenceWorkspace({
 }) {
   const { t } = useLocale();
   const channels = useData<{ id: string; name: string; type: string }[]>('/channels', []);
+  const workspace=useData<{settings?:{timezone?:string}}>('/workspace',{});
   const [cur, setCur] = useState<Seq | null>(null);
   const [stats, setStats] = useState<Stats>({});
   const [msg, setMsg] = useState('');
@@ -110,14 +111,16 @@ function SequenceWorkspace({
     if (!cur?.id) return setStats({});
     let active = true;
     setStats({});setStatsError('');setStatsLoading(true);
-    api<Stats>(`/sequences/${cur.id}/stats`)
+    let pending=false;
+    const refresh=()=>{if(pending||!active||document.hidden)return;pending=true;void api<Stats>(`/sequences/${cur.id}/stats`)
       .then((result) => {
-        if (active) setStats(result);
+        if (active){setStats(result);setStatsError('');}
       })
       .catch(e=>{if(active)setStatsError((e as Error).message);})
-      .finally(()=>{if(active)setStatsLoading(false);});
+      .finally(()=>{pending=false;if(active)setStatsLoading(false);});};
+    refresh();const timer=setInterval(refresh,30000);window.addEventListener('focus',refresh);
     return () => {
-      active = false;
+      active = false;clearInterval(timer);window.removeEventListener('focus',refresh);
     };
   }, [cur?.id,statsAttempt]);
 
@@ -277,7 +280,7 @@ function SequenceWorkspace({
           onOpen={(id) => void open(id)}
           onCreate={() => {
             setMsg('');setSuccess(false);setFieldErrors([]);setCondFor(null);
-            const next=blank(eligibleChannels[0]?.id);setCur(next);setSavedSnapshot(JSON.stringify(next));
+            const next={...blank(eligibleChannels[0]?.id),timezone:workspace.data.settings?.timezone||'UTC'};setCur(next);setSavedSnapshot(JSON.stringify(next));
           }}
         />
       </div>
