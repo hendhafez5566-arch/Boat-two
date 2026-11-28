@@ -18,7 +18,7 @@ import { Dialog } from '../../../components/product/ProductUI';
 import { NavIcon } from '../../../components/product/NavIcon';
 import MessageBubble from '../../../components/inbox/MessageBubble';
 import { api, getSession } from '../../../lib/api';
-import { useWorkspaceRealtime } from '../../../components/business/SubscriptionUsageProvider';
+import { useSubscriptionUsage, useWorkspaceRealtime } from '../../../components/business/SubscriptionUsageProvider';
 
 type Tab =
   | 'active'
@@ -158,6 +158,16 @@ export default function Inbox() {
     return () => clearTimeout(timer);
   }, [notice]);
   const [error, setError] = useState('');
+  const snapshot=useSubscriptionUsage();
+  const [syncError,setSyncError]=useState(false),[countsError,setCountsError]=useState(false),[metadataErrors,setMetadataErrors]=useState<string[]>([]);
+  const [offline,setOffline]=useState(false);
+  useEffect(()=>{const update=()=>setOffline(!navigator.onLine);update();window.addEventListener('online',update);window.addEventListener('offline',update);return()=>{window.removeEventListener('online',update);window.removeEventListener('offline',update);};},[]);
+  const loadMetadata=useCallback(async()=>{
+    const requests=[api<{role:string}>('/workspace').then(w=>setWorkspaceRole(w.role)),api<any>('/auth/me').then(r=>setMe(r.user.id)),api<any>('/team').then(r=>setTeam(r.members)),api<any[]>('/channels').then(setChannels),api<any[]>('/canned-replies').then(setCanned)];
+    const results=await Promise.allSettled(requests);
+    setMetadataErrors(results.flatMap((r,i)=>r.status==='rejected'?[['workspace','profile','team','channels','replies'][i]]:[]));
+  },[]);
+
   const [notifPerm, setNotifPerm] = useState<string>('granted');
 
   const queryParams = new URLSearchParams(TAB_QUERY[tab]);
@@ -212,10 +222,9 @@ export default function Inbox() {
       const counts = await api(
         '/conversations/counts' + (channelId ? '?channelId=' + channelId : ''),
       );
-      if (request === countsGeneration.current && countsChannel.current === channelId)
-        setCounts(counts);
+      if (request === countsGeneration.current && countsChannel.current === channelId){setCounts(counts);setCountsError(false);}
     } catch {
-      /* Retain the last successful counts. */
+      if(request===countsGeneration.current&&countsChannel.current===channelId)setCountsError(true);
     }
   }, [channelId]);
 
@@ -224,23 +233,9 @@ export default function Inbox() {
       window.location.href = '/login';
       return;
     }
-    api<{ role: string }>('/workspace')
-      .then((w) => setWorkspaceRole(w.role))
-      .catch(() => {});
-    api<any>('/auth/me')
-      .then((r) => setMe(r.user.id))
-      .catch(() => {});
-    api<any>('/team')
-      .then((r) => setTeam(r.members))
-      .catch(() => {});
+    void loadMetadata();
     const requested = new URLSearchParams(window.location.search).get('conversation');
     if (requested) setTimeout(() => open(requested), 0);
-    api<any[]>('/channels')
-      .then(setChannels)
-      .catch(() => {});
-    api<any[]>('/canned-replies')
-      .then(setCanned)
-      .catch(() => {});
     if (typeof Notification !== 'undefined') setNotifPerm(Notification.permission);
   }, []);
 
@@ -330,13 +325,14 @@ export default function Inbox() {
             }),
           );
         }
-        await Promise.allSettled(requests);
+        const results=await Promise.allSettled(requests);setSyncError(results.some(r=>r.status==='rejected'));
       } finally {
         syncing = false;
       }
     }
     const interval = setInterval(sync, 15000);
-    return () => clearInterval(interval);
+    window.addEventListener('online',sync);window.addEventListener('focus',sync);
+    return () => {clearInterval(interval);window.removeEventListener('online',sync);window.removeEventListener('focus',sync);};
   }, [loadList, loadCounts]);
 
   const loadOlder = async () => {
@@ -518,6 +514,7 @@ export default function Inbox() {
               new Date(detail.whatsapp_window_expires_at) <= new Date()))))
     )
       return;
+    if(offline){setError(t('اتصل بالإنترنت قبل الإرسال','Connect to the internet before sending'));return;}
     const sendingId = selId;
     const sentDraft = { ...composerState.current };
     const draftText = text.trim();
@@ -684,15 +681,19 @@ export default function Inbox() {
             );
           })}
         </div>
-        <Link
+        {['owner','admin'].includes(workspaceRole)&&<Link
           href="/dashboard/inbox/settings"
           aria-label={t('الإعدادات', 'Settings')}
           title={t('الإعدادات', 'Settings')}
         >
           <NavIcon name="settings" />
-        </Link>
+        </Link>}
       </nav>
       <div className={styles.body}>
+        {(offline||syncError||countsError||metadataErrors.length>0||snapshot?.connected===false)&&<div role="status" className="notice" style={{padding:'6px 10px',fontSize:12}}>
+          {offline?t('لا يوجد اتصال بالإنترنت. احتفظ بالمسودة وحاول بعد عودة الاتصال.','Offline. Keep your draft and retry when connected.'):syncError||countsError?t('قد تكون المحادثات أو العدادات غير محدثة.','Conversations or counters may be out of date.'):metadataErrors.length?t('تعذر تحميل بعض بيانات صندوق الوارد.','Some inbox data could not be loaded.'):t('الاتصال اللحظي غير متاح؛ يجري التحديث الدوري.','Live connection unavailable; periodic refresh is active.')}
+          {!offline&&<button type="button" className="btn" onClick={()=>{void loadMetadata();void loadList();void loadCounts();window.dispatchEvent(new Event('focus'));}}>{t('إعادة المحاولة','Retry sync')}</button>}
+        </div>}
         {error && (
           <p role="alert" className="bg-red-50 px-4 py-2 text-red-700">
             {error}
