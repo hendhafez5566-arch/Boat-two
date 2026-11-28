@@ -56,6 +56,7 @@ async function call(path, body, token, method = body ? 'POST' : 'GET', status) {
         .fill(business + ' ' + randomUUID().slice(0, 8));
       await page.locator('input[name=email]').fill('qa-' + randomUUID() + '@example.test');
       await page.locator('input[name=password]').fill('Local-QA-' + randomUUID());
+    await page.locator('input[name=confirmRegistrationPassword]').fill(await page.locator('input[name=password]').inputValue());
       await page.getByRole('button', { name: 'Create workspace', exact: true }).click();
       await page.waitForURL('**/dashboard/onboarding');
       const session = await page.evaluate(() => JSON.parse(localStorage.getItem('session')));

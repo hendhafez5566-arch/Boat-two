@@ -218,13 +218,15 @@ export function CrmJobs() {
                   if (job.kind === 'export')
                     download(
                       'contacts.csv',
-                      exportCsv(result.result, [
+                      exportCsv(result.result.map(row=>({...row,attributes:JSON.stringify(row.attributes??{})})), [
                         'id',
                         'name',
                         'email',
                         'phone',
                         'lifecycle',
                         'tags',
+                        'owner_id',
+                        'attributes',
                         'archived_at',
                       ]),
                       'text/csv',
