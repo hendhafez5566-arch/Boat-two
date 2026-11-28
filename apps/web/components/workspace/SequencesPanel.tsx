@@ -8,6 +8,7 @@ import { useChannelContext } from '../product/useChannelContext';
 
 import { statusLabel } from '../product/status';
 import TimezonePicker from '../product/TimezonePicker';
+import {validWorkspaceTimezone} from '../../lib/workspace-clock';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { useLocale } from '../product/locale';
@@ -280,7 +281,7 @@ function SequenceWorkspace({
           onOpen={(id) => void open(id)}
           onCreate={() => {
             setMsg('');setSuccess(false);setFieldErrors([]);setCondFor(null);
-            const next={...blank(eligibleChannels[0]?.id),timezone:workspace.data.tenant?.settings?.timezone||'UTC'};setCur(next);setSavedSnapshot(JSON.stringify(next));
+            const next={...blank(eligibleChannels[0]?.id),timezone:validWorkspaceTimezone(workspace.data.tenant?.settings?.timezone)};setCur(next);setSavedSnapshot(JSON.stringify(next));
           }}
         />
       </div>
@@ -303,6 +304,7 @@ function SequenceWorkspace({
           >
             {t('حفظ', 'Save')}
           </button>
+          {cur.id&&<button type="button" className="sq-btn" disabled={busy} onClick={()=>{if(!window.confirm(t('إنشاء نسخة مستقلة من هذا التسلسل دون تغيير المشتركين الحاليين؟','Create an independent copy without changing existing subscribers?')))return;const next:Seq={...cur,id:undefined,revision:undefined,status:undefined,name:(cur.name.slice(0,100)+' '+t('(نسخة جديدة)','(new copy)'))};setCur(next);setSavedSnapshot('');setMsg(t('هذه مسودة مستقلة. احفظها ثم فعّلها للمشتركين الجدد.','Independent draft. Save and activate it for new subscribers.'));setSuccess(true);}}>{t('إنشاء نسخة جديدة','Create new version copy')}</button>}
           {cur.id && cur.status !== 'active' && (
             <button
               disabled={busy||dirty}
