@@ -88,6 +88,20 @@ try{for(const language of ['ar','en'])for(const width of [390,1366]){
  await api('/auth/login',null,{email:employee,password:rotated},'POST',401);
  await api('/team/members/'+member.user_id+'/setup',token,{},'POST',409);
  assert.equal((await api('/team/index?q='+encodeURIComponent(employee),token)).items[0].setup_pending,false);
+ const refreshResult=await loginPage.evaluate(async marker=>{
+   const r=await fetch('/api/session/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refreshToken:marker})});
+   return {status:r.status,session:await r.json()};
+ },employeeSession.refreshToken);
+ assert.equal(refreshResult.status,200);assert.match(refreshResult.session.refreshToken,/^cookie:[0-9a-f-]{36}$/);
+ assert.notEqual(refreshResult.session.refreshToken,employeeSession.refreshToken);
+ assert.equal((await api('/auth/me',refreshResult.session.accessToken)).user.id,me.user.id);
+ await api('/auth/me',employeeSession.accessToken,undefined,'GET',401);
+ const stale=await loginPage.evaluate(async marker=>(await fetch('/api/session/refresh',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refreshToken:marker})})).status,employeeSession.refreshToken);
+ assert.equal(stale,409);
+ const logoutStatus=await loginPage.evaluate(async marker=>(await fetch('/api/session/logout',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({refreshToken:marker})})).status,refreshResult.session.refreshToken);
+ assert.equal(logoutStatus,204);
+ assert.ok(!(await employeeContext.cookies()).some(c=>c.name==='boat_refresh'));
+ console.log('PASS browser session rotation and logout revoke the previous session');
  await employeeContext.close();page.once('dialog',d=>d.accept());await page.keyboard.press('Escape');await direct.waitFor({state:'hidden'});
  await page.goto(web+'/dashboard/settings/attachments');
  const fileHero=page.locator('[data-workbench=attachments] .workspace-heading');await fileHero.waitFor();assert.ok((await fileHero.evaluate(el=>getComputedStyle(el).backgroundImage)).includes('linear-gradient'),'attachment hero must render gradient');
