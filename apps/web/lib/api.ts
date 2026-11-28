@@ -21,10 +21,14 @@ export function setSession(s: Session | null) {
   else localStorage.removeItem('session');
 }
 
+// Browser sign-in and rotation use a same-origin server bridge. API clients remain bearer-based.
+const sessionActions=new Set(['/auth/login','/auth/register','/auth/accept-invitation','/auth/switch-tenant','/auth/refresh','/auth/logout']);
 let pendingRefresh: { token: string; promise: Promise<Session | null> } | null = null;
 
 async function raw(path: string, init: RequestInit, token?: string) {
-  return fetch(`${API}${path}`, {
+  const browserSession=typeof window!=='undefined'&&sessionActions.has(path)&&(init.method??'GET').toUpperCase()==='POST';
+  return fetch(browserSession?'/api/session/'+path.slice('/auth/'.length):`${API}${path}`, {
+    ...(browserSession?{credentials:'same-origin' as const,cache:'no-store' as const}:{}),
     ...init,
     headers: {
       ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
@@ -74,7 +78,7 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
   let session = getSession();
   let res = await raw(path, init, session?.accessToken);
 
-  if (res.status === 401 && session && !init.signal?.aborted) {
+  if (res.status === 401 && session && !sessionActions.has(path) && !init.signal?.aborted) {
     const previous = session;
     if (pendingRefresh?.token !== previous.refreshToken) {
       const promise = refreshSession(previous).finally(() => {
