@@ -173,6 +173,10 @@ export class AiController {
   }
 
   @Roles('owner', 'admin')
+  @Post('knowledge/review-keywords')
+  reviewKeywords(@Req() req:AuthedRequest,@Body() body:unknown){return this.knowledge.reviewKeywords(req.user.tenantId,parse(askSchema,body).question);}
+
+  @Roles('owner', 'admin')
   @Post('knowledge/search')
   search(@Req() req: AuthedRequest, @Body() body: unknown) {
     return this.knowledge.search(req.user.tenantId, parse(askSchema, body).question, 6);
