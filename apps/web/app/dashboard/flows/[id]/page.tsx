@@ -309,6 +309,8 @@ function Editor({ id }: { id: string }) {
     [],
   );
   const [showVersions, setShowVersions] = useState(false);
+  const [versionPage,setVersionPage]=useState(1),[versionTotal,setVersionTotal]=useState(0),[versionBusy,setVersionBusy]=useState(false);
+  const versionLock=useRef(false);
   const history = useRef<string[]>([]);
   const cursor = useRef(-1);
   const skipHistory = useRef(false);
@@ -1191,13 +1193,12 @@ function Editor({ id }: { id: string }) {
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
   }, [content, updatedAt]);
-  async function loadVersions() {
+  async function loadVersions(page=1) {
+    if(versionLock.current)return;versionLock.current=true;setVersionBusy(true);
     try {
-      setVersions(await api<typeof versions>(`/flows/${id}/versions`));
-      setShowVersions(true);
-    } catch (e) {
-      setMsg((e as Error).message);
-    }
+      const result=await api<{items:typeof versions;total:number}>(`/flows/${id}/versions/index?page=${page}&limit=50`);
+      setVersions(result.items);setVersionTotal(result.total);setVersionPage(page);setShowVersions(true);
+    } catch(e){setMsg((e as Error).message);}finally{versionLock.current=false;setVersionBusy(false);}
   }
   async function restoreVersion(versionId: string) {
     if (
@@ -1661,7 +1662,7 @@ function Editor({ id }: { id: string }) {
                 <button type="button" onClick={check}>
                   {t('فحص التدفق', 'Validate flow')}
                 </button>
-                <button type="button" disabled={busy} onClick={loadVersions}>
+                <button type="button" disabled={busy} onClick={()=>void loadVersions()}>
                   {t('الإصدارات المنشورة', 'Published versions')}
                 </button>
                 <label onClick={(event) => event.stopPropagation()}>
@@ -1796,6 +1797,7 @@ function Editor({ id }: { id: string }) {
               {t('لا توجد إصدارات منشورة بعد.', 'No published versions yet.')}
             </p>
           )}
+          <div className="form-actions"><small>{versionTotal} · {versionPage}/{Math.max(1,Math.ceil(versionTotal/50))}</small><button type="button" className="btn" disabled={versionBusy||versionPage<=1} onClick={()=>void loadVersions(versionPage-1)}>{t('السابق','Previous')}</button><button type="button" className="btn" disabled={versionBusy||versionPage*50>=versionTotal} onClick={()=>void loadVersions(versionPage+1)}>{t('التالي','Next')}</button></div>
           <ol className={styles.versionList}>
             {versions.map((v) => (
               <li className={styles.versionItem} key={v.id}>
