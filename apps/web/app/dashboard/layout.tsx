@@ -25,6 +25,7 @@ const navigation = [
     links: [
       ['channels', 'قنوات الاتصال', 'Channels'],
       ['flows', 'مدير البوت', 'Bot Manager'],
+      ['templates', 'القوالب', 'Templates'],
       ['campaigns', 'الحملات', 'Campaigns'],
       ['sequences', 'التسلسلات', 'Sequences'],
       ['automations', 'الأتمتة', 'Automations'],
@@ -62,6 +63,7 @@ const restrictedForAgents = [
   'settings',
   'audit',
   'onboarding',
+  'templates',
   'campaigns',
   'sequences',
   'automations',

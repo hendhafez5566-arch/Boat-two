@@ -73,6 +73,7 @@ const paths: Record<string, string> = {
   ai: 'M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8M9 9h6v6H9V9Z',
   onboarding: 'M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18ZM8 12l3 3 5-6',
   crm: 'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75',
+  templates: 'M7 3h10l4 4v14H7V3ZM17 3v5h4M10 12h8M10 16h8M3 6v15',
   campaigns: 'm3 11 18-8-8 18-2-8-8-2Zm8 2L21 3',
   automations: 'M12 3v5M5 16v5M19 16v5M5 16h14M12 8H5v8M12 8h7v8',
   agents: 'M12 3v3M4 10h16v10H4V10ZM8 14h.01M16 14h.01M9 17h6M2 13h2M20 13h2',
