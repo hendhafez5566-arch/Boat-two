@@ -15,8 +15,12 @@ export default function TestPanel({
   beforeRun,
   onProgress,
   onTestSuccess,
+  onClose,
+  channelName,
 }: {
   flowId: string;
+  onClose?: () => void;
+  channelName?: string;
   beforeRun: () => Promise<void>;
   /** Called only after the server simulator returns a non-error result. */
   onTestSuccess?: () => void;
@@ -40,7 +44,19 @@ export default function TestPanel({
   const [error, setError] = useState('');
   const [statusError, setStatusError] = useState('');
   const [showVars, setShowVars] = useState(false);
+  const [toolsOpen, setToolsOpen] = useState(false);
   const chatRef = useRef<HTMLDivElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => { closeRef.current?.focus(); }, []);
+  useEffect(() => {
+    if (!toolsOpen) return;
+    const dismiss = (event: PointerEvent) => {
+      if (event.target instanceof Node && !panelRef.current?.contains(event.target)) setToolsOpen(false);
+    };
+    document.addEventListener('pointerdown', dismiss);
+    return () => document.removeEventListener('pointerdown', dismiss);
+  }, [toolsOpen]);
   const testLock=useRef(false);
   useEffect(() => {
     const chat = chatRef.current;
@@ -92,6 +108,9 @@ export default function TestPanel({
     setStatus('');
     setStatusError('');
     setWaitKind(null);
+    setText('');
+    setMediaUrl('');
+    setToolsOpen(false);
     run({ text: 'hi' });
   };
   const send = (t: string, replyId?: string) => {
@@ -100,10 +119,6 @@ export default function TestPanel({
     run({ state, text: t, replyId }, t);
   };
   const lastBot = [...log].reverse().find((e) => e.who === 'bot');
-  const chips: { id: string; title: string }[] = [];
-  if (lastBot && (waitKind === 'choice' || waitKind === 'answer')) {
-    for (const b of lastBot.content.buttons ?? []) chips.push(b);
-  }
 
   const clearChat = () => {
     if (busy) return;
@@ -153,44 +168,31 @@ export default function TestPanel({
       : t('لم تبدأ التجربة بعد', 'Not started yet'));
   const canAnswer = !busy && ['choice', 'answer'].includes(waitKind ?? '');
   return (
-    <div dir={language === 'ar' ? 'rtl' : 'ltr'} className="tp">
+    <div ref={panelRef} dir={language === 'ar' ? 'rtl' : 'ltr'} className="tp" onKeyDown={(event) => {
+      if (event.key !== 'Escape') return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (toolsOpen) setToolsOpen(false);
+      else onClose?.();
+    }}>
       <header className="tp-head">
-        <span className="tp-avatar" aria-hidden="true">
-          B
-        </span>
         <div className="tp-title">
-          <strong>{t('تجربة البوت', 'Bot preview')}</strong>
+          <small className="tp-kicker" title={t('محاكاة فقط — لا تُرسل رسائل للعملاء', 'Simulation only — no customer messages sent')}>{t('معاينة البوت', 'BOT PREVIEW')}</small>
+          <strong>{channelName || t('تجربة البوت', 'Bot preview')}</strong>
           <small className={`tp-status ${status === 'error' ? 'is-error' : ''}`} role="status">
             {busy ? t('جارٍ الكتابة…', 'typing…') : statusText}
           </small>
         </div>
-        <button onClick={restart} disabled={busy} className="tp-btn tp-btn-primary">
-          {state ? t('إعادة البدء', 'Restart') : t('ابدأ التجربة', 'Start preview')}
+        <button type="button" onClick={restart} disabled={busy} className="tp-icon" title={state ? t('إعادة البدء', 'Restart') : t('ابدأ التجربة', 'Start preview')} aria-label={state ? t('إعادة البدء', 'Restart') : t('ابدأ التجربة', 'Start preview')}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 4v7h-7"/></svg>
         </button>
-        <button
-          onClick={clearChat}
-          disabled={busy || (!log.length && !state)}
-          className="tp-btn"
-          aria-label={t('مسح المحادثة التجريبية', 'Clear test conversation')}
-        >
-          {t('مسح', 'Clear')}
+        <button type="button" className="tp-icon" aria-expanded={toolsOpen} aria-label={t('أدوات الاختبار', 'Test tools')} title={t('أدوات الاختبار', 'Test tools')} onClick={() => setToolsOpen(!toolsOpen)}>
+          <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="19" cy="12" r="1.8"/></svg>
         </button>
+        {onClose && <button ref={closeRef} type="button" className="tp-icon" onClick={onClose} aria-label={t('إغلاق المعاينة', 'Close preview')} title={t('إغلاق المعاينة', 'Close preview')}>
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>
+        </button>}
       </header>
-      <p className="tp-note">
-        {t(
-          'اختبار للمنطق — شكل الرسائل تقريبي وقد يختلف حسب القناة. لا تُرسل رسائل للعملاء.',
-          'Logic test — message appearance is approximate and varies by channel. No customer messages are sent.',
-        )}
-      </p>
-      <details className="stack">
-        <summary>{t('بيانات طلب تجريبية للقالب', 'Synthetic template order fields')}</summary>
-        <label className="field">{t('رقم الطلب التجريبي', 'Test order ID')}
-          <input maxLength={100} value={orderId} onChange={(event) => setOrderId(event.target.value)} />
-        </label>
-        <label className="field">{t('حالة الطلب التجريبية', 'Test order status')}
-          <input maxLength={40} value={orderStatus} onChange={(event) => setOrderStatus(event.target.value)} />
-        </label>
-      </details>
       {error && (
         <div role="alert" className="tp-error">
           <strong>{friendly(error)}</strong>
@@ -217,13 +219,7 @@ export default function TestPanel({
       <div ref={chatRef} className="tp-chat" aria-live="polite">
         {!log.length && !busy && (
           <div className="tp-empty">
-            <strong>{t('جاهز للتجربة', 'Ready to test')}</strong>
-            <span>
-              {t(
-                'اضغط «ابدأ التجربة» لترى المحادثة كما يراها العميل.',
-                'Press “Start preview” to see the conversation as your customer sees it.',
-              )}
-            </span>
+            <button type="button" className="tp-start" onClick={restart} disabled={busy}>{t('ابدأ المحادثة', 'Start conversation')}</button>
           </div>
         )}
         {log
@@ -339,6 +335,21 @@ export default function TestPanel({
           ➤
         </button>
       </form>
+      {toolsOpen && <div className="tp-tools" role="region" aria-label={t('أدوات الاختبار', 'Test tools')}>
+        <div className="tp-tools-head">
+          <strong>{t('أدوات الاختبار', 'Test tools')}</strong>
+          <button type="button" onClick={() => setToolsOpen(false)} aria-label={t('إغلاق الأدوات', 'Close tools')}>✕</button>
+        </div>
+        <button type="button" className="tp-clear" onClick={() => { clearChat(); setToolsOpen(false); }} disabled={busy || (!log.length && !state)}>{t('مسح المحادثة', 'Clear conversation')}</button>
+      <details className="stack">
+        <summary>{t('بيانات طلب تجريبية للقالب', 'Synthetic template order fields')}</summary>
+        <label className="field">{t('رقم الطلب التجريبي', 'Test order ID')}
+          <input maxLength={100} value={orderId} onChange={(event) => setOrderId(event.target.value)} />
+        </label>
+        <label className="field">{t('حالة الطلب التجريبية', 'Test order status')}
+          <input maxLength={40} value={orderStatus} onChange={(event) => setOrderStatus(event.target.value)} />
+        </label>
+      </details>
       <ConfigDisclosure className="tp-adv">
         <ConfigSummary>{t('إرفاق وسائط في المحاكاة', 'Simulate Media Reply')}</ConfigSummary>
         <label className="field">
@@ -424,6 +435,7 @@ export default function TestPanel({
           </>
         )}
       </ConfigDisclosure>
+      </div>}
     </div>
   );
 }
