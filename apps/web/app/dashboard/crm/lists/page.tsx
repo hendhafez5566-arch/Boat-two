@@ -22,20 +22,23 @@ export default function ContactLists() {
   const [candidates, setCandidates] = useState<Member[]>([]);
   const [contactId, setContactId] = useState('');
   const [searchText, setSearchText] = useState('');
-  const searchRequest = useRef(0);
+  const searchRequest = useRef(0),listRequest=useRef(0),mutationLock=useRef(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const selectedList = lists.data.find((list) => list.id === selected);
 
   async function load(id: string) {
+    const request=++listRequest.current;
     const result = await api<Member[]>(`/contact-lists/${id}/members`);
+    if(request!==listRequest.current)return;
     setMembers(result);
     setSelected(id);
   }
 
   async function create(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    if(mutationLock.current)return;mutationLock.current=true;
     const form = e.currentTarget;
     setBusy(true);
     setError('');
@@ -61,7 +64,7 @@ export default function ContactLists() {
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      setBusy(false);
+      mutationLock.current=false;setBusy(false);
     }
   }
 
@@ -88,6 +91,7 @@ export default function ContactLists() {
       !window.confirm(t('إزالة العميل من هذه القائمة؟', 'Remove this customer from this list?'))
     )
       return;
+    if(mutationLock.current||!selected)return;mutationLock.current=true;
     setBusy(true);
     setError('');
     setMessage('');
@@ -107,7 +111,7 @@ export default function ContactLists() {
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      setBusy(false);
+      mutationLock.current=false;setBusy(false);
     }
   }
 
@@ -170,6 +174,7 @@ export default function ContactLists() {
                     setContactId('');
                     ++searchRequest.current;
                     if (!id) {
+                      ++listRequest.current;
                       setSelected('');
                       setMembers([]);
                       return;

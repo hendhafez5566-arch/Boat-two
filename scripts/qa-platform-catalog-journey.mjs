@@ -64,5 +64,23 @@ try{
  assert.ok(metrics.label.size>=11&&metrics.port.size>=12,JSON.stringify(metrics));
  await page.screenshot({path:'/tmp/boat-flow-readability.png'});
  console.log('PASS canvas typography and actual-size control');
+ await page.goto(web+'/dashboard');
+ await page.getByRole('heading',{name:'Dashboard',exact:true}).waitFor();
+ await page.getByText('Metrics as of',{exact:false}).waitFor();
+ const expected=['/workspace/dashboard','/commerce/orders/attention','/workspace/subscription-usage'];
+ const refreshes=expected.map(path=>page.waitForRequest(r=>new URL(r.url()).pathname===path,{timeout:15000}));
+ await page.getByRole('button',{name:'Refresh metrics',exact:true}).click();
+ await Promise.all(refreshes);
+ const dashboard=await api('/workspace/dashboard?channel=all',token);assert.ok(Number.isFinite(Date.parse(dashboard.asOf)));
+ await api('/contact-lists',token,{name:'Readiness QA list'});
+ await page.goto(web+'/dashboard/crm/lists');
+ await page.getByRole('button',{name:/Readiness QA list/}).click();
+ await page.getByRole('heading',{name:'Readiness QA list',exact:true}).waitFor();
+ await page.goto(web+'/dashboard/channels');
+ await page.getByRole('heading',{name:'Channels',exact:true}).waitFor();
+ await page.getByRole('button',{name:'Connect a channel',exact:true}).waitFor();
+ await page.goto(web+'/dashboard/inbox');
+ await page.getByRole('heading',{name:'Conversations',exact:true}).waitFor();
+ console.log('PASS batch 1 dashboard unified refresh, CRM list, channel and inbox navigation');
  assert.deepEqual(errors,[]);await context.close();
 }finally{await browser.close();}

@@ -28,7 +28,7 @@ function slugify(name: string) {
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '');
-  return `${base || 'workspace'}-${randomBytes(2).toString('hex')}`;
+  return `${base || 'workspace'}-${randomBytes(8).toString('hex')}`;
 }
 
 @Injectable()
@@ -77,7 +77,7 @@ export class AuthService {
     if (input.brandHostname)
       throw new ForbiddenException('Join a branded workspace using an invitation');
     if(!(await this.registrationPolicy()).selfRegistration)throw new ForbiddenException('Self-registration is currently closed');
-    const email = input.email.toLowerCase();
+    const email = input.email.trim().toLowerCase();
     const tenantId = randomUUID();
     const userId = randomUUID();
     const passwordHash = await hashPassword(input.password);

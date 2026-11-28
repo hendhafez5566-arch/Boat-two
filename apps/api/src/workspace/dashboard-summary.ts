@@ -54,5 +54,5 @@ export async function dashboardSummary(
     )
   ).rows[0];
   const user = (await c.query('SELECT full_name FROM users WHERE id=$1', [userId])).rows[0];
-  return { channel, growth, ai, userName: user?.full_name || '', timezone: 'UTC' };
+  return { asOf:asOf.toISOString(), channel, growth, ai, userName: user?.full_name || '', timezone: 'UTC' };
 }

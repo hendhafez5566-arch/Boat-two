@@ -109,6 +109,7 @@ export default function Channels() {
   useTransientNotice(copied,()=>setCopied(''));
   const [items, setItems] = useState<Channel[]>([]);
   const [google, setGoogle] = useState<Channel[]>([]);
+  const [roleError,setRoleError]=useState(false),[googleError,setGoogleError]=useState(false);
   const accounts = [...items, ...google];
   const [botDiagnostics, setBotDiagnostics] = useState<Record<string, BotReadiness>>({});
   const [authDiagnostics, setAuthDiagnostics] = useState<Record<string, WhatsAppAuthDiagnostics>>(
@@ -309,16 +310,9 @@ export default function Channels() {
       .catch((e) => setError(e.message))
       .finally(() => setLoading(false));
 
-  useEffect(() => {
-    if (!getSession()) {
-      window.location.href = '/login';
-      return;
-    }
-    load();
-    void api<{role:string}>('/workspace').then(r=>setRole(r.role)).catch(()=>setRole(''));
-    const onPop=()=>{setExpandedId(new URLSearchParams(window.location.search).get('manage'));setDetailTab('overview');setError('');setSavedNotice('');};
-    window.addEventListener('popstate',onPop);
-    void api<{ id: string; name: string; provider: string; enabled: boolean; status: string }[]>(
+  const loadMetadata=async()=>{
+    try{const w=await api<{role:string}>('/workspace');setRole(w.role);setRoleError(false);if(!['owner','admin'].includes(w.role)){setGoogle([]);setGoogleError(false);return;}}catch{setRoleError(true);setRole('');return;}
+    await api<{ id: string; name: string; provider: string; enabled: boolean; status: string }[]>(
       '/integrations',
     )
       .then((rows) =>
@@ -339,7 +333,19 @@ export default function Channels() {
             })),
         ),
       )
-      .catch(() => setGoogle([]));
+      .then(()=>setGoogleError(false)).catch(()=>setGoogleError(true));
+
+  };
+
+  useEffect(() => {
+    if (!getSession()) {
+      window.location.href = '/login';
+      return;
+    }
+    load();
+    void loadMetadata();
+    const onPop=()=>{setExpandedId(new URLSearchParams(window.location.search).get('manage'));setDetailTab('overview');setError('');setSavedNotice('');};
+    window.addEventListener('popstate',onPop);
     return ()=>window.removeEventListener('popstate',onPop);
   }, []);
 
@@ -364,8 +370,9 @@ export default function Channels() {
     <main className={styles.polishedPage}>
       <header className={styles.hero}>
         <div><h1><NavIcon name="channels"/>{t('قنوات الاتصال','Channels')}</h1><p>{t('إدارة قنوات التواصل ومتابعة حالة الاتصال','Manage your communication channels and connection health')}</p></div>
-        {!selected?<button type="button" className={styles.primaryAction} onClick={()=>setAvailableOpen(true)}><NavIcon name="plus"/>{t('ربط قناة جديدة','Connect a channel')}</button>:<button type="button" className="btn" disabled={busy||identityBusy} onClick={()=>openChannel(null)}><NavIcon name="chevron"/>{t('العودة إلى القنوات','Back to channels')}</button>}
+        {!selected?<button type="button" className={styles.primaryAction} disabled={!canManage} onClick={()=>setAvailableOpen(true)}><NavIcon name="plus"/>{t('ربط قناة جديدة','Connect a channel')}</button>:<button type="button" className="btn" disabled={busy||identityBusy} onClick={()=>openChannel(null)}><NavIcon name="chevron"/>{t('العودة إلى القنوات','Back to channels')}</button>}
       </header>
+      {(roleError||googleError)&&<div role="alert" className={styles.errorBox}><span>{roleError?t('تعذر التحقق من صلاحياتك. تم تعطيل الإدارة مؤقتًا.','Could not verify your permissions. Management is temporarily disabled.'):t('تعذر تحديث حسابات Google. البيانات المعروضة قديمة أو ناقصة.','Could not refresh Google accounts. Displayed data may be stale or incomplete.')}</span><button type="button" className="btn" onClick={()=>void loadMetadata()}>{t('إعادة المحاولة','Retry')}</button></div>}
       {error&&<div role="alert" className={styles.errorBox}><NavIcon name="circleClose"/><span>{error}</span><button type="button" className="btn" onClick={()=>setError('')}>{t('إغلاق','Dismiss')}</button></div>}
       {(tokenNotice||savedNotice)&&<div role="status" className={styles.successBox}><NavIcon name="circleCheck"/>{savedNotice||tokenNotice}</div>}
       {loading&&<p className={styles.emptyPanel} role="status">{t('جارٍ تحميل القنوات…','Loading channels…')}</p>}
