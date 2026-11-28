@@ -64,7 +64,8 @@ try{for(const language of ['ar','en'])for(const width of [390,1366]){
  const scheduled=await api('/automations',token,{name:'QA scheduled rule',enabled:true,trigger:'automation.scheduled',conditions:{},actions:[{type:'tag',tag:'never-run-canceled'}]});
  const at=new Date(Date.now()+86400000).toISOString();
  await api('/automations/'+scheduled.id+'/schedule',token,{contactId:contact.id,at});
- const schedules=await api('/automations/schedules',token);const pending=schedules.find(x=>x.type==='automation.scheduled'&&x.status==='pending');assert.ok(pending);
+ await api('/automations/'+scheduled.id+'/schedule',token,{contactId:contact.id,at});
+ const schedules=await api('/automations/schedules',token);const pending=schedules.find(x=>x.type==='automation.scheduled'&&x.status==='pending');assert.ok(pending);assert.equal(schedules.filter(x=>x.type==='automation.scheduled'&&x.status==='pending').length,1);
  const later=new Date(Date.now()+2*86400000).toISOString();await api('/automations/schedules/'+pending.id,token,{at:later},'PATCH');
  assert.equal(new Date((await api('/automations/schedules',token)).find(x=>x.id===pending.id).available_at).getTime(),Date.parse(later));
  await api('/automations/schedules/'+pending.id,token,{cancel:true},'PATCH');
