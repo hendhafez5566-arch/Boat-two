@@ -1518,7 +1518,8 @@ function Editor({ id }: { id: string }) {
         <button
           type="button"
           className={`${styles.toolButton} ${styles.previewButton}`}
-          aria-haspopup="dialog"
+          aria-expanded={previewOpen}
+          aria-controls="flow-preview-chat"
           disabled={!loaded || busy}
           onClick={() => {
             if (previewOpen) closeReview();
@@ -2253,27 +2254,27 @@ function Editor({ id }: { id: string }) {
           )}
         </div>
 
-        <Dialog
-          open={previewOpen}
-          onClose={closeReview}
-          className={styles.previewDialog}
-          title={t('تجربة البوت', 'Preview bot')}
-        >
-          <p className="smart-review-label">
-            {t('محاكاة المنطق — بدون إرسال واتساب', 'Logic simulator — no WhatsApp delivery')}
-          </p>
-          <div className={styles.simulatorBody}>
-              <TestPanel
-                flowId={id}
-                onProgress={onPreviewProgress}
-                beforeRun={async () => {
-                  if (dirty) await save();
-                  pendingTestSnapshot.current = latest.current;
-                }}
-                onTestSuccess={() => setTestedSnapshot(pendingTestSnapshot.current)}
-              />
-          </div>
-        </Dialog>
+        {previewOpen && (
+          <aside
+            id="flow-preview-chat"
+            className={styles.previewChat}
+            aria-label={t('تجربة البوت', 'Bot preview')}
+          >
+            <TestPanel
+              flowId={id}
+              onClose={closeReview}
+              channelName={meta.channelIds.length === 1
+                ? channels.find((channel) => channel.id === meta.channelIds[0])?.name
+                : undefined}
+              onProgress={onPreviewProgress}
+              beforeRun={async () => {
+                if (dirty) await save();
+                pendingTestSnapshot.current = latest.current;
+              }}
+              onTestSuccess={() => setTestedSnapshot(pendingTestSnapshot.current)}
+            />
+          </aside>
+        )}
 
         <ConfigurationPanel
           referenceType={tab === 'settings' ? 'reference' : sel?.data.type}
