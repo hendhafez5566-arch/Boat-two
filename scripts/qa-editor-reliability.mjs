@@ -90,6 +90,34 @@ try {
       'PATCH',
     );
     await page.goto('http://localhost:3000/dashboard/flows/' + f.id);
+    // Preview must leave the desktop canvas visible and prioritize the conversation on both sizes.
+    const previewToggle = page.getByRole('button', { name: t('تجربة البوت', 'Preview'), exact: true });
+    await previewToggle.click();
+    const preview = page.locator('#flow-preview-chat');
+    await preview.waitFor();
+    assert.equal(await page.locator('dialog[open]').count(), 0);
+    const chat = preview.locator('.tp-chat');
+    const panelBounds = await preview.boundingBox();
+    const chatBounds = await chat.boundingBox();
+    assert.ok(panelBounds && chatBounds);
+    assert.ok(chatBounds.height / panelBounds.height > 0.65, 'Conversation should occupy most of preview');
+    assert.ok(panelBounds.x >= 0 && panelBounds.x + panelBounds.width <= width + 1);
+    if (width >= 1000) assert.ok(panelBounds.width >= 400 && panelBounds.width <= 480);
+    else assert.ok(panelBounds.width >= width - 48);
+    const tools = preview.getByRole('button', { name: t('أدوات الاختبار', 'Test tools'), exact: true });
+    assert.equal(await preview.locator('.tp-tools').count(), 0);
+    await tools.click();
+    await preview.locator('.tp-tools').waitFor();
+    const expandedChat = await chat.boundingBox();
+    assert.ok(expandedChat && Math.abs(expandedChat.height - chatBounds.height) <= 1);
+    await page.keyboard.press('Escape');
+    assert.equal(await preview.locator('.tp-tools').count(), 0);
+    await preview.getByRole('button', { name: t('ابدأ المحادثة', 'Start conversation'), exact: true }).click();
+    await preview.locator('.tp-bubble.is-bot:not(.tp-typing)').first().waitFor();
+    await page.screenshot({ path: out + '/chat-preview-' + language + '.png', fullPage: false });
+    await preview.getByRole('button', { name: t('إغلاق المعاينة', 'Close preview'), exact: true }).click();
+    await preview.waitFor({ state: 'detached' });
+    assert.equal(await previewToggle.getAttribute('aria-expanded'), 'false');
     const openNode = async () => {
       await page.locator('.react-flow__node[data-id="catalog"]').dblclick();
       await page.getByLabel(t('نص الكتالوج', 'Catalog message'), { exact: true }).waitFor();
@@ -262,6 +290,7 @@ try {
     results.push({
       language,
       width,
+      floatingChatPreview: 'PASS',
       validationRejection: 'PASS',
       pendingRecovery: 'PASS',
       renderBoundary: 'PASS',
