@@ -1,5 +1,8 @@
 'use client';
 import { useLocale } from '../product/locale';
+import { useEffect, useState } from 'react';
+import { api } from '../../lib/api';
+type CustomContactField = { id: string; key: string; label: string; type: 'text' | 'number' | 'date' | 'boolean' };
 export type TemplateValue = {
   name: string;
   language: string;
@@ -28,7 +31,7 @@ function count(text = '') {
 export function validTemplateValue(def: ApprovedTemplate, value: TemplateValue) {
   if (def.status !== 'APPROVED' || !def.supported || def.name !== value.name || def.language !== value.language)
     return false;
-  if (value.bodyParams.some((v) => /\{\{|\}\}/.test(v) && !/^\{\{\s*(contact\.name|order\.(id|status))\s*\}\}$/.test(v.trim())))
+  if (value.bodyParams.some((v) => /\{\{|\}\}/.test(v) && !/^\{\{\s*(?:contact\.name|order\.(?:id|status)|contact\.field:[a-z][a-z0-9_]{0,99})\s*\}\}$/.test(v.trim())))
     return false;
   if (count(def.body) !== value.bodyParams.length || value.bodyParams.some((v) => !v.trim()))
     return false;
@@ -66,6 +69,38 @@ export function TemplateParameters({
   const { t } = useLocale(),
     h = definition.components?.find((c) => c.type === 'HEADER');
   const buttons = definition.components?.find((c) => c.type === 'BUTTONS')?.buttons ?? [];
+  const [customFields, setCustomFields] = useState<CustomContactField[]>([]);
+  const [fieldsError, setFieldsError] = useState('');
+  const [newFieldLabel, setNewFieldLabel] = useState('');
+  const [newFieldType, setNewFieldType] = useState<'text' | 'number' | 'date' | 'boolean'>('text');
+  const [creatingField, setCreatingField] = useState(false);
+  useEffect(() => {
+    if (!bindings) return;
+    let mounted = true;
+    api<CustomContactField[]>('/crm/fields')
+      .then((rows) => { if (mounted) setCustomFields(rows); })
+      .catch((error) => { if (mounted) setFieldsError((error as Error).message); });
+    return () => { mounted = false; };
+  }, [bindings]);
+  async function addCustomField() {
+    const label = newFieldLabel.trim();
+    if (!label || creatingField) return;
+    const key = 'field_' + Array.from(label).map((c) => c.codePointAt(0)!.toString(16)).join('').slice(0, 32);
+    setCreatingField(true);
+    setFieldsError('');
+    try {
+      await api('/crm/fields', {
+        method: 'POST',
+        body: JSON.stringify({ label, key, type: newFieldType }),
+      });
+      setCustomFields(await api<CustomContactField[]>('/crm/fields'));
+      setNewFieldLabel('');
+    } catch (error) {
+      setFieldsError((error as Error).message);
+    } finally {
+      setCreatingField(false);
+    }
+  }
   function button(index: number, type: 'quick_reply' | 'url', text: string) {
     onChange({
       ...value,
@@ -78,6 +113,34 @@ export function TemplateParameters({
   return (
     <div className="stack">
       <p className="notice whitespace-pre-wrap">{definition.body}</p>
+      {bindings && (
+        <div className="stack">
+          <p className="muted">{t('اختر مصدر البيانات من حقول شركتك؛ لا يلزم إدخال قيم كل عميل هنا.', 'Select a source from your company's fields. No per-recipient values are entered here.')}</p>
+          {fieldsError && <p role="alert" className="notice error">{fieldsError}</p>}
+          <details>
+            <summary>{t('إنشاء حقل جديد للشركة', 'Create a new company field')}</summary>
+            <div className="stack">
+              <label className="field">
+                {t('اسم الحقل', 'Field name')}
+                <input maxLength={100} value={newFieldLabel} onChange={(e) => setNewFieldLabel(e.target.value)} />
+              </label>
+              <label className="field">
+                {t('نوع الحقل', 'Field type')}
+                <select value={newFieldType} onChange={(e) => setNewFieldType(e.target.value as typeof newFieldType)}>
+                  <option value="text">{t('نص', 'Text')}</option>
+                  <option value="number">{t('رقم', 'Number')}</option>
+                  <option value="date">{t('تاريخ', 'Date')}</option>
+                  <option value="boolean">{t('نعم / لا', 'Yes / No')}</option>
+                </select>
+              </label>
+              <button type="button" className="btn" disabled={!newFieldLabel.trim() || creatingField} onClick={() => void addCustomField()}>
+                {creatingField ? t('جارٍ الإنشاء…', 'Creating…') : t('إضافة الحقل', 'Add field')}
+              </button>
+              <small className="muted">{t('بعد إنشاء الحقل، أدخل قيمته في ملفات العملاء من CRM.', 'After creation, set its value on each CRM contact.')}</small>
+            </div>
+          </details>
+        </div>
+      )}
       {Array.from({ length: count(definition.body) }, (_, index) => {
         const raw = value.bodyParams[index] ?? '';
         const fields = [
@@ -87,6 +150,10 @@ export function TemplateParameters({
             '{{order.status}}',
             t('حالة الطلب المرتبط بالمحادثة', 'Order status linked to the conversation'),
           ],
+          ...customFields.filter((f) => /^[a-z][a-z0-9_]{0,99}$/.test(f.key)).map((f) => [
+            `{{contact.field:${f.key}}}`,
+            f.label,
+          ]),
         ];
         const currentBinding = bindings && fields.some(([key]) => key === raw) ? raw : '';
         const update = (text: string) => {
@@ -238,7 +305,9 @@ export function TemplatePreview({
                 '{{order.status}}': t('[حالة الطلب]', '[Order status]'),
               }) as Record<string, string>
             )[value.bodyParams[Number(n) - 1]] ||
-            value.bodyParams[Number(n) - 1] ||
+            (/^\{\{contact\.field:[a-z][a-z0-9_]{0,99}\}\}$/.test(value.bodyParams[Number(n) - 1] ?? '')
+              ? t('[حقل مخصص]', '[Custom field]')
+              : value.bodyParams[Number(n) - 1]) ||
             m,
         ) ?? value.name}
       </p>
