@@ -139,6 +139,8 @@ export class CampaignsService {
     recipientId: string;
   }) {
     await this.db.withTenant(e.tenantId, async (c) => {
+      // Same lock order as schedule, cancel and sendOutbound. No new recipient can enqueue after cancel commits.
+      await c.query('SELECT id FROM tenants FOR NO KEY UPDATE');
       const r = (
         await c.query(
           'SELECT r.*,p.channel_id,p.content,p.frequency_hours,p.status AS campaign_status FROM campaign_recipients r JOIN campaigns p ON p.id=r.campaign_id WHERE r.id=$1 FOR UPDATE OF r',
@@ -248,6 +250,7 @@ export class CampaignsService {
   }
   async retry(tenant: string, campaign: string, recipient: string) {
     return this.db.withTenant(tenant, async (c) => {
+      await c.query('SELECT id FROM tenants FOR NO KEY UPDATE');
       const row = (
         await c.query(
           "UPDATE campaign_recipients SET status='pending',error=NULL WHERE id=$1 AND campaign_id=$2 AND status='failed' AND message_id IS NULL AND EXISTS(SELECT 1 FROM campaigns p WHERE p.id=$2 AND p.status IN ('running','completed')) RETURNING contact_id",
