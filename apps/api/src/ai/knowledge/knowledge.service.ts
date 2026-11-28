@@ -598,6 +598,16 @@ export class KnowledgeService {
 
   // ------------------------------------------------------------------ retrieval
 
+  /** Administrative source review only; never invokes or substitutes for semantic retrieval. */
+  reviewKeywords(tenantId:string,query:string){
+    const tsq=buildOrTsQuery(query);
+    if(!tsq)return Promise.resolve([]);
+    return this.db.withTenant(tenantId,async c=>(await c.query(
+      `SELECT id,title,status,left(ts_headline('simple',COALESCE(content,''),to_tsquery('simple',$1),'StartSel="", StopSel="", MaxWords=36, MinWords=8, MaxFragments=1'),1000) AS excerpt
+      FROM knowledge_sources WHERE archived_at IS NULL AND to_tsvector('simple',COALESCE(title,'')||' '||COALESCE(content,'')) @@ to_tsquery('simple',$1)
+      ORDER BY ts_rank(to_tsvector('simple',COALESCE(title,'')||' '||COALESCE(content,'')),to_tsquery('simple',$1)) DESC,id LIMIT 20`,[tsq]
+    )).rows);
+  }
   /** بحث هجين: تشابه دلالي (embeddings) + كلمات مفتاحية، ثم دمج النتيجتين بـ RRF */
   async search(
     tenantId: string,
