@@ -119,8 +119,8 @@ export class CampaignsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: unknown,
   ) {
-    const b = parse(z.object({ at: z.string().datetime() }), body);
-    return this.campaigns.schedule(r.user.tenantId, id, b.at);
+    const b = parse(z.object({ at: z.string().datetime(), expectedRevision:z.number().int().min(0) }), body);
+    return this.campaigns.schedule(r.user.tenantId, id, b.at,b.expectedRevision);
   }
   @Patch(':id/cancel') cancel(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     return this.db.withTenant(r.user.tenantId, async (c) => {
