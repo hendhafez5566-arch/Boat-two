@@ -2,12 +2,17 @@ import { BadRequestException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 
 const paths = ['contact.name', 'order.id', 'order.status'] as const;
-type Binding = (typeof paths)[number];
+type StandardBinding = (typeof paths)[number];
+type Binding = StandardBinding | `contact.field:${string}`;
 const TOKEN = /^\{\{\s*([a-z.]+)\s*\}\}$/;
+const CUSTOM = /^\{\{\s*contact\.field:([a-z][a-z0-9_]{0,99})\s*\}\}$/;
 
 export function templateBinding(value: string): Binding | undefined {
-  const path = TOKEN.exec(value.trim())?.[1] as Binding | undefined;
-  return path && paths.includes(path) ? path : undefined;
+  const raw = value.trim();
+  const standard = TOKEN.exec(raw)?.[1];
+  if (standard && (paths as readonly string[]).includes(standard)) return standard as StandardBinding;
+  const custom = CUSTOM.exec(raw);
+  return custom ? `contact.field:${custom[1]}` : undefined;
 }
 
 export function validateTemplateBindings(values: string[]) {
@@ -24,14 +29,16 @@ export async function conversationTemplateFields(
   c: PoolClient,
   conversationId: string,
   includeOrder: boolean,
+  customKeys: string[] = [],
 ) {
   const result = await c.query<{
     name: string;
+    attributes: Record<string, unknown> | null;
     contact_id: string;
     channel_id: string;
     tenant_id: string;
   }>(
-    `SELECT ct.name,ct.id AS contact_id,cv.channel_id,cv.tenant_id FROM conversations cv
+    `SELECT ct.name,ct.attributes,ct.id AS contact_id,cv.channel_id,cv.tenant_id FROM conversations cv
       JOIN contacts ct ON ct.id=cv.contact_id AND ct.tenant_id=cv.tenant_id
       WHERE cv.id=$1 AND ct.archived_at IS NULL AND ct.merged_into_id IS NULL`,
     [conversationId],
@@ -39,6 +46,17 @@ export async function conversationTemplateFields(
   const contact = result.rows[0];
   if (!contact) return {};
   const fields: Partial<Record<Binding, string>> = { 'contact.name': contact.name };
+  const attrs = contact.attributes ?? {};
+  for (const key of new Set(customKeys)) {
+    const field: Binding = `contact.field:${key}`;
+    if (!Object.hasOwn(attrs, key)) continue;
+    const value = attrs[key];
+    // Never stringify JSON objects, arrays, or null into outbound messages.
+    if (typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {
+      const rendered = String(value).trim();
+      if (rendered && rendered.length <= 1024) fields[field] = rendered;
+    }
+  }
   if (includeOrder) {
     const orders = await c.query<{ id: string; status: string }>(
       `SELECT id,status FROM commerce_orders WHERE tenant_id=$1 AND contact_id=$2
@@ -63,6 +81,7 @@ export async function resolveTemplateBody(c: PoolClient, conversationId: string,
     c,
     conversationId,
     bindings.some((key) => key?.startsWith('order.')),
+    bindings.filter((key): key is Binding => !!key && key.startsWith('contact.field:')).map((key) => key.slice('contact.field:'.length)),
   );
   return values.map((value, index) => {
     const field = bindings[index];
