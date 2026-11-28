@@ -17,6 +17,8 @@ on:
       - 'apps/api/src/workspace/subscription-usage*'
       - 'apps/api/src/workspace/dashboard-summary*'
       - 'apps/web/app/dashboard/page.tsx'
+      - 'apps/web/app/dashboard/inbox/**'
+      - 'apps/web/app/dashboard/channels/**'
       - 'apps/web/components/business/SubscriptionUsageProvider.tsx'
       - 'apps/api/src/plans/**'
       - 'apps/api/src/billing/**'

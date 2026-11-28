@@ -81,6 +81,12 @@ try{
  await page.getByRole('button',{name:'Connect a channel',exact:true}).waitFor();
  await page.goto(web+'/dashboard/inbox');
  await page.getByRole('heading',{name:'Conversations',exact:true}).waitFor();
+ await context.setOffline(true);
+ await page.getByText('Offline. Keep your draft and retry when connected.',{exact:true}).waitFor();
+ await context.setOffline(false);
+ await page.getByText('Offline. Keep your draft and retry when connected.',{exact:true}).waitFor({state:'hidden'});
+ await page.getByRole('heading',{name:'Conversations',exact:true}).waitFor();
+ console.log('PASS inbox survives browser connection loss and reconnects');
  console.log('PASS batch 1 dashboard unified refresh, CRM list, channel and inbox navigation');
  assert.deepEqual(errors,[]);await context.close();
 }finally{await browser.close();}

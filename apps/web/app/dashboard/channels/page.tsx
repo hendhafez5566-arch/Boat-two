@@ -2,7 +2,7 @@
 import { useTransientNotice } from '../../../components/product/useTransientNotice';
 import { DisclosureSummary } from '../../../components/product/DisclosureSummary';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import ChannelLogo from '../../../components/product/ChannelLogo';
 import { NavIcon } from '../../../components/product/NavIcon';
 import Link from 'next/link';
@@ -110,6 +110,7 @@ export default function Channels() {
   const [items, setItems] = useState<Channel[]>([]);
   const [google, setGoogle] = useState<Channel[]>([]);
   const [roleError,setRoleError]=useState(false),[googleError,setGoogleError]=useState(false);
+  const metadataGeneration=useRef(0),channelGeneration=useRef(0);
   const accounts = [...items, ...google];
   const [botDiagnostics, setBotDiagnostics] = useState<Record<string, BotReadiness>>({});
   const [authDiagnostics, setAuthDiagnostics] = useState<Record<string, WhatsAppAuthDiagnostics>>(
@@ -286,55 +287,42 @@ export default function Channels() {
     }
   }
 
-  const load = () =>
-    api<Channel[]>('/channels')
-      .then((rows) => {
-        setItems(rows);
-        // Deep-link from a provider account directly to its existing settings.
-        const requested = new URLSearchParams(window.location.search).get('manage');
-        if (requested && rows.some((row) => row.id === requested)) {
-          setPlatform('all');
-          setFilter('all');
-          setSearch('');
-          setExpandedId(requested);
-          requestAnimationFrame(() =>
-            requestAnimationFrame(() =>
-              document.getElementById('channel-' + requested)?.scrollIntoView({
-                block: 'center',
-              }),
-            ),
-          );
-        }
-        setError('');
-      })
-      .catch((e) => setError(e.message))
-      .finally(() => setLoading(false));
+  const load = async () => {
+    const request=++channelGeneration.current;setLoading(true);
+    try{
+      const rows=await api<Channel[]>('/channels');
+      if(request!==channelGeneration.current)return;
+      setItems(rows);
+      const requested=new URLSearchParams(window.location.search).get('manage');
+      if(requested&&rows.some(row=>row.id===requested)){
+        setPlatform('all');setFilter('all');setSearch('');setExpandedId(requested);
+        requestAnimationFrame(()=>requestAnimationFrame(()=>document.getElementById('channel-'+requested)?.scrollIntoView({block:'center'})));
+      }
+      setError('');
+    }catch(e){if(request===channelGeneration.current)setError((e as Error).message);}
+    finally{if(request===channelGeneration.current)setLoading(false);}
+  };
 
   const loadMetadata=async()=>{
-    try{const w=await api<{role:string}>('/workspace');setRole(w.role);setRoleError(false);if(!['owner','admin'].includes(w.role)){setGoogle([]);setGoogleError(false);return;}}catch{setRoleError(true);setRole('');return;}
-    await api<{ id: string; name: string; provider: string; enabled: boolean; status: string }[]>(
-      '/integrations',
-    )
-      .then((rows) =>
-        setGoogle(
-          rows
-            .filter((row) => row.provider === 'google')
-            .map((row) => ({
-              id: row.id,
-              name: row.name,
-              type: 'google',
-              external_id: '',
-              status: row.enabled ? 'active' : 'disabled',
-              connectionHealth: {
-                state: row.status === 'connected' ? 'connected' : 'needs_action',
-                checkedAt: null,
-                reason: '',
-              },
-            })),
-        ),
-      )
-      .then(()=>setGoogleError(false)).catch(()=>setGoogleError(true));
-
+    const request=++metadataGeneration.current;
+    try{
+      const w=await api<{role:string}>('/workspace');
+      if(request!==metadataGeneration.current)return;
+      setRole(w.role);setRoleError(false);
+      if(!['owner','admin'].includes(w.role)){setGoogle([]);setGoogleError(false);return;}
+    }catch{
+      if(request===metadataGeneration.current){setRoleError(true);setRole('');}
+      return;
+    }
+    try{
+      const rows=await api<{id:string;name:string;provider:string;enabled:boolean;status:string}[]>('/integrations');
+      if(request!==metadataGeneration.current)return;
+      setGoogle(rows.filter(row=>row.provider==='google').map(row=>({
+        id:row.id,name:row.name,type:'google',external_id:'',status:row.enabled?'active':'disabled',
+        connectionHealth:{state:row.status==='connected'?'connected':'needs_action',checkedAt:null,reason:''},
+      })));
+      setGoogleError(false);
+    }catch{if(request===metadataGeneration.current)setGoogleError(true);}
   };
 
   useEffect(() => {
@@ -346,7 +334,8 @@ export default function Channels() {
     void loadMetadata();
     const onPop=()=>{setExpandedId(new URLSearchParams(window.location.search).get('manage'));setDetailTab('overview');setError('');setSavedNotice('');};
     window.addEventListener('popstate',onPop);
-    return ()=>window.removeEventListener('popstate',onPop);
+    const reconnect=()=>{void load();void loadMetadata();};window.addEventListener('online',reconnect);
+    return ()=>{++metadataGeneration.current;++channelGeneration.current;window.removeEventListener('popstate',onPop);window.removeEventListener('online',reconnect);};
   }, []);
 
   async function remove(id: string) {

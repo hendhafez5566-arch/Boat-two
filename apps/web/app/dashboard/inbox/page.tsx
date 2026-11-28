@@ -159,12 +159,27 @@ export default function Inbox() {
   }, [notice]);
   const [error, setError] = useState('');
   const snapshot=useSubscriptionUsage();
-  const [syncError,setSyncError]=useState(false),[countsError,setCountsError]=useState(false),[metadataErrors,setMetadataErrors]=useState<string[]>([]);
+  const [syncError,setSyncError]=useState(false),[listError,setListError]=useState(false),[countsError,setCountsError]=useState(false),[metadataErrors,setMetadataErrors]=useState<string[]>([]);
+  const metadataGeneration=useRef(0),listGeneration=useRef(0),openGeneration=useRef(0),moreLock=useRef(false);
+  const syncNow=useRef<()=>void>(()=>{});
   const [offline,setOffline]=useState(false);
   useEffect(()=>{const update=()=>setOffline(!navigator.onLine);update();window.addEventListener('online',update);window.addEventListener('offline',update);return()=>{window.removeEventListener('online',update);window.removeEventListener('offline',update);};},[]);
   const loadMetadata=useCallback(async()=>{
-    const requests=[api<{role:string}>('/workspace').then(w=>setWorkspaceRole(w.role)),api<any>('/auth/me').then(r=>setMe(r.user.id)),api<any>('/team').then(r=>setTeam(r.members)),api<any[]>('/channels').then(setChannels),api<any[]>('/canned-replies').then(setCanned)];
-    const results=await Promise.allSettled(requests);
+    const request=++metadataGeneration.current;
+    const results=await Promise.allSettled([
+      api<{role:string}>('/workspace'),
+      api<{user:{id:string}}>('/auth/me'),
+      api<{members:any[]}>('/team'),
+      api<any[]>('/channels'),
+      api<any[]>('/canned-replies'),
+    ] as const);
+    if(request!==metadataGeneration.current)return;
+    const [workspace,profile,roster,availableChannels,replies]=results;
+    setWorkspaceRole(workspace.status==='fulfilled'?workspace.value.role:'agent');
+    setMe(profile.status==='fulfilled'?profile.value.user.id:'');
+    if(roster.status==='fulfilled')setTeam(roster.value.members);
+    if(availableChannels.status==='fulfilled')setChannels(availableChannels.value);
+    if(replies.status==='fulfilled')setCanned(replies.value);
     setMetadataErrors(results.flatMap((r,i)=>r.status==='rejected'?[['workspace','profile','team','channels','replies'][i]]:[]));
   },[]);
 
@@ -200,17 +215,18 @@ export default function Inbox() {
   const myAvailability = team.find((m) => m.user_id === me)?.available ?? true;
 
   const loadList = useCallback(async () => {
-    const qs = queryKey;
+    const qs = queryKey,request=++listGeneration.current;
     setListLoading(true);
     try {
       const r = await api<any>(`/conversations?${qs}`);
-      if (currentQuery.current !== qs) return;
+      if (currentQuery.current !== qs||request!==listGeneration.current) return;
+      setListError(false);
       setItems(r.items);
       setNextBefore(r.nextCursor);
-    } catch (e: any) {
-      if (currentQuery.current === qs) setError(e.message);
+    } catch {
+      if (currentQuery.current === qs&&request===listGeneration.current){setListError(true);}
     } finally {
-      if (currentQuery.current === qs) setListLoading(false);
+      if (currentQuery.current === qs&&request===listGeneration.current) setListLoading(false);
     }
   }, [queryKey]);
   const countsGeneration = useRef(0);
@@ -237,6 +253,8 @@ export default function Inbox() {
     const requested = new URLSearchParams(window.location.search).get('conversation');
     if (requested) setTimeout(() => open(requested), 0);
     if (typeof Notification !== 'undefined') setNotifPerm(Notification.permission);
+    const retryMetadata=()=>{void loadMetadata();};window.addEventListener('online',retryMetadata);
+    return()=>{window.removeEventListener('online',retryMetadata);++metadataGeneration.current;};
   }, []);
 
   useEffect(() => {
@@ -255,6 +273,7 @@ export default function Inbox() {
   }, [msgs.length, selId]);
 
   const open = useCallback(async (id: string) => {
+    const request=++openGeneration.current;
     if (selRef.current) drafts.current.write(selRef.current, composerState.current);
     const draft = drafts.current.read(id);
     selRef.current = id;
@@ -276,63 +295,65 @@ export default function Inbox() {
         api<any>(`/conversations/${id}`),
         api<any>(`/conversations/${id}/messages?limit=50`),
       ]);
-      if (selRef.current !== id) return;
+      if (selRef.current !== id||request!==openGeneration.current) return;
       setDetail(d);
       setMsgs(m.items);
       setHasMore(m.hasMore);
       if (d.unread_count > 0) api(`/conversations/${id}/read`, { method: 'POST' }).catch(() => {});
     } catch (e: any) {
-      if (selRef.current === id) setError(e.message);
+      if (selRef.current === id&&request===openGeneration.current) setError(e.message);
     } finally {
-      if (selRef.current === id) setDetailLoading(false);
+      if (selRef.current === id&&request===openGeneration.current) setDetailLoading(false);
     }
   }, []);
 
   async function moreConversations() {
-    if (!nextBefore || loadingMore) return;
-    setLoadingMore(true);
+    if (!nextBefore || listLoading || moreLock.current) return;
+    moreLock.current=true;setLoadingMore(true);
+    const request=listGeneration.current;
     const qs = `${queryKey}&cursor=${encodeURIComponent(nextBefore)}`;
     try {
       const r = await api<any>(`/conversations?${qs}`);
-      if (currentQuery.current !== qs.split('&cursor=')[0]) return;
+      if (currentQuery.current !== qs.split('&cursor=')[0]||request!==listGeneration.current) return;
       setItems((cur) => [...cur, ...r.items.filter((x: any) => !cur.some((y) => y.id === x.id))]);
       setNextBefore(r.nextCursor);
     } catch (e) {
       setError((e as Error).message);
     } finally {
-      setLoadingMore(false);
+      moreLock.current=false;setLoadingMore(false);
     }
   }
   // Reconcile missed SSE events after reconnects and while a tab is visible.
   useEffect(() => {
-    let syncing = false;
+    let syncing = false,disposed=false;
     async function sync() {
-      if (syncing || document.hidden) return;
+      if (syncing || disposed || document.hidden) return;
       syncing = true;
       try {
         const requests = [loadList(), loadCounts()];
-        const id = selRef.current;
+        const id = selRef.current,threadRequest=openGeneration.current;
         if (id) {
           const last = msgsRef.current.reduce((n, x) => Math.max(n, Number(x.seq) || 0), 0);
           requests.push(
             catchUpMessages<any>(last, after => api(`/conversations/${id}/messages?afterSeq=${after}&limit=200`))
               .then((items) => {
-                if (selRef.current === id)
+                if (!disposed&&selRef.current === id&&threadRequest===openGeneration.current)
                   setMsgs((cur) => [...cur, ...items.filter((x: any) => !cur.some((y) => y.id === x.id))]);
               }),
             api<any>(`/conversations/${id}`).then((detail) => {
-              if (selRef.current === id) setDetail(detail);
+              if (!disposed&&selRef.current === id&&threadRequest===openGeneration.current) setDetail(detail);
             }),
           );
         }
-        const results=await Promise.allSettled(requests);setSyncError(results.some(r=>r.status==='rejected'));
+        const results=await Promise.allSettled(requests);if(!disposed)setSyncError(results.some(r=>r.status==='rejected'));
       } finally {
         syncing = false;
       }
     }
+    syncNow.current=()=>void sync();
     const interval = setInterval(sync, 15000);
     window.addEventListener('online',sync);window.addEventListener('focus',sync);
-    return () => {clearInterval(interval);window.removeEventListener('online',sync);window.removeEventListener('focus',sync);};
+    return () => {disposed=true;syncNow.current=()=>{};clearInterval(interval);window.removeEventListener('online',sync);window.removeEventListener('focus',sync);};
   }, [loadList, loadCounts]);
 
   const loadOlder = async () => {
@@ -363,6 +384,7 @@ export default function Inbox() {
 
   // تحديثات لحظية
   const timer = useRef<ReturnType<typeof setTimeout>>();
+  useEffect(()=>()=>{if(timer.current)clearTimeout(timer.current);++listGeneration.current;++openGeneration.current;},[]);
   const refreshSoon = useCallback(() => {
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => {
@@ -690,9 +712,9 @@ export default function Inbox() {
         </Link>}
       </nav>
       <div className={styles.body}>
-        {(offline||syncError||countsError||metadataErrors.length>0||snapshot?.connected===false)&&<div role="status" className="notice" style={{padding:'6px 10px',fontSize:12}}>
-          {offline?t('لا يوجد اتصال بالإنترنت. احتفظ بالمسودة وحاول بعد عودة الاتصال.','Offline. Keep your draft and retry when connected.'):syncError||countsError?t('قد تكون المحادثات أو العدادات غير محدثة.','Conversations or counters may be out of date.'):metadataErrors.length?t('تعذر تحميل بعض بيانات صندوق الوارد.','Some inbox data could not be loaded.'):t('الاتصال اللحظي غير متاح؛ يجري التحديث الدوري.','Live connection unavailable; periodic refresh is active.')}
-          {!offline&&<button type="button" className="btn" onClick={()=>{void loadMetadata();void loadList();void loadCounts();window.dispatchEvent(new Event('focus'));}}>{t('إعادة المحاولة','Retry sync')}</button>}
+        {(offline||syncError||listError||countsError||metadataErrors.length>0||snapshot?.connected===false)&&<div role="status" className="notice" style={{padding:'6px 10px',fontSize:12}}>
+          {offline?t('لا يوجد اتصال بالإنترنت. احتفظ بالمسودة وحاول بعد عودة الاتصال.','Offline. Keep your draft and retry when connected.'):syncError||listError||countsError?t('قد تكون المحادثات أو العدادات غير محدثة.','Conversations or counters may be out of date.'):metadataErrors.length?t('تعذر تحميل بعض بيانات صندوق الوارد.','Some inbox data could not be loaded.'):t('الاتصال اللحظي غير متاح؛ يجري التحديث الدوري.','Live connection unavailable; periodic refresh is active.')}
+          {!offline&&<button type="button" className="btn" onClick={()=>{void loadMetadata();syncNow.current();}}>{t('إعادة المحاولة','Retry sync')}</button>}
         </div>}
         {error && (
           <p role="alert" className="bg-red-50 px-4 py-2 text-red-700">
