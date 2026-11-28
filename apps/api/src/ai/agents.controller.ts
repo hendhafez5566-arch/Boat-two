@@ -304,11 +304,13 @@ export class AgentsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: unknown,
   ) {
-    return this.save(r, parse(agentSchema, body), id);
+    const {revision,...agent}=parse(agentSchema.extend({revision:z.number().int().positive()}),body);
+    return this.save(r,agent,id,revision);
   }
-  private save(r: AuthedRequest, b: z.infer<typeof agentSchema>, id?: string) {
+  private save(r: AuthedRequest, b: z.infer<typeof agentSchema>, id?: string,expectedRevision?:number) {
     return this.db.withTenant(r.user.tenantId, async (c) => {
       await c.query('SELECT id FROM tenants FOR NO KEY UPDATE');
+      if(id){const existing=(await c.query('SELECT revision FROM ai_agents WHERE id=$1 FOR UPDATE',[id])).rows[0];if(!existing)throw new NotFoundException('Agent not found');if(existing.revision!==expectedRevision)throw new ConflictException('Agent changed; reload before saving');}
       if (!id)
         await this.plans.assertWithinLimit(
           c,
@@ -328,15 +330,15 @@ export class AgentsController {
       }
       if (
         b.sourceIds.length !==
-        (await c.query('SELECT id FROM knowledge_sources WHERE id=ANY($1::uuid[])', [b.sourceIds]))
+        (await c.query("SELECT id FROM knowledge_sources WHERE id=ANY($1::uuid[]) AND archived_at IS NULL AND status='ready'", [b.sourceIds]))
           .rowCount
       )
-        throw new BadRequestException('Unknown or duplicate knowledge source');
-      if (b.isDefault) await c.query('UPDATE ai_agents SET is_default=false WHERE is_default');
+        throw new BadRequestException('Knowledge source is missing, duplicated, archived or not ready');
+      if (b.isDefault) await c.query('UPDATE ai_agents SET is_default=false,revision=revision+1 WHERE is_default AND id IS DISTINCT FROM $1::uuid',[id??null]);
       const row = (
         await c.query(
           id
-            ? 'UPDATE ai_agents SET name=$2,instructions=$3,provider_id=$4,source_ids=$5,enabled=$6,is_default=$7,allowed_tools=$8 WHERE id=$1 RETURNING *'
+            ? 'UPDATE ai_agents SET name=$2,instructions=$3,provider_id=$4,source_ids=$5,enabled=$6,is_default=$7,allowed_tools=$8,revision=revision+1 WHERE id=$1 RETURNING *'
             : 'INSERT INTO ai_agents(tenant_id,name,instructions,provider_id,source_ids,enabled,is_default,allowed_tools) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',
           [
             id ?? r.user.tenantId,
