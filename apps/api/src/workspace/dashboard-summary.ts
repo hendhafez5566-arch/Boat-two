@@ -12,13 +12,16 @@ export async function dashboardSummary(
   externalAiEnabled: boolean,
   asOf = new Date(),
 ) {
+  const timezone = (await c.query(
+    "SELECT COALESCE((SELECT name FROM pg_timezone_names WHERE name=(SELECT settings->>'timezone' FROM tenants LIMIT 1) LIMIT 1),'UTC') AS timezone",
+  )).rows[0]?.timezone ?? 'UTC';
   const growth = (
     await c.query(
       `
     WITH days AS (
       SELECT generate_series(
-        (($2::timestamptz AT TIME ZONE 'UTC')::date - 29)::timestamp,
-        (($2::timestamptz AT TIME ZONE 'UTC')::date)::timestamp,
+        (($2::timestamptz AT TIME ZONE $3::text)::date - 29)::timestamp,
+        (($2::timestamptz AT TIME ZONE $3::text)::date)::timestamp,
         interval '1 day'
       ) AS day
     ), first_subscription AS (
@@ -28,16 +31,16 @@ export async function dashboardSummary(
     )
     SELECT day::date::text AS day,
       (SELECT count(*)::int FROM first_subscription s
-       WHERE s.created_at >= day AT TIME ZONE 'UTC'
-         AND s.created_at < (day + interval '1 day') AT TIME ZONE 'UTC') AS gain,
+       WHERE s.created_at >= day AT TIME ZONE $3::text
+         AND s.created_at < (day + interval '1 day') AT TIME ZONE $3::text) AS gain,
       (SELECT count(DISTINCT h.contact_id)::int FROM consent_history h
        JOIN channels ch ON ch.id=h.channel_id AND ch.tenant_id=h.tenant_id
        WHERE ($1='all' OR ch.type=$1) AND h.status='opted_out'
-         AND h.created_at >= day AT TIME ZONE 'UTC'
-         AND h.created_at < (day + interval '1 day') AT TIME ZONE 'UTC') AS drop
+         AND h.created_at >= day AT TIME ZONE $3::text
+         AND h.created_at < (day + interval '1 day') AT TIME ZONE $3::text) AS drop
     FROM days ORDER BY day
   `,
-      [channel, asOf.toISOString()],
+      [channel, asOf.toISOString(), timezone],
     )
   ).rows;
   const ai = (
@@ -54,5 +57,5 @@ export async function dashboardSummary(
     )
   ).rows[0];
   const user = (await c.query('SELECT full_name FROM users WHERE id=$1', [userId])).rows[0];
-  return { asOf:asOf.toISOString(), channel, growth, ai, userName: user?.full_name || '', timezone: 'UTC' };
+  return { asOf:asOf.toISOString(), channel, growth, ai, userName: user?.full_name || '', timezone };
 }
