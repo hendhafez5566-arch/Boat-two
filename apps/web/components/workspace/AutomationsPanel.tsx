@@ -10,6 +10,7 @@ import { useEffect,useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { useLocale } from '../product/locale';
 import { useData } from '../business/useData';
+import { validWorkspaceTimezone,workspaceSchedule } from '../../lib/workspace-clock';
 type Action = {
   type: string;
   channelId?: string;
@@ -32,6 +33,8 @@ type Rule = {
 };
 export default function Automations() {
   const { t } = useLocale();
+  const clock=useData<{tenant?:{settings?:{timezone?:string}}}>('/workspace',{});
+  const timezone=validWorkspaceTimezone(clock.data.tenant?.settings?.timezone);
   const [ruleQuery,setRuleQuery]=useState('');const [ruleStatus,setRuleStatus]=useState('all');
   const [page,setPage]=useState(1);
   const listPath='/automations/index?'+new URLSearchParams({q:ruleQuery,status:ruleStatus,page:String(page),limit:'20'});
@@ -265,7 +268,7 @@ export default function Automations() {
                   onSubmit={(e) => {
                     e.preventDefault();
                     const f = new FormData(e.currentTarget);
-                    const date=new Date(String(f.get('at')));const contactId=String(f.get('contactId')||'');
+                    if(clock.loading||clock.error)return;const date=workspaceSchedule(String(f.get('at')),timezone);const contactId=String(f.get('contactId')||'');
                     if(contacts.loading||contacts.error||contacts.loadedPath!==contactPath||!contacts.data.items.some(c=>c.id===contactId)||!Number.isFinite(date.getTime())||date.getTime()<=Date.now()){setError(t('اختر عميلًا وموعدًا مستقبليًا صالحًا.','Choose a contact and a valid future date.'));return;}
                     if(!window.confirm(t('تأكيد جدولة التنفيذ؟','Confirm scheduled execution?')))return;
                     act(() =>
@@ -293,10 +296,11 @@ export default function Automations() {
                     </select>
                   </label>
                   <label className="field">
-                    {t('الموعد', 'Schedule')}
-                    <input name="at" type="datetime-local" required />
+                    {t('الموعد بتوقيت الشركة', 'Schedule in company timezone')} · <bdi>{timezone}</bdi>
+                    <input name="at" type="datetime-local" required disabled={clock.loading||!!clock.error}/>
+                    {clock.error&&<button type="button" className="btn" onClick={()=>void clock.reload()}>{t('إعادة المحاولة','Retry')}</button>}
                   </label>
-                  <button className="btn self-end" disabled={busy}>
+                  <button className="btn self-end" disabled={busy||clock.loading||!!clock.error}>
                     {t('جدولة تنفيذ', 'Schedule execution')}
                   </button>
                 </form>
