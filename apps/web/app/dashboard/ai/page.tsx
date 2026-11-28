@@ -5,6 +5,7 @@ import { api } from '../../../lib/api';
 import { useLocale } from '../../../components/product/locale';
 import { useData } from '../../../components/business/useData';
 type Settings = {
+  revision:number;
   enabled: boolean;
   auto_reply: boolean;
   business_name: string | null;
