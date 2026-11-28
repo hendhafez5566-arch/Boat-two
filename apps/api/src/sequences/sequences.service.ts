@@ -67,7 +67,7 @@ export class SequencesService implements OnModuleInit, OnModuleDestroy {
                   s.stop_on_reply, jsonb_array_length(s.steps) AS step_count, s.updated_at,
                   (SELECT count(*)::int FROM sequence_enrollments e WHERE e.sequence_id = s.id AND e.status = 'active') AS active,
                   (SELECT count(*)::int FROM sequence_enrollments e WHERE e.sequence_id = s.id AND e.status = 'completed') AS completed
-             FROM sequences s JOIN channels ch ON ch.id = s.channel_id ORDER BY s.created_at DESC LIMIT 200`,
+             FROM sequences s JOIN channels ch ON ch.id = s.channel_id ORDER BY s.created_at DESC,s.id DESC`,
           )
         ).rows,
     );
@@ -171,7 +171,7 @@ export class SequencesService implements OnModuleInit, OnModuleDestroy {
     this.validate(input);
     return this.db.withTenant(tenantId, async (c) => {
       const existing = (
-        await c.query('SELECT channel_id,revision,steps FROM sequences WHERE id=$1 FOR UPDATE', [id])
+        await c.query('SELECT channel_id,revision,steps,timezone,delivery_time,stop_on_reply FROM sequences WHERE id=$1 FOR UPDATE', [id])
       ).rows[0];
       if (!existing) throw new NotFoundException('Sequence not found');
       if (input.expectedRevision !== existing.revision)
@@ -186,12 +186,12 @@ export class SequencesService implements OnModuleInit, OnModuleDestroy {
             },
           ],
         });
-      // Enrollments reference the next step by index. Structural edits must not shift an active subscriber's progress.
-      const before=(existing.steps as SequenceStep[]).map(step=>step.id);
-      const after=input.steps.map(step=>step.id);
-      if(JSON.stringify(before)!==JSON.stringify(after)&&(
+      // Preserve the whole delivery configuration for active enrollments; create an independent draft for changes.
+      const stable=(value:unknown):string=>JSON.stringify(value,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
+      const changed=stable(existing.steps)!==stable(input.steps)||existing.timezone!==input.timezone||(existing.delivery_time??null)!==(input.deliveryTime??null)||existing.stop_on_reply!==input.stopOnReply;
+      if(changed&&(
         await c.query("SELECT 1 FROM sequence_enrollments WHERE sequence_id=$1 AND status='active' LIMIT 1",[id])
-      ).rowCount) throw new ConflictException('Active subscribers have saved progress. Stop those enrollments before adding, removing or reordering steps, or create a new sequence.');
+      ).rowCount) throw new ConflictException('Active subscribers have saved progress. Stop those enrollments before changing delivery settings or steps, or create a new sequence.');
       for (const step of input.steps)
         if (step.content.template) await validateCampaignContent(c, input.channelId, step.content as MessageContent);
       const row = (

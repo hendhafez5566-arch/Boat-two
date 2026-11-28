@@ -8,6 +8,7 @@ import { useChannelContext } from '../product/useChannelContext';
 
 import { statusLabel } from '../product/status';
 import TimezonePicker from '../product/TimezonePicker';
+import {validWorkspaceTimezone} from '../../lib/workspace-clock';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { useLocale } from '../product/locale';
@@ -42,7 +43,7 @@ type Stats = Record<
 >;
 
 const uid = () => Math.random().toString(36).slice(2, 8);
-const kindOf = (c: any) => (c?.template ? 'template' : c?.cta ? 'cta' : 'text');
+const kindOf = (c: any) => (c?.template ? 'template' : c?.cta ? 'cta' : c?.media ? 'media' : c?.location ? 'location' : 'text');
 const blankStep = (): Step => ({
   id: uid(),
   delay: { amount: 30, unit: 'minutes' },
@@ -51,7 +52,7 @@ const blankStep = (): Step => ({
 const blank = (channelId = ''): Seq => ({
   name: '',
   channelId,
-  timezone: 'Africa/Cairo',
+  timezone: 'UTC',
   deliveryTime: null,
   stopOnReply: true,
   steps: [blankStep()],
@@ -70,6 +71,7 @@ function SequenceWorkspace({
 }) {
   const { t } = useLocale();
   const channels = useData<{ id: string; name: string; type: string }[]>('/channels', []);
+  const workspace=useData<{tenant?:{settings?:{timezone?:string}}}>('/workspace',{});
   const [cur, setCur] = useState<Seq | null>(null);
   const [stats, setStats] = useState<Stats>({});
   const [msg, setMsg] = useState('');
@@ -110,14 +112,16 @@ function SequenceWorkspace({
     if (!cur?.id) return setStats({});
     let active = true;
     setStats({});setStatsError('');setStatsLoading(true);
-    api<Stats>(`/sequences/${cur.id}/stats`)
+    let pending=false;
+    const refresh=()=>{if(pending||!active||document.hidden)return;pending=true;void api<Stats>(`/sequences/${cur.id}/stats`)
       .then((result) => {
-        if (active) setStats(result);
+        if (active){setStats(result);setStatsError('');}
       })
       .catch(e=>{if(active)setStatsError((e as Error).message);})
-      .finally(()=>{if(active)setStatsLoading(false);});
+      .finally(()=>{pending=false;if(active)setStatsLoading(false);});};
+    refresh();const timer=setInterval(refresh,30000);window.addEventListener('focus',refresh);
     return () => {
-      active = false;
+      active = false;clearInterval(timer);window.removeEventListener('focus',refresh);
     };
   }, [cur?.id,statsAttempt]);
 
@@ -202,7 +206,7 @@ function SequenceWorkspace({
             ),
           });
         if(cur.name.trim().length>120)problems.push({path:['name'],message:t('الاسم بحد أقصى 120 حرفًا','Name must be at most 120 characters')});
-        cur.steps.forEach((step,index)=>{const kind=kindOf(step.content);const badDelay=!Number.isInteger(step.delay.amount)||step.delay.amount<0||step.delay.amount>525600;let badContent=kind==='template'?!step.content.template?.name:!step.content.text?.trim()||step.content.text.length>(kind==='cta'?1024:4096);if(kind==='cta'){try{const url=new URL(step.content.cta.url);badContent=badContent||!['https:','http:'].includes(url.protocol)||!!url.username||!!url.password||!step.content.cta.text?.trim();}catch{badContent=true;}}if(badDelay||badContent||(step.sendAt!==undefined&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(step.sendAt)))problems.push({path:['steps',index],message:t('راجع مدة الانتظار ومحتوى الرسالة والتوقيت.','Check the delay, message content and timing.')});});
+        cur.steps.forEach((step,index)=>{const kind=kindOf(step.content);const badDelay=!Number.isInteger(step.delay.amount)||step.delay.amount<0||step.delay.amount>525600;let badContent=kind==='template'?!step.content.template?.name:!step.content.text?.trim()||step.content.text.length>(kind==='cta'?1024:4096);if(kind==='cta'){try{const url=new URL(step.content.cta.url);badContent=badContent||!['https:','http:'].includes(url.protocol)||!!url.username||!!url.password||!step.content.cta.text?.trim();}catch{badContent=true;}}if(kind==='media'){try{const u=new URL(step.content.media.url);badContent=!['https:','http:'].includes(u.protocol)||!!u.username||!!u.password||!['image','video','audio','file'].includes(step.content.media.kind)||(step.content.media.caption?.length??0)>1024;}catch{badContent=true;}}if(kind==='location'){const {lat,lng}=step.content.location;badContent=!Number.isFinite(lat)||!Number.isFinite(lng)||Math.abs(lat)>90||Math.abs(lng)>180;}if(badDelay||badContent||(step.sendAt!==undefined&&!/^([01]\d|2[0-3]):[0-5]\d$/.test(step.sendAt)))problems.push({path:['steps',index],message:t('راجع مدة الانتظار ومحتوى الرسالة والتوقيت.','Check the delay, message content and timing.')});});
         if (!cur.steps.length)
           problems.push({
             path: ['steps'],
@@ -253,7 +257,7 @@ function SequenceWorkspace({
           ? { template: { name: '', language: 'ar', bodyParams: [] } }
           : kind === 'cta'
             ? { text: '', cta: { text: '', url: 'https://' } }
-            : { text: '' },
+            : kind==='media' ? {media:{kind:'image',url:'',caption:''}} : kind==='location' ? {location:{lat:0,lng:0,name:'',address:''}} : { text: '' },
     });
 
   const unitShort = (s: Step) =>
@@ -269,15 +273,19 @@ function SequenceWorkspace({
     return (
       <div className="sq-page">
         <ChannelScope value={channelId} onChange={setChannelId} channels={channels.data} />
+        {(channels.error||workspace.error)&&<button type="button" className="sq-btn" onClick={()=>{void channels.reload();void workspace.reload();}}>{t('إعادة تحميل القنوات والإعدادات','Reload channels and settings')}</button>}
+        {!channels.loading&&!channels.error&&!eligibleChannels.length&&<p className="notice">{t('لا توجد قناة تدعم التسلسلات ضمن التصفية الحالية.','No sequence-compatible channel in the current selection.')}</p>}
         <SequenceCenter
           key={channelId}
           channelId={channelId}
           busy={busy}
-          error={msg}
+          createDisabled={channels.loading||workspace.loading||!!channels.error||!!workspace.error||eligibleChannels.length===0}
+          error={msg||channels.error||workspace.error}
           onOpen={(id) => void open(id)}
           onCreate={() => {
+            if(channels.loading||workspace.loading||channels.error||workspace.error||!eligibleChannels.length)return;
             setMsg('');setSuccess(false);setFieldErrors([]);setCondFor(null);
-            const next=blank(eligibleChannels[0]?.id);setCur(next);setSavedSnapshot(JSON.stringify(next));
+            const next={...blank(eligibleChannels[0]?.id),timezone:validWorkspaceTimezone(workspace.data.tenant?.settings?.timezone)};setCur(next);setSavedSnapshot(JSON.stringify(next));
           }}
         />
       </div>
@@ -300,6 +308,7 @@ function SequenceWorkspace({
           >
             {t('حفظ', 'Save')}
           </button>
+          {cur.id&&<button type="button" className="sq-btn" disabled={busy} onClick={()=>{if(!window.confirm(t('إنشاء نسخة مستقلة من هذا التسلسل دون تغيير المشتركين الحاليين؟','Create an independent copy without changing existing subscribers?')))return;const next:Seq={...cur,id:undefined,revision:undefined,status:undefined,name:(cur.name.slice(0,100)+' '+t('(نسخة جديدة)','(new copy)'))};setCur(next);setSavedSnapshot('');setMsg(t('هذه مسودة مستقلة. احفظها ثم فعّلها للمشتركين الجدد.','Independent draft. Save and activate it for new subscribers.'));setSuccess(true);}}>{t('إنشاء نسخة جديدة','Create new version copy')}</button>}
           {cur.id && cur.status !== 'active' && (
             <button
               disabled={busy||dirty}
@@ -666,7 +675,7 @@ function SequenceWorkspace({
                         </div>
                       </details>
                     )}
-                    {kind !== 'template' && (
+                    {(kind==='text'||kind==='cta') && (
                       <div className="sq-body">
                         <textarea
                           rows={3}
@@ -710,6 +719,8 @@ function SequenceWorkspace({
                         />
                       </div>
                     )}
+                    {kind==='media'&&<div className="sq-body"><label>{t('نوع الوسائط','Media kind')}<select className="sq-in" value={s.content.media.kind} onChange={e=>patchStep(i,{content:{media:{...s.content.media,kind:e.target.value}}})}>{['image','video','audio','file'].map(k=><option key={k} value={k}>{t(({image:'صورة',video:'فيديو',audio:'صوت',file:'ملف'} as Record<string,string>)[k],k)}</option>)}</select></label><label>{t('رابط الوسائط','Media URL')}<input className="sq-in" type="url" dir="ltr" value={s.content.media.url||''} onChange={e=>patchStep(i,{content:{media:{...s.content.media,url:e.target.value}}})}/></label><label>{t('وصف الوسائط','Media caption')}<textarea maxLength={1024} value={s.content.media.caption||''} onChange={e=>patchStep(i,{content:{media:{...s.content.media,caption:e.target.value}}})}/></label></div>}
+                    {kind==='location'&&<div className="sq-body"><label>{t('خط العرض','Latitude')}<input className="sq-in" type="number" step="any" min={-90} max={90} value={s.content.location.lat} onChange={e=>patchStep(i,{content:{location:{...s.content.location,lat:e.target.valueAsNumber}}})}/></label><label>{t('خط الطول','Longitude')}<input className="sq-in" type="number" step="any" min={-180} max={180} value={s.content.location.lng} onChange={e=>patchStep(i,{content:{location:{...s.content.location,lng:e.target.valueAsNumber}}})}/></label><label>{t('اسم المكان','Location name')}<input className="sq-in" value={s.content.location.name||''} onChange={e=>patchStep(i,{content:{location:{...s.content.location,name:e.target.value}}})}/></label></div>}
                     {kind === 'template' && (
                       <ApprovedTemplatePicker channelIds={cur.channelId ? [cur.channelId] : []}
                         value={s.content.template} onChange={(template) => patchStep(i, { content: { template } })} />
@@ -724,7 +735,7 @@ function SequenceWorkspace({
                         onChange={(e) => setKind(i, e.target.value)}
                       >
                         <option value="text">{t('نص', 'Text')}</option>
-                        <option value="cta">{t('نص + زر رابط', 'Text + link button')}</option>
+                        <option value="cta">{t('نص + زر رابط', 'Text + link button')}</option><option value="media">{t('وسائط','Media')}</option>{(eligibleChannels.find(c=>c.id===cur.channelId)?.type==='whatsapp'||kind==='location')&&<option value="location">{t('موقع','Location')}</option>}
                         {(eligibleChannels.find(c=>c.id===cur.channelId)?.type==='whatsapp'||kind==='template')&&<option value="template">{t('قالب واتساب', 'WhatsApp template')}</option>}
                       </select>
                     </div>

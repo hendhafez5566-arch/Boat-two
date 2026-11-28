@@ -18,6 +18,7 @@ import { createFlowSchema, graphSchema, testFlowSchema, updateFlowSchema, flowTr
 import { FlowsService } from './flows.service';
 import { FlowGraph } from './engine';
 
+const reportPage=z.object({q:z.string().trim().max(200).default(''),status:z.string().max(40).default(''),page:z.coerce.number().int().min(1).max(100000).default(1),limit:z.coerce.number().int().min(1).max(100).default(50)});
 @Controller('flows')
 export class FlowsController {
   constructor(private readonly flows: FlowsService) {}
@@ -56,6 +57,12 @@ export class FlowsController {
     return this.flows.errors(req.user.tenantId,id);
   }
 
+  @Roles('owner','admin') @Get(':id/errors/index')
+  errorIndex(@Req() req:AuthedRequest,@Param('id',ParseUUIDPipe) id:string,@Query() query:unknown){return this.flows.errorIndex(req.user.tenantId,id,parse(reportPage,query));}
+  @Roles('owner','admin') @Get(':id/input-report/index')
+  inputReportIndex(@Req() req:AuthedRequest,@Param('id',ParseUUIDPipe) id:string,@Query() query:unknown){return this.flows.inputReportIndex(req.user.tenantId,id,parse(reportPage,query));}
+  @Get(':id/versions/index')
+  versionIndex(@Req() req:AuthedRequest,@Param('id',ParseUUIDPipe) id:string,@Query() query:unknown){return this.flows.versionIndex(req.user.tenantId,id,parse(reportPage,query));}
   @Get(':id/button-stats')
   buttonStats(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     return this.flows.buttonStats(req.user.tenantId, id);

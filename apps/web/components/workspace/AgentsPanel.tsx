@@ -14,6 +14,7 @@ import { useLocale } from '../product/locale';
 import { useData } from '../business/useData';
 type Agent = {
   id: string;
+  revision:number;
   name: string;
   instructions: string;
   provider_id: string | null;
@@ -55,9 +56,14 @@ export default function Agents() {
     providers: [],
     runs: [],
   });
-  const sources = useData<{ id: string; title: string; status: string }[]>('/ai/knowledge', []);
+  const [runPage,setRunPage]=useState(1),[runQuery,setRunQuery]=useState(''),[runStatus,setRunStatus]=useState('');
+  const runPath='/agents/runs/index?'+new URLSearchParams({q:runQuery,status:runStatus,page:String(runPage)});
+  const runs=useData<{items:Run[];total:number}>(runPath,{items:[],total:0});
+  const runReady=runs.loadedPath===runPath&&!runs.loading&&!runs.error;
+  const sources = useData<{ id: string; title: string; status: string; archived_at?:string|null }[]>('/ai/knowledge', []);
   const [form, setForm] = useState({
     id: '',
+    revision:0,
     name: '',
     instructions: '',
     providerId: '',
@@ -84,7 +90,7 @@ export default function Agents() {
   useEffect(()=>{if(page>pages)setPage(pages);},[page,pages]);
   useEffect(()=>{if(!feedback)return;const timer=setTimeout(()=>setFeedback(''),4000);return()=>clearTimeout(timer);},[feedback]);
   useEffect(()=>{const unload=(e:BeforeUnloadEvent)=>{if(dirty||lock.current){e.preventDefault();e.returnValue='';}};const click=(e:MouseEvent)=>{if(e.button!==0||e.ctrlKey||e.metaKey||e.altKey||e.shiftKey)return;const a=(e.target as Element)?.closest?.('a[href]') as HTMLAnchorElement|null;if(a&&!a.download&&a.target!=='_blank'&&a.href!==location.href&&!mayLeave()){e.preventDefault();e.stopPropagation();}};window.addEventListener('beforeunload',unload);document.addEventListener('click',click,true);return()=>{window.removeEventListener('beforeunload',unload);document.removeEventListener('click',click,true);};},[dirty,t]);
-  const readySources = sources.data.filter((source) => source.status === 'ready');
+  const readySources = sources.data.filter((source) => source.status === 'ready'&&!source.archived_at);
   const enabledAgents = data.data.agents.filter((agent) => agent.enabled);
   const activeProviders = data.data.providers.filter((provider) => provider.enabled && !provider.retired_at);
   const agentCount = (count: number) => data.error ? '—' : data.loading ? '…' : count;
@@ -92,6 +98,7 @@ export default function Agents() {
 
   const blankAgent = {
     id: '',
+    revision:0,
     name: '',
     instructions: '',
     providerId: '',
@@ -106,6 +113,7 @@ export default function Agents() {
     setFeedback('');
     const next=agent ? {
       id: agent.id,
+      revision:agent.revision,
       name: agent.name,
       instructions: agent.instructions,
       providerId: agent.provider_id || '',
@@ -251,6 +259,7 @@ export default function Agents() {
             await act(
               '/agents' + (form.id ? '/' + form.id : ''),
               {
+                ...(form.id?{revision:form.revision}:{}),
                 name: form.name.trim(),
                 instructions: form.instructions,
                 providerId: form.providerId || null,
@@ -336,7 +345,7 @@ export default function Agents() {
             <label className="flex gap-2 py-1" key={s.id}>
               <input
                 type="checkbox"
-                disabled={s.status !== 'ready' && !form.sourceIds.includes(s.id)}
+                disabled={(s.status !== 'ready'||!!s.archived_at) && !form.sourceIds.includes(s.id)}
                 checked={form.sourceIds.includes(s.id)}
                 onChange={(e) =>
                   setForm({
@@ -552,14 +561,14 @@ export default function Agents() {
                   <small>{t('تفاصيل المحاولات ونتائج الإجراءات عند تشخيص مشكلة', 'Call outcomes and action history for troubleshooting')}</small>
                 </span>
                 <span className={styles.technicalCount}>
-                  {data.data.runs.length}
-                  {' '}{t('استدعاء حديث', 'recent calls')}
+                  {runReady?runs.data.total:'—'}
+                  {' '}{t('استدعاء مسجل', 'recorded calls')}
                 </span>
               </summary>
               <div className={styles.technicalBody}>
                 <section className="card table-wrap">
-                  <h2>{t('آخر استدعاءات AI', 'Recent AI calls')}</h2>
-                  {data.data.runs.length > 0 && <table className="product-table">
+                  <h2>{t('سجل استدعاءات AI', 'AI call history')}</h2><div className="form-actions"><input type="search" aria-label={t('بحث الاستدعاءات','Search calls')} maxLength={200} value={runQuery} onChange={e=>{setRunQuery(e.target.value);setRunPage(1);}}/><input aria-label={t('حالة الاستدعاء','Call status')} maxLength={40} value={runStatus} onChange={e=>{setRunStatus(e.target.value);setRunPage(1);}} placeholder={t('كل الحالات','All statuses')}/><button className="btn" onClick={()=>void runs.reload()} disabled={runs.loading}>{t('تحديث','Refresh')}</button></div>{runs.error&&<p role="alert">{runs.error}</p>}{runs.loading&&<p role="status">{t('جارٍ التحميل…','Loading…')}</p>}
+                  {runReady&&runs.data.items.length>0 && <table className="product-table">
           <thead>
             <tr>
               <th>{t('النموذج', 'Model')}</th>
@@ -576,7 +585,7 @@ export default function Agents() {
             </tr>
           </thead>
           <tbody>
-            {data.data.runs.map((r) => (
+            {runs.data.items.map((r) => (
               <tr key={r.id}>
                 <td>{r.model}</td>
                 <td>{r.input_tokens}</td>
@@ -615,7 +624,8 @@ export default function Agents() {
             ))}
           </tbody>
                   </table>}
-                  {!data.data.runs.length && (
+                  <div className="form-actions"><small>{runReady?runs.data.total:'—'} · {runPage}/{Math.max(1,Math.ceil(runs.data.total/25))}</small><button className="btn" disabled={runs.loading||runPage<=1} onClick={()=>setRunPage(n=>n-1)}>{t('السابق','Previous')}</button><button className="btn" disabled={runs.loading||runPage*25>=runs.data.total} onClick={()=>setRunPage(n=>n+1)}>{t('التالي','Next')}</button></div>
+                  {runReady&&!runs.data.items.length && (
                     <p className={styles.technicalEmpty}>
                       {t('مافيش استدعاءات مسجلة حتى الآن. دي مش مشكلة لو المساعد لسه متفعّلش.', 'No AI calls recorded yet. This is expected before the assistant is used.')}
                     </p>

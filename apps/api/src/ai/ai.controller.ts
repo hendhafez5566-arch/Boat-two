@@ -83,7 +83,8 @@ export class AiController {
   @Roles('owner', 'admin')
   @Put('settings')
   save(@Req() req: AuthedRequest, @Body() body: unknown) {
-    return this.ai.saveSettings(req.user.tenantId, parse(settingsSchema, body));
+    const {revision,...settings}=parse(settingsSchema.extend({revision:z.number().int().min(0)}),body);
+    return this.ai.saveSettings(req.user.tenantId,settings,revision);
   }
 
   @Get('usage')
@@ -172,6 +173,10 @@ export class AiController {
   }
 
   @Roles('owner', 'admin')
+  @Post('knowledge/review-keywords')
+  reviewKeywords(@Req() req:AuthedRequest,@Body() body:unknown){return this.knowledge.reviewKeywords(req.user.tenantId,parse(askSchema,body).question);}
+
+  @Roles('owner', 'admin')
   @Post('knowledge/search')
   search(@Req() req: AuthedRequest, @Body() body: unknown) {
     return this.knowledge.search(req.user.tenantId, parse(askSchema, body).question, 6);
@@ -182,6 +187,11 @@ export class AiController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.knowledge.editDetails(r.user.tenantId, id);
+  }
+  @Roles('owner', 'admin') @Get('knowledge/:id/revisions/index')
+  revisionIndex(@Req() r:AuthedRequest,@Param('id',ParseUUIDPipe) id:string,@Query('page') page:string,@Query('limit') limit:string){
+    const q=parse(z.object({page:z.coerce.number().int().min(1).max(100000).default(1),limit:z.coerce.number().int().min(1).max(100).default(20)}),{page,limit});
+    return this.knowledge.revisionIndex(r.user.tenantId,id,q.page,q.limit);
   }
   @Roles('owner', 'admin') @Get('knowledge/:id/revisions/:revision') revision(
     @Req() r: AuthedRequest,

@@ -60,8 +60,8 @@ export class CampaignsController {
     return this.db.withTenant(r.user.tenantId, (c) => campaignSummary(c, scope));
   }
   @Post('audience') audience(@Req() r: AuthedRequest, @Body() body: unknown) {
-    const b = parse(z.object({ channelId: z.string().uuid(), filters: filtersSchema }), body);
-    return this.campaigns.audience(r.user.tenantId, b.channelId, b.filters);
+    const b = parse(z.object({ channelId: z.string().uuid(), filters: filtersSchema,frequencyHours:z.number().int().min(1).max(720).default(24) }), body);
+    return this.campaigns.audience(r.user.tenantId, b.channelId, b.filters,b.frequencyHours);
   }
   @Post() create(@Req() r: AuthedRequest, @Body() body: unknown) {
     const b = parse(schema, body);
@@ -119,11 +119,12 @@ export class CampaignsController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body() body: unknown,
   ) {
-    const b = parse(z.object({ at: z.string().datetime() }), body);
-    return this.campaigns.schedule(r.user.tenantId, id, b.at);
+    const b = parse(z.object({ at: z.string().datetime(), expectedRevision:z.number().int().min(0) }), body);
+    return this.campaigns.schedule(r.user.tenantId, id, b.at,b.expectedRevision);
   }
   @Patch(':id/cancel') cancel(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     return this.db.withTenant(r.user.tenantId, async (c) => {
+      await c.query('SELECT id FROM tenants FOR NO KEY UPDATE');
       const row = (
         await c.query(
           "UPDATE campaigns SET status='canceled',revision=revision+1,updated_at=now() WHERE id=$1 AND status IN ('draft','scheduled','running') RETURNING id",
@@ -131,6 +132,7 @@ export class CampaignsController {
         )
       ).rows[0];
       if (!row) throw new BadRequestException('Campaign cannot be canceled');
+      await c.query("UPDATE campaign_recipients SET status='skipped',error='Campaign canceled',updated_at=now() WHERE campaign_id=$1 AND status='pending'",[id]);
       await c.query(
         "UPDATE outbound_jobs SET status='failed',error='Campaign canceled',updated_at=now() WHERE message_id IN(SELECT message_id FROM campaign_recipients WHERE campaign_id=$1) AND status IN ('pending','blocked')",
         [id],

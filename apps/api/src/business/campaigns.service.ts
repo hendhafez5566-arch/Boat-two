@@ -1,6 +1,6 @@
 import { validateCampaignContent } from './campaign-content';
 import { DeliveryBudget } from '../messaging/delivery-budget';
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database/database.service';
@@ -18,7 +18,7 @@ export class CampaignsService {
     private plans: PlansService,
     private budget: DeliveryBudget,
   ) {}
-  async audience(tenant: string, channelId: string, filters: Filters) {
+  async audience(tenant: string, channelId: string, filters: Filters,frequencyHours=24) {
     const w = contactWhere(filters);
     return this.db.withTenant(tenant, async (c) => {
       const channel = (await c.query('SELECT ch.type,p.marketing_enabled FROM channels ch LEFT JOIN channel_delivery_policy p ON p.channel_id=ch.id WHERE ch.id=$1', [channelId])).rows[0];
@@ -26,29 +26,38 @@ export class CampaignsService {
       const counts = (await c.query(
         `WITH classified AS (
           SELECT CASE
+            WHEN archived_at IS NOT NULL THEN 'archived'
+            WHEN EXISTS(SELECT 1 FROM contact_channels cc WHERE cc.contact_id=contacts.id AND cc.channel_id=$${w.params.length+1} AND cc.blocked_at IS NOT NULL) THEN 'blocked'
             WHEN NOT EXISTS(SELECT 1 FROM contact_channels cc WHERE cc.contact_id=contacts.id AND cc.channel_id=$${w.params.length+1}) THEN 'not_linked'
-            WHEN EXISTS(SELECT 1 FROM contact_consents s WHERE s.contact_id=contacts.id AND s.channel_id=$${w.params.length+1} AND s.status='opted_in') THEN 'eligible'
+            WHEN EXISTS(SELECT 1 FROM contact_consents s WHERE s.contact_id=contacts.id AND s.channel_id=$${w.params.length+1} AND s.status='opted_in') THEN CASE WHEN NOT EXISTS(SELECT 1 FROM conversations cv WHERE cv.contact_id=contacts.id AND cv.channel_id=$${w.params.length+1} AND cv.status<>'closed') THEN 'no_conversation' WHEN EXISTS(SELECT 1 FROM campaign_recipients cr JOIN campaigns cp ON cp.id=cr.campaign_id WHERE cr.canonical_contact_id=contacts.id AND cp.channel_id=$${w.params.length+1} AND cr.status='queued' AND cr.updated_at>now()-make_interval(hours=>$${w.params.length+2})) THEN 'frequency_cap' ELSE 'eligible' END
             WHEN EXISTS(SELECT 1 FROM contact_consents s WHERE s.contact_id=contacts.id AND s.channel_id=$${w.params.length+1} AND s.status='opted_out') THEN 'opted_out'
             ELSE 'no_consent' END AS reason FROM contacts WHERE ${w.sql}
-        ) SELECT count(*)::int AS matched,count(*) FILTER(WHERE reason='eligible')::int AS eligible,
+        ) SELECT count(*)::int AS matched,count(*) FILTER(WHERE reason IN ('eligible','no_conversation','frequency_cap'))::int AS eligible,
+          count(*) FILTER(WHERE reason='eligible')::int AS ready_now,
+          count(*) FILTER(WHERE reason='no_conversation')::int AS no_conversation,
+          count(*) FILTER(WHERE reason='frequency_cap')::int AS frequency_cap,
+          count(*) FILTER(WHERE reason='archived')::int AS archived,
+          count(*) FILTER(WHERE reason='blocked')::int AS blocked,
           count(*) FILTER(WHERE reason='not_linked')::int AS not_linked,
           count(*) FILTER(WHERE reason='opted_out')::int AS opted_out,
           count(*) FILTER(WHERE reason='no_consent')::int AS no_consent FROM classified`,
-        [...w.params, channelId],
+        [...w.params, channelId,frequencyHours],
       )).rows[0];
       return {matched:counts.matched,eligible:counts.eligible,excluded:counts.matched-counts.eligible,
-        reasons:['not_linked','opted_out','no_consent'].map(code=>({code,count:counts[code]})),
+        readyNow:counts.ready_now,temporaryReasons:['no_conversation','frequency_cap'].map(code=>({code,count:counts[code]})),
+        reasons:['not_linked','opted_out','no_consent','archived','blocked'].map(code=>({code,count:counts[code]})),
         channelPolicyEnabled:channel.marketing_enabled === true,
       };
     });
   }
-  async schedule(tenant: string, id: string, at: string) {
+  async schedule(tenant: string, id: string, at: string, expectedRevision: number) {
     return this.db.withTenant(tenant, async (c) => {
       await c.query('SELECT id FROM tenants FOR NO KEY UPDATE');
       const existing = (await c.query('SELECT * FROM campaigns WHERE id=$1 FOR UPDATE', [id]))
         .rows[0];
       if (!existing || !['draft', 'scheduled'].includes(existing.status))
         throw new BadRequestException('Only drafts or scheduled campaigns can be scheduled');
+      if(existing.revision!==expectedRevision)throw new ConflictException('Campaign changed; refresh and review its audience again');
       if (
         !(
           await c.query(
@@ -82,7 +91,7 @@ export class CampaignsService {
         )
       ).rows[0];
       if (!row) throw new BadRequestException('Only draft campaigns can be scheduled');
-      const audience = await this.audience(tenant, row.channel_id, row.filters);
+      const audience = await this.audience(tenant, row.channel_id, row.filters,row.frequency_hours);
       if (!audience.eligible)
         throw new BadRequestException('No opted-in contacts linked to this channel');
       await this.events.publish(
@@ -130,6 +139,8 @@ export class CampaignsService {
     recipientId: string;
   }) {
     await this.db.withTenant(e.tenantId, async (c) => {
+      // Same lock order as schedule, cancel and sendOutbound. No new recipient can enqueue after cancel commits.
+      await c.query('SELECT id FROM tenants FOR NO KEY UPDATE');
       const r = (
         await c.query(
           'SELECT r.*,p.channel_id,p.content,p.frequency_hours,p.status AS campaign_status FROM campaign_recipients r JOIN campaigns p ON p.id=r.campaign_id WHERE r.id=$1 FOR UPDATE OF r',
@@ -164,6 +175,7 @@ export class CampaignsService {
         ).rowCount
       )
         reason = 'Duplicate canonical recipient';
+      if(!(await c.query('SELECT 1 FROM contact_channels WHERE contact_id=$1 AND channel_id=$2 AND blocked_at IS NULL',[r.canonical_contact_id,r.channel_id])).rowCount)reason='Contact identity blocked or unavailable';
       if (!channelPolicy?.marketing_enabled) reason = 'Channel marketing policy disabled';
       const plan = await this.plans.getTenantPlan(c);
       if (!plan.features.broadcasts) reason = 'Campaign entitlement no longer available';
@@ -238,6 +250,7 @@ export class CampaignsService {
   }
   async retry(tenant: string, campaign: string, recipient: string) {
     return this.db.withTenant(tenant, async (c) => {
+      await c.query('SELECT id FROM tenants FOR NO KEY UPDATE');
       const row = (
         await c.query(
           "UPDATE campaign_recipients SET status='pending',error=NULL WHERE id=$1 AND campaign_id=$2 AND status='failed' AND message_id IS NULL AND EXISTS(SELECT 1 FROM campaigns p WHERE p.id=$2 AND p.status IN ('running','completed')) RETURNING contact_id",

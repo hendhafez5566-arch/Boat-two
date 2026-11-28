@@ -351,8 +351,8 @@ export default function ManagerSettings({
       if (version !== request.current) return;
       setNotice(
         t(
-          'فُعّلت الخيارات المدعومة فقط: رد عدم التطابق، تشغيل رسالة البداية، إيقاف البوت أثناء ساعات العمل، ومهلتي جلسة الإدخال والموظف وتوقيع الموظف. باقي الحقول مسودة.',
-          'Only supported options activated: no-match, get-started enablement, bot suppression during business hours, input/human session expiry, and agent signature. Other fields remain drafts.',
+          'فُعّلت الخيارات المدعومة فقط: رد عدم التطابق، تشغيل رسالة البداية وتكرارها، إيقاف البوت أثناء ساعات العمل، ومهلتي جلسة الإدخال والموظف وتوقيع الموظف. باقي الحقول مسودة.',
+          'Only supported options activated: no-match, get-started enablement and frequency, bot suppression during business hours, input/human session expiry, and agent signature. Other fields remain drafts.',
         ),
       );
     } catch (e) {
@@ -449,8 +449,8 @@ export default function ManagerSettings({
             )}
             <fieldset
               className={styles.frequency}
-              disabled
-              aria-describedby="get-started-frequency-unavailable"
+              disabled={!canManage||busy}
+              aria-describedby="get-started-frequency-help"
             >
               <legend>{labelText('GET STARTED MESSAGE FREQUENCY LIMIT')}</legend>
               <label>
@@ -472,10 +472,10 @@ export default function ManagerSettings({
                 {labelText('Once a day')}
               </label>
             </fieldset>
-            <p id="get-started-frequency-unavailable" className={styles.settingsDescription} role="note">
+            <p id="get-started-frequency-help" className={styles.settingsDescription} role="note">
               {t(
-                'تكرار رسالة البداية غير متاح في محرك التشغيل الحالي. تُحفظ القيمة السابقة دون تطبيقها عند التفعيل.',
-                'Get-started frequency is not supported by the current runtime. The existing value is preserved but is not applied on activation.',
+                'كل مرة تعني أول رسالة في محادثة جديدة. مرة يوميًا تعني فترة انتظار 24 ساعة لكل عميل وقناة، دون مقاطعة تدفق ينتظر إجابة.',
+                'Every time means the first message of a new conversation. Daily means a 24-hour cooldown per contact and channel, without interrupting a waiting flow.',
               )}
             </p>
           </div>

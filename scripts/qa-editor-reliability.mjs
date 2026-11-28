@@ -23,9 +23,9 @@ async function api(path, token, body, method = body ? 'POST' : 'GET') {
   assert.ok(r.ok, path + JSON.stringify(d));
   return d;
 }
-const session = await api('/auth/register', null, {
-  email: randomUUID() + '@example.test',
-  password: 'Synthetic-' + randomUUID(),
+const credentials={email:randomUUID()+'@example.test',password:'Synthetic-'+randomUUID()};
+let session = await api('/auth/register', null, {
+  ...credentials,
   fullName: 'Recovery QA',
   workspaceName: 'Isolated editor reliability',
 });
@@ -46,6 +46,7 @@ const results = [];
 let activePage;
 try {
   for (const language of ['ar', 'en']) {
+    if(language==='en')session=await api('/auth/login',null,credentials);
     const width = language === 'ar' ? 390 : 1366;
     const context = await browser.newContext({ viewport: { width, height: 936 } });
     await context.addInitScript(
@@ -204,7 +205,7 @@ try {
       }
       return r.continue();
     });
-    await Promise.all([
+    const [savedResponse]=await Promise.all([
       page.waitForResponse(
         (r) => r.url().endsWith('/flows/' + f.id) && r.request().method() === 'PATCH' && r.ok(),
       ),
@@ -212,8 +213,9 @@ try {
     ]);
     assert.ok(expired);
     const renewed = await page.evaluate(() => JSON.parse(localStorage.getItem('session')));
-    Object.assign(session, renewed);
-    const saved = await api('/flows/' + f.id, renewed.accessToken);
+    assert.ok(renewed.refreshToken.startsWith('cookie:'));assert.equal(renewed.accessToken,undefined,'browser must not persist the bearer token');
+    const authorization=await savedResponse.request().headerValue('authorization');assert.ok(authorization?.startsWith('Bearer '));
+    const saved = await api('/flows/' + f.id, authorization.slice(7));
     assert.equal(saved.draft_graph.nodes[0].data.text, pending);
     await page.waitForFunction(
       () => !Object.keys(localStorage).some((k) => k.startsWith('boat:flow-recovery:')),

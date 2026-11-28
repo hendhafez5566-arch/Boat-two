@@ -1,6 +1,6 @@
 /** Only explicitly activated settings affect delivery. Legacy channels keep their behavior. */
 export type ActiveBotSettings = {
-  general?: { noMatchReply?: boolean; getStartedEnabled?: boolean };
+  general?: { noMatchReply?: boolean; getStartedEnabled?: boolean; getStartedFrequency?: 'every_time'|'once_a_day' };
   businessHour?: {
     timezone: string;
     offDays: string[];
@@ -43,4 +43,9 @@ export function humanSessionMinutes(settings: unknown, workspaceMinutes: number)
   return typeof value === 'number' && Number.isInteger(value) && value > 0 && value <= 525600
     ? value
     : workspaceMinutes;
+}
+
+/** Daily is a rolling 24-hour cooldown per contact and channel. Every time means first inbound of a new conversation. */
+export function shouldRunGetStarted(frequency:'every_time'|'once_a_day',first:boolean,lastRun:Date|string|null,now:Date){
+ return frequency==='every_time'?first:!lastRun||now.getTime()-new Date(lastRun).getTime()>=86400000;
 }

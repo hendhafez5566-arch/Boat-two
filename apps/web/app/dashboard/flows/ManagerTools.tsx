@@ -47,10 +47,10 @@ export default function ManagerTools({
     tool === 'variables' ? '/crm/fields' : null,
     [],
   );
-  const logs = useData<{ id: string; status: string; error: string; updated_at: string }[]>(
-    tool === 'errors' && flowId ? `/flows/${flowId}/errors` : null,
-    [],
-  );
+  const [logPage,setLogPage]=useState(1),[logQuery,setLogQuery]=useState('');
+  const logPath=tool==='errors'&&flowId?`/flows/${flowId}/errors/index?`+new URLSearchParams({q:logQuery,page:String(logPage),limit:'50'}):null;
+  const logs=useData<{items:{id:string;status:string;error:string;updated_at:string}[];total:number}>(logPath,{items:[],total:0});
+  useEffect(()=>{setLogPage(1);setLogQuery('');},[flowId]);
   const accountFlows = flows.filter(
     (f) => !f.channel_ids?.length || f.channel_ids.includes(channelId),
   );
@@ -246,13 +246,14 @@ export default function ManagerTools({
               </label>
               {tool === 'errors' && flowId && (
                 <div aria-busy={logs.loading} key={flowId}>
+                  <label>{t('بحث في الأخطاء','Search errors')}<input type="search" maxLength={200} value={logQuery} onChange={e=>{setLogQuery(e.target.value);setLogPage(1);}}/></label>
                   {logs.loading ? (
                     <p role="status">{t('جارٍ تحميل الأخطاء…', 'Loading errors…')}</p>
                   ) : logs.error ? (
                     <p role="alert">{logs.error}</p>
-                  ) : logs.data.length ? (
+                  ) : logs.data.items.length ? (
                     <ul className={styles.variableList}>
-                      {logs.data.map((log) => (
+                      {logs.data.items.map((log) => (
                         <li key={log.id}>
                           <time dateTime={log.updated_at}>
                             {new Date(log.updated_at).toLocaleString(
@@ -269,6 +270,7 @@ export default function ManagerTools({
                       {t('لا توجد أخطاء مسجلة لهذا التدفق.', 'No recorded errors for this flow.')}
                     </p>
                   )}
+                  <div className="form-actions"><small>{logs.data.total} · {logPage}/{Math.max(1,Math.ceil(logs.data.total/50))}</small><button type="button" className="btn" disabled={logs.loading||logPage<=1} onClick={()=>setLogPage(n=>n-1)}>{t('السابق','Previous')}</button><button type="button" className="btn" disabled={logs.loading||logPage*50>=logs.data.total} onClick={()=>setLogPage(n=>n+1)}>{t('التالي','Next')}</button></div>
                   <button type="button" className="btn" onClick={() => void logs.reload()}>
                     {t('تحديث', 'Refresh')}
                   </button>

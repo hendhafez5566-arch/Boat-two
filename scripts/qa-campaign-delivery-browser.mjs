@@ -26,10 +26,17 @@ await call('/crm/contacts/'+conv.contact_id+'/consent',token,{channelId:channel.
 await call('/delivery/policies/'+channel.id,token,{intervalMs:1000,marketingEnabled:true},'PUT');
 const marker='Synthetic campaign retry '+uuid();
 const campaign=await call('/campaigns',token,{name:'Retry QA campaign',channelId:channel.id,content:{text:marker}});
+const cancelMarker='Canceled campaign '+uuid();
+const canceled=await call('/campaigns',token,{name:'Cancel QA campaign',channelId:channel.id,content:{text:cancelMarker}});
+await call('/campaigns/'+canceled.id+'/schedule',token,{at:new Date(Date.now()+3600000).toISOString(),expectedRevision:canceled.revision});
+await call('/campaigns/'+canceled.id+'/cancel',token,{},'PATCH');
+await call('/campaigns/'+canceled.id+'/schedule',token,{at:new Date(Date.now()+3600000).toISOString(),expectedRevision:canceled.revision+2},'POST',400);
+assert.equal((await call('/campaigns/'+canceled.id+'/recipients',token)).items.length,0);
 const ledger=()=>call('/campaigns/'+campaign.id+'/recipients',token);
 const widget=async()=>{const r=await fetch(base+widgetPath,{headers:{'x-visitor-token':visitor.token}});assert.ok(r.ok);return (await r.json()).messages;};
 await call('/channels/'+channel.id,token,{status:'disabled'},'PATCH');
-await call('/campaigns/'+campaign.id+'/schedule',token,{at:new Date().toISOString()});
+await call('/campaigns/'+campaign.id+'/schedule',token,{at:new Date().toISOString(),expectedRevision:campaign.revision+1},'POST',409);
+await call('/campaigns/'+campaign.id+'/schedule',token,{at:new Date().toISOString(),expectedRevision:campaign.revision});
 const failed=await poll(async()=>{const l=await ledger();return l.items.find(x=>x.status==='failed'&&x.can_retry===true);},'retryable processing failure');
 assert.equal(failed.message_id,null);
 await call('/channels/'+channel.id,token,{status:'active'},'PATCH');
@@ -49,6 +56,7 @@ try{
  await call('/campaigns/'+campaign.id+'/recipients/'+failed.id+'/retry',token,{},'POST',400);
  const messages=await widget();
  assert.equal(messages.filter(m=>m.content?.text===marker).length,1,'campaign must appear exactly once to visitor');
+ assert.equal(messages.filter(m=>m.content?.text===cancelMarker).length,0,'canceled campaign must not appear');
  assert.equal(messages.filter(m=>m.content?.text==='PRIVATE QA note must never be visible').length,0);
  const visitor2=await call('/widget/'+channel.external_id+'/session',null,{});
  const other=await fetch(base+'/widget/'+channel.external_id+'/messages?visitorId='+visitor2.visitorId,{headers:{'x-visitor-token':visitor2.token}});

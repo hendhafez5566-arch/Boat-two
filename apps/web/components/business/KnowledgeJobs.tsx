@@ -35,6 +35,8 @@ export function KnowledgeJobs() {
   const [notice,setNotice]=useState('');
   useEffect(()=>{if(!notice)return;const timer=setTimeout(()=>setNotice(''),4000);return()=>clearTimeout(timer);},[notice]);
   const ready=data.loadedPath===path&&!data.loading&&!data.error;
+  const reload=data.reload;
+  useEffect(()=>{const refresh=()=>{if(!document.hidden&&!lock.current)void reload();};const timer=setInterval(refresh,10000);window.addEventListener('focus',refresh);return()=>{clearInterval(timer);window.removeEventListener('focus',refresh);};},[reload]);
   const jobs=ready?data.data.jobs:[],pages=Math.max(1,Math.ceil(data.data.total/12));
   useEffect(()=>{setPage(1);},[query,status]);useEffect(()=>{if(ready&&page>pages)setPage(pages);},[ready,page,pages]);
   async function act(path: string, body?: unknown) {

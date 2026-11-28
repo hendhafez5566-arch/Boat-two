@@ -24,6 +24,7 @@ try{for(const language of ['ar','en'])for(const width of [390,1366]){
  await save.click();
  const card=page.locator('article').filter({has:page.getByRole('heading',{name:'QA source',exact:true})});await card.waitFor();
  const source=(await api('/ai/knowledge/index?q=QA%20source',token)).items[0];assert.ok(source);assert.equal(source.revision,1);
+ const local=await api('/ai/knowledge/review-keywords',token,{question:'readable'});assert.ok(local.some(x=>x.id===source.id));
  const job=async id=>(await api('/ai/knowledge-jobs/index?q='+encodeURIComponent(id),token)).jobs;
  const jobs=await fixture('snapshot',{sourceId:source.id});const first=jobs.jobs[0].id;
  await fixture('process',{jobId:first,mockEmbeddings:true});await page.getByRole('button',{name:t('تحديث','Refresh'),exact:true}).first().click();

@@ -48,6 +48,7 @@ export function KnowledgeSourceEditor({
     [extractedPreview, setExtractedPreview] = useState('');
   const [source, setSource] = useState<Source | null>(null),
     [history, setHistory] = useState<Revision[]>([]),
+    [historyPage,setHistoryPage]=useState(1),[historyTotal,setHistoryTotal]=useState(0),
     [title, setTitle] = useState(''),
     [content, setContent] = useState(''),
     [url, setUrl] = useState(''),
@@ -69,15 +70,23 @@ export function KnowledgeSourceEditor({
     setUrl(value.source_ref ?? '');
     setFaq(parseFaq(value.content ?? ''));
   }
+  async function loadHistory(page:number) {
+    const result=await api<{items:Revision[];total:number}>('/ai/knowledge/'+id+'/revisions/index?'+new URLSearchParams({page:String(page),limit:'20'}));
+    setHistory(result.items);setHistoryTotal(result.total);setHistoryPage(page);
+  }
+  async function changeHistory(page:number) {
+    if(lock.current)return;lock.current=true;setBusy(true);
+    try{await loadHistory(page);}catch(e){setError((e as Error).message);}finally{lock.current=false;setBusy(false);}
+  }
   async function load() {
     const result = await api<{ source: Source; history: Revision[] }>(
       '/ai/knowledge/' + id + '/edit',
     );
     setExtractions(await api<Extraction[]>('/ai/knowledge/' + id + '/extractions'));
+    await loadHistory(1);
     setFile(null);setLoadError(false);setExtractedPreview('');
     setSnapshot(JSON.stringify([result.source.title,result.source.content??'',result.source.source_ref??'',parseFaq(result.source.content??'')]));
     setSource(result.source);
-    setHistory(result.history);
     fill(result.source);
   }
   useEffect(() => {
@@ -342,7 +351,7 @@ export function KnowledgeSourceEditor({
               )}
             </section>
           )}
-          <h3>{t('سجل الإصدارات', 'Revision history')}</h3>
+          <h3>{t('سجل الإصدارات', 'Revision history')}</h3><div className="form-actions"><small>{historyTotal} · {historyPage}/{Math.max(1,Math.ceil(historyTotal/20))}</small><button type="button" className="btn" disabled={busy||historyPage<=1} onClick={()=>void changeHistory(historyPage-1)}>{t('السابق','Previous')}</button><button type="button" className="btn" disabled={busy||historyPage*20>=historyTotal} onClick={()=>void changeHistory(historyPage+1)}>{t('التالي','Next')}</button></div>
           <div className="stack">
             {history.map((row) => (
               <div className="form-actions" key={row.revision}>

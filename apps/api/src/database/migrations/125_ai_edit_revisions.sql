@@ -1,0 +1,2 @@
+ALTER TABLE ai_settings ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 1;
+ALTER TABLE ai_agents ADD COLUMN IF NOT EXISTS revision integer NOT NULL DEFAULT 1;

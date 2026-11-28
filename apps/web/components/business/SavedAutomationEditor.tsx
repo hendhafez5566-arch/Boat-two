@@ -549,6 +549,8 @@ export function SavedAutomationEditor({ initialRuleId = '',onDraftState }: { ini
   const { t } = useLocale();
   const [search,setSearch]=useState('');
   const rulesPath='/automations/index?'+new URLSearchParams({q:search,limit:'100'});
+  const [failurePage,setFailurePage]=useState(1),[failureQuery,setFailureQuery]=useState(''),[failureStatus,setFailureStatus]=useState('');
+  const failurePath='/automations/failures/index?'+new URLSearchParams({q:failureQuery,status:failureStatus,page:String(failurePage)});
   const rules=useData<{items:Rule[];total:number}>(rulesPath,{items:[],total:0}),
     secrets = useData<
       {
@@ -561,7 +563,7 @@ export function SavedAutomationEditor({ initialRuleId = '',onDraftState }: { ini
         header_name: string | null;
       }[]
     >('/integrations/secrets', []),
-    failures = useData<
+    failures = useData<{items:
       {
         id: string;
         name: string;
@@ -575,8 +577,7 @@ export function SavedAutomationEditor({ initialRuleId = '',onDraftState }: { ini
         action_path: string | null;
         action_type: string | null;
         rule_revision: number | null;
-      }[]
-    >('/automations/failures', []);
+      }[];total:number}    >(failurePath, {items:[],total:0});
   const [rule, setRule] = useState<Rule | null>(null),
     [error, setError] = useState(''),
     [message, setMessage] = useState(''),
@@ -930,12 +931,13 @@ export function SavedAutomationEditor({ initialRuleId = '',onDraftState }: { ini
         ))}
       </details>
       <h3>{t('الأخطاء والاستعادة', 'Failures and recovery')}</h3>
+      <div className="form-actions"><input type="search" aria-label={t('بحث الأخطاء','Search failures')} value={failureQuery} maxLength={200} onChange={e=>{setFailureQuery(e.target.value);setFailurePage(1);}}/><select aria-label={t('حالة التنفيذ','Execution status')} value={failureStatus} onChange={e=>{setFailureStatus(e.target.value);setFailurePage(1);}}><option value="">{t('كل الحالات','All statuses')}</option>{['pending','processing','completed','failed'].map(v=><option key={v} value={v}>{v}</option>)}</select></div>
       <button className="btn" onClick={() => failures.reload()}>
         {t('تحديث الأخطاء', 'Refresh failures')}
       </button>
       {failures.loading&&<p role="status">{t('جارٍ التحميل…','Loading…')}</p>}
-      {!failures.loading&&!failures.error&&!failures.data.length && <p>{t('لا توجد أخطاء مسجلة.', 'No recorded failures.')}</p>}
-      {!failures.loading&&!failures.error&&failures.data.map((failure) => (
+      {!failures.loading&&!failures.error&&failures.loadedPath===failurePath&&!failures.data.items.length && <p>{t('لا توجد أخطاء مسجلة.', 'No recorded failures.')}</p>}
+      {!failures.loading&&!failures.error&&failures.loadedPath===failurePath&&failures.data.items.map((failure) => (
         <article key={failure.id} className="border rounded p-3">
           <strong>
             {failure.name} · {failure.attempts}
@@ -1016,6 +1018,7 @@ export function SavedAutomationEditor({ initialRuleId = '',onDraftState }: { ini
           )}
         </article>
       ))}
+      <div className="form-actions"><small>{failures.data.total} · {failurePage}/{Math.max(1,Math.ceil(failures.data.total/20))}</small><button className="btn" disabled={failures.loading||failurePage<=1} onClick={()=>setFailurePage(n=>n-1)}>{t('السابق','Previous')}</button><button className="btn" disabled={failures.loading||failurePage*20>=failures.data.total} onClick={()=>setFailurePage(n=>n+1)}>{t('التالي','Next')}</button></div>
     </section>
   );
 }

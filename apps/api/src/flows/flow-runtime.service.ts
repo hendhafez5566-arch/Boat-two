@@ -1,4 +1,4 @@
-import { activeBotSettings, duringBusinessHours } from '../messaging/bot-runtime-settings';
+import { activeBotSettings, duringBusinessHours, shouldRunGetStarted } from '../messaging/bot-runtime-settings';
 import { DataSourcesService } from '../commerce/data-sources.service';
 import { readSystemActions, inboundSystemAction } from './system-actions';
 import { SequencesService } from '../sequences/sequences.service';
@@ -242,6 +242,20 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
           await c.query('SELECT graph FROM flow_versions WHERE id = $1', [session.version_id])
         ).rows[0];
         return { conv, session, graph: g.graph as FlowGraph };
+      }
+
+      // Explicitly activated start frequency runs only on idle bot conversations, never interrupts a waiting flow.
+      const frequency=active.general?.getStartedFrequency;
+      const getStarted=systemFlows.get_started;
+      if(!e.eventName&&frequency&&getStarted&&active.general?.getStartedEnabled!==false){
+        const history=(await c.query(
+          `SELECT (SELECT count(*)::int FROM messages WHERE conversation_id=$1 AND direction='in') AS inbound,
+           (SELECT max(fs.created_at) FROM flow_sessions fs JOIN conversations cv ON cv.id=fs.conversation_id WHERE fs.flow_id=$2 AND fs.contact_id=$3 AND cv.channel_id=$4) AS last_run`,
+          [e.conversationId,getStarted.flow_id,conv.contact_id,conv.channel_id]
+        )).rows[0];
+        if(shouldRunGetStarted(frequency,history.inbound<=1,history.last_run,new Date()))return {conv,systemFlow:getStarted,actionKey:'get_started' as const};
+        // Do not offer this system action again through legacy first-message candidate selection.
+        delete systemFlows.get_started;
       }
 
       // Publishing a flow in Bot Manager makes it the primary chat bot

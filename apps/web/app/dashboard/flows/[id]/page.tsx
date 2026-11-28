@@ -238,6 +238,7 @@ function Editor({ id }: { id: string }) {
   const [statsAvailable, setStatsAvailable] = useState({ nodes: false, buttons: false });
   const [btnDims, setBtnDims] = useState<Record<string, { width: number; height: number }>>({});
   const [seqInfo, setSeqInfo] = useState<Record<string, SeqInfo>>({});
+  const [sequenceLoadError,setSequenceLoadError]=useState(false),[sequenceAttempt,setSequenceAttempt]=useState(0);
   useEffect(() => {
     let alive = true;
     api<
@@ -251,6 +252,7 @@ function Editor({ id }: { id: string }) {
     >('/sequences')
       .then((rows) => {
         if (!alive) return;
+        setSequenceLoadError(false);
         setSeqInfo(
           Object.fromEntries(
             rows.map((s) => [
@@ -265,11 +267,11 @@ function Editor({ id }: { id: string }) {
           ),
         );
       })
-      .catch(() => {});
+      .catch(() => {if(alive)setSequenceLoadError(true);});
     return () => {
       alive = false;
     };
-  }, []);
+  }, [sequenceAttempt]);
   useEffect(() => {
     let alive = true;
     const load = () =>
@@ -307,6 +309,8 @@ function Editor({ id }: { id: string }) {
     [],
   );
   const [showVersions, setShowVersions] = useState(false);
+  const [versionPage,setVersionPage]=useState(1),[versionTotal,setVersionTotal]=useState(0),[versionBusy,setVersionBusy]=useState(false);
+  const versionLock=useRef(false);
   const history = useRef<string[]>([]);
   const cursor = useRef(-1);
   const skipHistory = useRef(false);
@@ -319,8 +323,11 @@ function Editor({ id }: { id: string }) {
       window.location.href = '/login';
       return;
     }
+    let active=true;
+    setLoaded(false);setChannelsLoaded(false);setRecovery(null);
     (async () => {
       const f = await api<any>(`/flows/${id}`);
+      if(!active)return;
       const g = toFlow(f.draft_graph);
       const localDraft = readFlowRecovery(id);
       const remoteContent = JSON.stringify({
@@ -350,10 +357,12 @@ function Editor({ id }: { id: string }) {
       });
       api<{ id: string; name: string; type: string }[]>('/channels')
         .then((rows) => {
+          if(!active)return;
           setChannels(rows);
           setChannelsLoaded(true);
         })
         .catch(() => {
+          if(!active)return;
           setChannelsLoaded(false);
           setMsg(
             t(
@@ -362,9 +371,8 @@ function Editor({ id }: { id: string }) {
             ),
           );
         });
-    })().catch(() =>
-      setMsg(t('تعذّر تحميل التدفق. أعد المحاولة.', 'Could not load the flow. Please retry.')),
-    );
+    })().catch(() => {if(active)setMsg(t('تعذّر تحميل التدفق. أعد المحاولة.', 'Could not load the flow. Please retry.'));});
+    return()=>{active=false;};
   }, [id, setNodes, setEdges]);
 
   // Stable handler: an inline onSelectionChange makes React Flow re-fire it on every
@@ -1185,13 +1193,12 @@ function Editor({ id }: { id: string }) {
     window.addEventListener('keydown', shortcut);
     return () => window.removeEventListener('keydown', shortcut);
   }, [content, updatedAt]);
-  async function loadVersions() {
+  async function loadVersions(page=1) {
+    if(versionLock.current)return;versionLock.current=true;setVersionBusy(true);
     try {
-      setVersions(await api<typeof versions>(`/flows/${id}/versions`));
-      setShowVersions(true);
-    } catch (e) {
-      setMsg((e as Error).message);
-    }
+      const result=await api<{items:typeof versions;total:number}>(`/flows/${id}/versions/index?page=${page}&limit=50`);
+      setVersions(result.items);setVersionTotal(result.total);setVersionPage(page);setShowVersions(true);
+    } catch(e){setMsg((e as Error).message);}finally{versionLock.current=false;setVersionBusy(false);}
   }
   async function restoreVersion(versionId: string) {
     if (
@@ -1655,7 +1662,7 @@ function Editor({ id }: { id: string }) {
                 <button type="button" onClick={check}>
                   {t('فحص التدفق', 'Validate flow')}
                 </button>
-                <button type="button" disabled={busy} onClick={loadVersions}>
+                <button type="button" disabled={busy} onClick={()=>void loadVersions()}>
                   {t('الإصدارات المنشورة', 'Published versions')}
                 </button>
                 <label onClick={(event) => event.stopPropagation()}>
@@ -1753,6 +1760,7 @@ function Editor({ id }: { id: string }) {
           )}
         </div>
       )}
+      {sequenceLoadError&&<p className={styles.feedback} role="alert">{t('تعذر تحميل التسلسلات المرتبطة.','Could not load linked sequences.')} <button type="button" onClick={()=>setSequenceAttempt(n=>n+1)}>{t('إعادة المحاولة','Retry')}</button></p>}
       {!loaded && !msg && (
         <p className={styles.loading} role="status">
           {t('جارٍ تحميل التدفق…', 'Loading flow…')}
@@ -1789,6 +1797,7 @@ function Editor({ id }: { id: string }) {
               {t('لا توجد إصدارات منشورة بعد.', 'No published versions yet.')}
             </p>
           )}
+          <div className="form-actions"><small>{versionTotal} · {versionPage}/{Math.max(1,Math.ceil(versionTotal/50))}</small><button type="button" className="btn" disabled={versionBusy||versionPage<=1} onClick={()=>void loadVersions(versionPage-1)}>{t('السابق','Previous')}</button><button type="button" className="btn" disabled={versionBusy||versionPage*50>=versionTotal} onClick={()=>void loadVersions(versionPage+1)}>{t('التالي','Next')}</button></div>
           <ol className={styles.versionList}>
             {versions.map((v) => (
               <li className={styles.versionItem} key={v.id}>

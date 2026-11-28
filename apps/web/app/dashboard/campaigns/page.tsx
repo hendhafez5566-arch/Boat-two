@@ -19,6 +19,7 @@ import { CampaignComposer } from '../../../components/business/CampaignComposer'
 import { api } from '../../../lib/api';
 import { useLocale } from '../../../components/product/locale';
 import { useData } from '../../../components/business/useData';
+import { validWorkspaceTimezone,workspaceSchedule } from '../../../lib/workspace-clock';
 type Campaign = EditableCampaign & {
   metrics: { processed: number; delivered: number; read: number; failed: number };
   id: string;
@@ -43,6 +44,8 @@ type Recipient = {
 };
 export default function Campaigns() {
   const { t } = useLocale();
+  const clock=useData<{tenant?:{settings?:{timezone?:string}}}>('/workspace',{});
+  const timezone=validWorkspaceTimezone(clock.data.tenant?.settings?.timezone);
   const [channelId, setChannelId] = useChannelContext();
   const channels = useData<{ id: string; name: string; type: string }[]>('/channels', []);
   const [platform, setPlatform] = useState('whatsapp');
@@ -225,7 +228,7 @@ export default function Campaigns() {
     try {
       const audience = await api<Audience>('/campaigns/audience', {
         method: 'POST',
-        body: JSON.stringify({ channelId: campaign.channel_id, filters: campaign.filters }),
+        body: JSON.stringify({ channelId: campaign.channel_id, filters: campaign.filters,frequencyHours:campaign.frequency_hours }),
       });
       if (reviewRequest.current[campaign.id] === request)
         setReviews((current) => ({ ...current, [campaign.id]: { key, audience } }));
@@ -654,7 +657,7 @@ export default function Campaigns() {
                           <td>{c.metrics?.read ?? '—'}</td>
                           <td>{c.metrics?.failed ?? '—'}</td>
                           <td>
-                            {c.scheduled_at ? new Date(c.scheduled_at).toLocaleString() : '—'}
+                            {c.scheduled_at ? new Date(c.scheduled_at).toLocaleString(undefined,{timeZone:timezone}) : '—'}
                           </td>
                         </tr>
                       ))}
@@ -755,14 +758,15 @@ export default function Campaigns() {
                         );
                         return;
                       }
-                      const date=new Date(String(new FormData(e.currentTarget).get('at')));
-                      if(!Number.isFinite(date.getTime())||date.getTime()<=Date.now()||date.getTime()>Date.now()+366*86400000){setError(t('اختر موعدًا صالحًا خلال السنة القادمة.','Choose a valid future date within the next year.'));return;}
+                      if(clock.loading||clock.error)return;
+                      const date=workspaceSchedule(String(new FormData(e.currentTarget).get('at')),timezone);
+                      if(!Number.isFinite(date.getTime())||date.getTime()<=Date.now()||date.getTime()>Date.now()+366*86400000){setError(t('اختر موعدًا مستقبليًا واضحًا خلال السنة القادمة (تجنب ساعات تغيير التوقيت).','Choose an unambiguous future date within the next year (avoid clock-change hours).'));return;}
                       const at=date.toISOString();
                       if(!window.confirm(t('تأكيد جدولة الحملة للجمهور المؤهل في الموعد المحدد؟','Confirm scheduling this campaign for eligible recipients at the selected time?')))return;
                       run(async () => {
                         const result = await api(`/campaigns/${c.id}/schedule`, {
                           method: 'POST',
-                          body: JSON.stringify({ at }),
+                          body: JSON.stringify({ at, expectedRevision:c.revision }),
                         });
                         setScheduling(null);
                         return result;
@@ -780,17 +784,17 @@ export default function Campaigns() {
                     {reviews[c.id]?.key === reviewKey(c) && (
                       <AudienceSummary audience={reviews[c.id].audience} />
                     )}
-                    <p className="muted">{t('التوقيت حسب جهازك؛ الخادم يعيد فحص الأهلية عند الإرسال.','Time is local to your device; eligibility is rechecked by the server at delivery.')}</p>
+                    <p className="muted">{t('التوقيت حسب الشركة؛ الجمهور ديناميكي وقد يتغير قبل التنفيذ. الخادم يعيد فحص الأهلية عند الإرسال.','Time uses the company timezone; the audience is dynamic and may change before execution. Eligibility is rechecked at delivery.')}</p>
                     <input
                       type="datetime-local"
                       aria-label={t('موعد الحملة', 'Campaign schedule')}
                       name="at"
-                      required
+                      required disabled={clock.loading||!!clock.error}
                     />
                     <button
                       className="btn"
                       disabled={
-                        busy ||
+                        busy || clock.loading || !!clock.error ||
                         reviews[c.id]?.key !== reviewKey(c) ||
                         (!reviews[c.id]?.audience.eligible || !reviews[c.id]?.audience.channelPolicyEnabled)
                       }

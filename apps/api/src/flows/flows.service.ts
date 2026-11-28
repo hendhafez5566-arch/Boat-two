@@ -155,6 +155,36 @@ export class FlowsService {
     });
   }
 
+  inputReportIndex(tenantId:string,id:string,q:{q:string;status:string;page:number;limit:number}){
+    return this.db.withTenant(tenantId,async c=>{
+      const flow=(await c.query<{id:string;name:string;status:string;draft_graph:FlowGraph}>('SELECT id,name,status,draft_graph FROM flows WHERE id=$1',[id])).rows[0];
+      if(!flow)throw new NotFoundException('Flow not found');
+      const from=` FROM flow_sessions fs JOIN flow_versions fv ON fv.id=fs.version_id AND fv.flow_id=fs.flow_id JOIN contacts ct ON ct.id=fs.contact_id WHERE fs.flow_id=$1`;
+      const where=` AND ($2='' OR fs.status=$2) AND ($3='' OR strpos(lower(COALESCE(ct.name,'')),lower($3))>0 OR strpos(fs.contact_id::text,lower($3))>0 OR EXISTS(SELECT 1 FROM jsonb_array_elements(COALESCE(fv.graph->'nodes','[]')) n CROSS JOIN LATERAL jsonb_array_elements(CASE WHEN n->>'type'='user_input' THEN COALESCE(n->'data'->'questions','[]') ELSE '[]'::jsonb END) question WHERE question->>'saveAs' IS NOT NULL AND strpos(lower(COALESCE(fs.state->'vars'->>(question->>'saveAs'),'')),lower($3))>0))`;
+      const params=[id,q.status,q.q];
+      const total=Number((await c.query('SELECT count(*)::int AS n'+from+where,params)).rows[0].n);
+      const statuses=(await c.query('SELECT DISTINCT fs.status'+from+' ORDER BY fs.status',[id])).rows.map(r=>r.status as string);
+      const rows=(await c.query<InputFlowSession>('SELECT fs.id,fs.status,fs.state,fs.created_at,fs.updated_at,fs.contact_id,ct.name AS contact_name,fv.graph'+from+where+' ORDER BY fs.updated_at DESC,fs.id DESC LIMIT $4 OFFSET $5',[...params,q.limit,(q.page-1)*q.limit])).rows;
+      return {...buildInputFlowReport(flow,rows),total,statuses,page:q.page,limit:q.limit,truncated:false};
+    });
+  }
+  errorIndex(tenantId:string,id:string,q:{q:string;page:number;limit:number}){
+    return this.db.withTenant(tenantId,async c=>{
+      const where=" WHERE flow_id=$1 AND error IS NOT NULL AND ($2='' OR strpos(lower(error),lower($2))>0 OR strpos(lower(status),lower($2))>0)";
+      const total=Number((await c.query('SELECT count(*)::int AS n FROM flow_sessions'+where,[id,q.q])).rows[0].n);
+      const items=(await c.query('SELECT id,status,error,created_at,updated_at FROM flow_sessions'+where+' ORDER BY updated_at DESC,id DESC LIMIT $3 OFFSET $4',[id,q.q,q.limit,(q.page-1)*q.limit])).rows;
+      return {items,total};
+    });
+  }
+  versionIndex(tenantId:string,id:string,q:{page:number;limit:number}){
+    return this.db.withTenant(tenantId,async c=>{
+      if(!(await c.query('SELECT 1 FROM flows WHERE id=$1',[id])).rowCount)throw new NotFoundException('Flow not found');
+      const total=Number((await c.query('SELECT count(*)::int AS n FROM flow_versions WHERE flow_id=$1',[id])).rows[0].n);
+      const items=(await c.query('SELECT id,version,created_at FROM flow_versions WHERE flow_id=$1 ORDER BY version DESC LIMIT $2 OFFSET $3',[id,q.limit,(q.page-1)*q.limit])).rows;
+      return {items,total};
+    });
+  }
+
   errors(tenantId: string, id: string) {
     return this.db.withTenant(
       tenantId,

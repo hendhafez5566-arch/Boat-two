@@ -266,6 +266,13 @@ export class KnowledgeService {
       return { source, history };
     });
   }
+  revisionIndex(tenant: string,id: string,page: number,limit: number) {
+    return this.db.withTenant(tenant,async c=>{
+      const total=Number((await c.query('SELECT count(*)::int AS n FROM knowledge_revisions WHERE source_id=$1',[id])).rows[0].n);
+      const items=(await c.query('SELECT revision,title,actor_id,created_at FROM knowledge_revisions WHERE source_id=$1 ORDER BY revision DESC LIMIT $2 OFFSET $3',[id,limit,(page-1)*limit])).rows;
+      return {items,total};
+    });
+  }
   revisionDetails(tenant: string, id: string, revision: number) {
     return this.db.withTenant(tenant, async (c) => {
       const row = (
@@ -598,6 +605,16 @@ export class KnowledgeService {
 
   // ------------------------------------------------------------------ retrieval
 
+  /** Administrative source review only; never invokes or substitutes for semantic retrieval. */
+  reviewKeywords(tenantId:string,query:string){
+    const tsq=buildOrTsQuery(query);
+    if(!tsq)return Promise.resolve([]);
+    return this.db.withTenant(tenantId,async c=>(await c.query(
+      `SELECT id,title,status,left(ts_headline('simple',COALESCE(content,''),to_tsquery('simple',$1),'StartSel="", StopSel="", MaxWords=36, MinWords=8, MaxFragments=1'),1000) AS excerpt
+      FROM knowledge_sources WHERE archived_at IS NULL AND to_tsvector('simple',COALESCE(title,'')||' '||COALESCE(content,'')) @@ to_tsquery('simple',$1)
+      ORDER BY ts_rank(to_tsvector('simple',COALESCE(title,'')||' '||COALESCE(content,'')),to_tsquery('simple',$1)) DESC,id LIMIT 20`,[tsq]
+    )).rows);
+  }
   /** بحث هجين: تشابه دلالي (embeddings) + كلمات مفتاحية، ثم دمج النتيجتين بـ RRF */
   async search(
     tenantId: string,

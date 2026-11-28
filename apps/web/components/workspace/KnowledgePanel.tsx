@@ -23,6 +23,8 @@ export default function Knowledge() {
     [query, setQuery] = useState(''),
     [createOpen, setCreateOpen] = useState(false);
   const [sourceStatus,setSourceStatus]=useState('all');
+  const [reviewQuery,setReviewQuery]=useState(''),[reviewResults,setReviewResults]=useState<{id:string;title:string;status:string;excerpt:string}[]|null>(null),[reviewBusy,setReviewBusy]=useState(false),[reviewError,setReviewError]=useState('');
+  const reviewLock=useRef(false);
   const [page,setPage]=useState(1),[sourceType,setSourceType]=useState('');
   const path='/ai/knowledge/index?'+new URLSearchParams({q:query,status:sourceStatus,archived:String(showArchived),page:String(page),limit:'12',...(sourceType?{type:sourceType}:{})});
   const index=useData<{items:Source[];total:number;summary:{total:number;ready:number;processing:number;running:number}}>(path,{items:[],total:0,summary:{total:0,ready:0,processing:0,running:0}});
@@ -138,6 +140,7 @@ export default function Knowledge() {
           </button>
         )}
       </div>
+      {canManage&&<details className={styles.guide}><summary>{t('مراجعة النصوص بالكلمات المفتاحية','Local keyword review')}</summary><form className="stack" onSubmit={async e=>{e.preventDefault();if(reviewLock.current||!reviewQuery.trim())return;reviewLock.current=true;setReviewBusy(true);setReviewError('');setReviewResults(null);try{setReviewResults(await api('/ai/knowledge/review-keywords',{method:'POST',body:JSON.stringify({question:reviewQuery.trim()})}));}catch(e){setReviewError((e as Error).message);}finally{reviewLock.current=false;setReviewBusy(false);}}}><p className="muted">{t('بحث في النصوص المحفوظة للمراجعة الإدارية فقط، دون استدعاء مزود ذكاء اصطناعي. ليس اختبارًا للإجابات الدلالية.','Review saved text without calling an AI provider. This is not a semantic answer test.')}</p><label className="field">{t('الكلمات المفتاحية','Keywords')}<input value={reviewQuery} disabled={reviewBusy} maxLength={1000} required onChange={e=>{setReviewQuery(e.target.value);setReviewResults(null);}}/></label><button className="btn" disabled={reviewBusy||!reviewQuery.trim()}>{t('بحث محلي','Search locally')}</button>{reviewError&&<p role="alert" className="notice error">{reviewError}</p>}{reviewResults&&<div aria-live="polite">{reviewResults.length?reviewResults.map(r=><article key={r.id} className="card"><strong>{r.title}</strong><small> · {r.status}</small><p>{r.excerpt}</p></article>):<p>{t('لا توجد نتائج مطابقة','No matching text')}</p>}</div>}</form></details>}
       <details className={styles.guide} aria-label={t('كيف تعمل قاعدة المعرفة', 'How knowledge works')}><summary>{t('دليل إعداد المعرفة','Knowledge setup guide')}</summary>
         <div className={styles.guideHead}>
           <strong>{t('إزاي المساعد بيتعلم معلومات شركتك؟', 'How your assistant uses company knowledge')}</strong>
