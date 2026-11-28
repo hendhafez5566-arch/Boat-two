@@ -206,7 +206,7 @@ export class AuthService {
 
   async me(userId: string) {
     const r = await this.db.query(
-      'SELECT id, email, full_name, created_at, account_profile FROM users WHERE id = $1',
+      'SELECT id, email, full_name, created_at, account_profile, email_verified_at FROM users WHERE id = $1',
       [userId],
     );
     return { user: r.rows[0], workspaces: await this.workspaces(userId) };
