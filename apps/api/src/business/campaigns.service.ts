@@ -1,6 +1,6 @@
 import { validateCampaignContent } from './campaign-content';
 import { DeliveryBudget } from '../messaging/delivery-budget';
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database/database.service';
@@ -42,13 +42,14 @@ export class CampaignsService {
       };
     });
   }
-  async schedule(tenant: string, id: string, at: string) {
+  async schedule(tenant: string, id: string, at: string, expectedRevision: number) {
     return this.db.withTenant(tenant, async (c) => {
       await c.query('SELECT id FROM tenants FOR NO KEY UPDATE');
       const existing = (await c.query('SELECT * FROM campaigns WHERE id=$1 FOR UPDATE', [id]))
         .rows[0];
       if (!existing || !['draft', 'scheduled'].includes(existing.status))
         throw new BadRequestException('Only drafts or scheduled campaigns can be scheduled');
+      if(existing.revision!==expectedRevision)throw new ConflictException('Campaign changed; refresh and review its audience again');
       if (
         !(
           await c.query(
