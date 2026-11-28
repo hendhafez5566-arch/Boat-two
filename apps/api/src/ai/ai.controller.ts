@@ -188,6 +188,11 @@ export class AiController {
   ) {
     return this.knowledge.editDetails(r.user.tenantId, id);
   }
+  @Roles('owner', 'admin') @Get('knowledge/:id/revisions/index')
+  revisionIndex(@Req() r:AuthedRequest,@Param('id',ParseUUIDPipe) id:string,@Query('page') page:string,@Query('limit') limit:string){
+    const q=parse(z.object({page:z.coerce.number().int().min(1).max(100000).default(1),limit:z.coerce.number().int().min(1).max(100).default(20)}),{page,limit});
+    return this.knowledge.revisionIndex(r.user.tenantId,id,q.page,q.limit);
+  }
   @Roles('owner', 'admin') @Get('knowledge/:id/revisions/:revision') revision(
     @Req() r: AuthedRequest,
     @Param('id', ParseUUIDPipe) id: string,
