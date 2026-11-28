@@ -24,7 +24,7 @@ import { PlansService } from '../plans/plans.service';
 import { EventsService } from '../events/events.service';
 import { OutboundService } from '../messaging/outbound.service';
 import { pagination, ruleSchema, conditionWhere, contactSchema } from './schemas';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 async function validateAutomationTemplates(c: PoolClient, actions: AutomationAction[]) {
   for (const action of actions) {
     if (action.type === 'whatsapp_template')
@@ -130,7 +130,7 @@ export class OperationsController {
     const b = parse(
       ruleSchema.and(
         z.object({
-          expectedRevision: z.number().int().min(1).optional(),
+          expectedRevision: z.number().int().min(1),
           canvasPositions: z
             .record(
               z.string(), z.object({
@@ -149,7 +149,7 @@ export class OperationsController {
         await c.query('SELECT revision FROM automation_rules WHERE id=$1 FOR UPDATE', [id])
       ).rows[0];
       if (!current) throw new NotFoundException();
-      if (b.expectedRevision !== undefined && b.expectedRevision !== current.revision)
+      if (b.expectedRevision !== current.revision)
         throw new ConflictException('Workflow changed; reload before saving');
       if (b.enabled) await this.plans.assertFeature(c, 'automations');
       await validateAutomationTemplates(c, b.actions);
@@ -210,7 +210,7 @@ export class OperationsController {
         'automation.scheduled',
         b.contactId,
         { ruleId: id, contactId: b.contactId },
-        undefined,
+        'automation-schedule:'+createHash('sha256').update(JSON.stringify([id,b.contactId,new Date(b.at).toISOString()])).digest('hex'),
         b.at,
       );
       return { scheduled: true };
