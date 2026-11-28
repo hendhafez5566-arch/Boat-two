@@ -16,17 +16,18 @@ type Version = {
 };
 export function ModelCatalog() {
   const { t } = useLocale();
-  const models = useData<Version[]>('/agents/models', []);
   const [query,setQuery]=useState(''),[page,setPage]=useState(1);
-  const rows=models.data.filter(v=>(v.provider_name+' '+v.model+' '+v.kind).toLowerCase().includes(query.trim().toLowerCase()));const pages=Math.max(1,Math.ceil(rows.length/25));
-  useEffect(()=>{setPage(1);},[query]);useEffect(()=>{if(page>pages)setPage(pages);},[page,pages]);
+  const path='/agents/models/index?'+new URLSearchParams({q:query,page:String(page)});
+  const models=useData<{items:Version[];total:number}>(path,{items:[],total:0});
+  const rows=models.loadedPath===path?models.data.items:[];const pages=Math.max(1,Math.ceil(models.data.total/25));
+  useEffect(()=>{setPage(1);},[query]);useEffect(()=>{if(!models.loading&&!models.error&&models.loadedPath===path&&page>pages)setPage(pages);},[page,pages,models.loading,models.error,models.loadedPath,path]);
   return (
     <section className="card stack table-wrap">
       <h2>{t('كتالوج قدرات النماذج وإصدارات التسعير', 'Model capabilities & pricing history')}</h2>
       <p className="muted">
         {t(
-          'آخر 500 إصدار محفوظ. الإعدادات يحددها مسؤول الشركة؛ كل تغيير يحفظ إصدارًا ثابتًا للاستدعاءات التالية، ولا يغير تسعير الاستدعاءات السابقة.',
-          'Latest 500 saved versions. Workspace administrators declare these settings. Changes create immutable versions for subsequent calls; past call pricing is preserved.',
+          'بحث في كل الإصدارات المحفوظة. الإعدادات يحددها مسؤول الشركة؛ كل تغيير يحفظ إصدارًا ثابتًا للاستدعاءات التالية، ولا يغير تسعير الاستدعاءات السابقة.',
+          'Search all saved versions. Workspace administrators declare these settings. Changes create immutable versions for subsequent calls; past call pricing is preserved.',
         )}
       </p>
       {models.error && (
@@ -34,7 +35,7 @@ export function ModelCatalog() {
           {models.error} <button className="btn" onClick={()=>void models.reload()}>{t('إعادة المحاولة','Retry')}</button>
         </p>
       )}
-      <input type="search" aria-label={t('بحث النماذج','Search models')} value={query} onChange={e=>setQuery(e.target.value)}/>
+      <input type="search" aria-label={t('بحث النماذج','Search models')} value={query} maxLength={200} onChange={e=>{setQuery(e.target.value);setPage(1);}}/>
       {models.error?null:models.loading ? (
         <p>{t('جارٍ التحميل…', 'Loading…')}</p>
       ) : (
@@ -51,7 +52,7 @@ export function ModelCatalog() {
             </tr>
           </thead>
           <tbody>
-            {rows.slice((page-1)*25,page*25).map((v) => (
+            {rows.map((v) => (
               <tr key={v.id}>
                 <td>
                   {v.provider_name}
@@ -75,7 +76,7 @@ export function ModelCatalog() {
           </tbody>
         </table>
       )}
-      {!models.loading&&!models.error&&rows.length>0&&<div className="form-actions"><span>{rows.length} · {page}/{pages}</span><button className="btn" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>{t('السابق','Previous')}</button><button className="btn" disabled={page>=pages} onClick={()=>setPage(p=>p+1)}>{t('التالي','Next')}</button></div>}
+      {!models.loading&&!models.error&&rows.length>0&&<div className="form-actions"><span>{models.data.total} · {page}/{pages}</span><button className="btn" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>{t('السابق','Previous')}</button><button className="btn" disabled={page>=pages} onClick={()=>setPage(p=>p+1)}>{t('التالي','Next')}</button></div>}
       {!models.loading && !models.error&&!rows.length && (
         <p className="empty">
           {t('لا توجد إصدارات مطابقة.', 'No matching model versions.')}
