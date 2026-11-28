@@ -762,7 +762,7 @@ export default function Campaigns() {
                       run(async () => {
                         const result = await api(`/campaigns/${c.id}/schedule`, {
                           method: 'POST',
-                          body: JSON.stringify({ at }),
+                          body: JSON.stringify({ at, expectedRevision:c.revision }),
                         });
                         setScheduling(null);
                         return result;
@@ -780,7 +780,7 @@ export default function Campaigns() {
                     {reviews[c.id]?.key === reviewKey(c) && (
                       <AudienceSummary audience={reviews[c.id].audience} />
                     )}
-                    <p className="muted">{t('التوقيت حسب جهازك؛ الخادم يعيد فحص الأهلية عند الإرسال.','Time is local to your device; eligibility is rechecked by the server at delivery.')}</p>
+                    <p className="muted">{t('التوقيت حسب جهازك؛ الجمهور ديناميكي وقد يتغير قبل التنفيذ. الخادم يعيد فحص الأهلية عند الإرسال.','Time is local to your device; the audience is dynamic and may change before execution. Eligibility is rechecked at delivery.')}</p>
                     <input
                       type="datetime-local"
                       aria-label={t('موعد الحملة', 'Campaign schedule')}
