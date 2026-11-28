@@ -228,7 +228,7 @@ export default function Campaigns() {
     try {
       const audience = await api<Audience>('/campaigns/audience', {
         method: 'POST',
-        body: JSON.stringify({ channelId: campaign.channel_id, filters: campaign.filters }),
+        body: JSON.stringify({ channelId: campaign.channel_id, filters: campaign.filters,frequencyHours:campaign.frequency_hours }),
       });
       if (reviewRequest.current[campaign.id] === request)
         setReviews((current) => ({ ...current, [campaign.id]: { key, audience } }));
