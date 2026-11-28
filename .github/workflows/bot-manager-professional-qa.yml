@@ -31,6 +31,12 @@ jobs:
       - name: Build actual application
         run: corepack enable && pnpm install --frozen-lockfile && pnpm --filter api build && pnpm --filter web build
       - name: Verify runtime frequency and scheduling timezone
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://test:test@127.0.0.1:5432/test
+          REDIS_URL: redis://127.0.0.1:6379
+          JWT_SECRET: isolated-unit-test-secret-not-for-production
+          ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
         run: pnpm --filter api exec tsx --test src/messaging/bot-runtime-settings.test.ts ../web/lib/workspace-clock.test.ts
       - name: Install isolated browser driver
         run: npm install --prefix "$RUNNER_TEMP/boat-playwright" playwright@1.56.1 --ignore-scripts
