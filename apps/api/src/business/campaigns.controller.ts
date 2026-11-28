@@ -124,6 +124,7 @@ export class CampaignsController {
   }
   @Patch(':id/cancel') cancel(@Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     return this.db.withTenant(r.user.tenantId, async (c) => {
+      await c.query('SELECT id FROM tenants FOR NO KEY UPDATE');
       const row = (
         await c.query(
           "UPDATE campaigns SET status='canceled',revision=revision+1,updated_at=now() WHERE id=$1 AND status IN ('draft','scheduled','running') RETURNING id",
@@ -131,6 +132,7 @@ export class CampaignsController {
         )
       ).rows[0];
       if (!row) throw new BadRequestException('Campaign cannot be canceled');
+      await c.query("UPDATE campaign_recipients SET status='skipped',error='Campaign canceled',updated_at=now() WHERE campaign_id=$1 AND status='pending'",[id]);
       await c.query(
         "UPDATE outbound_jobs SET status='failed',error='Campaign canceled',updated_at=now() WHERE message_id IN(SELECT message_id FROM campaign_recipients WHERE campaign_id=$1) AND status IN ('pending','blocked')",
         [id],
