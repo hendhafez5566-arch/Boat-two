@@ -74,7 +74,7 @@ async function refreshSession(previous: Session): Promise<Session | null> {
     current && previous.generation && current.generation === previous.generation ? current : null;
   const refresh = async () => {
     const current = getSession();
-    if (!current || current.refreshToken !== previous.refreshToken) return sameLogin(current);
+    if (!current || current.refreshToken !== previous.refreshToken) return sameLogin(current)?await ensureAccess():null;
 
     const response = await raw('/auth/refresh', {
       method: 'POST',
@@ -82,7 +82,7 @@ async function refreshSession(previous: Session): Promise<Session | null> {
     });
     // A sign-in, logout or refresh in another tab may have completed during the request.
     const latest = getSession();
-    if (!latest || latest.refreshToken !== previous.refreshToken) return sameLogin(latest);
+    if (!latest || latest.refreshToken !== previous.refreshToken) return sameLogin(latest)?await ensureAccess():null;
     if (!response.ok) {
       if (response.status === 401) setSession(null);
       return null;
@@ -110,7 +110,7 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
   let session = sessionActions.has(path)&&path!=='/auth/switch-tenant'?getSession():await ensureAccess();
   let res = await raw(path, init, session?.accessToken);
 
-  if (res.status === 401 && session && !sessionActions.has(path) && !init.signal?.aborted) {
+  if (res.status === 401 && session && (!sessionActions.has(path)||path==='/auth/switch-tenant') && !init.signal?.aborted) {
     const previous = session;
     if (pendingRefresh?.token !== previous.refreshToken) {
       const promise = refreshSession(previous).finally(() => {
