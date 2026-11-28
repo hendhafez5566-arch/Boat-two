@@ -642,6 +642,7 @@ export class ChannelsService {
         general: {
           noMatchReply: expected.general?.noMatchReply,
           getStartedEnabled: expected.general?.getStartedEnabled,
+          ...(expected.general?.getStartedFrequency?{getStartedFrequency:expected.general.getStartedFrequency}:{}),
         },
         sharedInbox: {
           signatureEnabled: expected.sharedInbox?.signatureEnabled,
@@ -691,6 +692,7 @@ export class ChannelsService {
         scope: [
           'general.noMatchReply',
           'general.getStartedEnabled',
+          'general.getStartedFrequency',
           'businessHour.disableBotDuringHours',
           'sharedInbox.inputFlowSessionExpiryMinutes',
           'sharedInbox.signatureEnabled',
