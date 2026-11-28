@@ -121,7 +121,7 @@ export function CampaignComposer({
       ...(includeListIds.length ? { includeListIds } : {}),
       ...(excludeListIds.length ? { excludeListIds } : {}),
     };
-  const audienceKey=JSON.stringify([channel,filters]);
+  const audienceKey=JSON.stringify([channel,filters,frequency]);
   const reviewedKey=useRef('');
   const dirty=!!(name.trim()||text.trim()||Object.keys(rich).length||segment||includeTags.length||excludeTags.length||includeListIds.length||excludeListIds.length||template||frequency!==24);
   useEffect(()=>{onDraftState?.(dirty,busy);},[dirty,busy,onDraftState]);
@@ -176,7 +176,7 @@ export function CampaignComposer({
     try {
       const result = await api<Audience>('/campaigns/audience', {
         method: 'POST',
-        body: JSON.stringify({ channelId: channel, filters }),
+        body: JSON.stringify({ channelId: channel, filters,frequencyHours:frequency }),
       });
       if (version === review.current) {reviewedKey.current=audienceKey;setAudience(result);}
     } catch (e) {
@@ -201,7 +201,7 @@ export function CampaignComposer({
       // Counts are advisory; scheduling and each send still recheck consent and channel policy.
       const current = await api<Audience>('/campaigns/audience', {
         method: 'POST',
-        body: JSON.stringify({ channelId: channel, filters }),
+        body: JSON.stringify({ channelId: channel, filters,frequencyHours:frequency }),
       });
       setAudience(current);
       await api('/campaigns', {
