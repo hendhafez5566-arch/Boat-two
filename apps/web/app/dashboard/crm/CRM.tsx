@@ -380,7 +380,10 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
     duplicates.reload();
     pipelines.reload();
   };
+  const actionLock=useRef(false);
   async function act(path: string, body?: unknown, method = 'POST') {
+    if(actionLock.current)throw new Error(t('انتظر اكتمال العملية الحالية','Wait for the current operation to finish'));
+    actionLock.current=true;
     setError('');
     setMessage('');
     setBusy(true);
@@ -394,7 +397,7 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
       setError((e as Error).message);
       throw e;
     } finally {
-      setBusy(false);
+      actionLock.current=false;setBusy(false);
     }
   }
   async function removeFromCustomers(contact: Contact) {
