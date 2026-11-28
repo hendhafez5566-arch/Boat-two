@@ -200,6 +200,7 @@ export function AuthExperience({
                     : setup?t('تعيين كلمة المرور والدخول','Set password and sign in'):t('تسجيل الدخول', 'Sign in')}
             </button>
           </form>
+          {!register&&<p className="auth-switch"><Link href="/account-email?kind=reset">{t('نسيت كلمة المرور؟','Forgot password?')}</Link> · <Link href="/account-email?kind=verify">{t('تأكيد البريد الإلكتروني','Verify email')}</Link></p>}
           <p className="auth-switch">
             {register ? t('لديك حساب؟', 'Already have an account?') : t('جديد هنا؟', 'New here?')}{' '}
             <Link href={register ? '/login' : '/register'}>

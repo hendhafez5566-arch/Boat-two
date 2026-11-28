@@ -1,3 +1,4 @@
+import { AccountEmail, accountEmailReady } from './account-email';
 import type { Request } from 'express';
 import { AuthRateLimit } from './auth-rate-limit';
 import { accountProfileSchema } from './account-profile';
@@ -42,7 +43,7 @@ const acceptSchema = z.object({
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService, private readonly limits: AuthRateLimit) {}
+  constructor(private readonly auth: AuthService, private readonly limits: AuthRateLimit, private readonly mail:AccountEmail) {}
 
   @Public()
   @Header('Cache-Control','no-store')
@@ -54,7 +55,9 @@ export class AuthController {
   async register(@Req() req: Request, @Body() body: unknown) {
     const input = parse(registerSchema, body);
     await this.limits.consume('register', input.email, req, 3);
-    return this.auth.register(input);
+    const session=await this.auth.register(input);
+    if(accountEmailReady())await this.mail.queue(input.email,'verify','ar').catch(()=>{});
+    return session;
   }
 
   @Public()
