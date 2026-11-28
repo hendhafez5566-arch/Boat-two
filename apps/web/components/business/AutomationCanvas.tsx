@@ -3,6 +3,7 @@ import { useEffect,useRef,useState } from 'react';
 import { api } from '../../lib/api';
 import { useLocale } from '../product/locale';
 import { useData } from './useData';
+import { validWorkspaceTimezone,workspaceSchedule } from '../../lib/workspace-clock';
 type Clause = { field: 'tag' | 'lifecycle' | 'q'; value: string };
 type Step = {
   type: 'note' | 'tag' | 'task' | 'lifecycle' | 'delay' | 'branch' | 'http';
@@ -13,6 +14,8 @@ type Step = {
 };
 export function AutomationCanvas({onDraftState}:{onDraftState?:(dirty:boolean,busy:boolean)=>void}={}) {
   const { t } = useLocale();
+  const clock=useData<{tenant?:{settings?:{timezone?:string}}}>('/workspace',{});
+  const timezone=validWorkspaceTimezone(clock.data.tenant?.settings?.timezone);
   const [name, setName] = useState('');
   const [trigger, setTrigger] = useState('crm.contacts.update');
   const [mode, setMode] = useState('allOf');
@@ -328,7 +331,7 @@ export function AutomationCanvas({onDraftState}:{onDraftState?:(dirty:boolean,bu
         </div>
         </fieldset>
       </form>
-      <h3>{t('المواعيد والمتابعات', 'Scheduled work and follow-ups')}</h3>
+      <h3>{t('المواعيد والمتابعات', 'Scheduled work and follow-ups')}</h3><p>{t('توقيت الشركة','Company timezone')}: <bdi>{timezone}</bdi> {clock.error&&<button className="btn" onClick={()=>void clock.reload()}>{t('إعادة المحاولة','Retry')}</button>}</p>
       <div className="form-actions"><input type="search" aria-label={t('بحث المواعيد','Search schedules')} value={scheduleQuery} maxLength={200} onChange={e=>{setScheduleQuery(e.target.value);setSchedulePage(1);}}/><select aria-label={t('حالة الموعد','Schedule status')} value={scheduleStatus} onChange={e=>{setScheduleStatus(e.target.value);setSchedulePage(1);}}><option value="">{t('كل الحالات','All statuses')}</option>{['pending','processing','completed','failed'].map(v=><option key={v} value={v}>{v}</option>)}</select></div>
       <button className="btn" onClick={() => schedules.reload()}>
         {t('تحديث المواعيد', 'Refresh schedules')}
@@ -339,7 +342,7 @@ export function AutomationCanvas({onDraftState}:{onDraftState?:(dirty:boolean,bu
       {!schedules.loading&&!schedules.error&&schedules.data.items.map((item) => (
         <div className="rounded border p-3" key={item.id}>
           <p>
-            {item.type} · {item.status} · {new Date(item.available_at).toLocaleString()}
+            {item.type} · {item.status} · {new Date(item.available_at).toLocaleString(undefined,{timeZone:timezone})}
           </p>
           {item.error && <p>{item.error}</p>}
           {item.status === 'pending' && item.attempts===0 && (
@@ -348,7 +351,7 @@ export function AutomationCanvas({onDraftState}:{onDraftState?:(dirty:boolean,bu
               onSubmit={async (e) => {
                 e.preventDefault();
                 if(lock.current)return;
-                const f = new FormData(e.currentTarget);const date=new Date(String(f.get('at')));
+                if(clock.loading||clock.error)return;const f = new FormData(e.currentTarget);const date=workspaceSchedule(String(f.get('at')),timezone);
                 if(!Number.isFinite(date.getTime())||date.getTime()<=Date.now()){setError(t('اختر موعدًا مستقبليًا صالحًا','Choose a valid future date'));return;}
                 if(!window.confirm(t('تأكيد إعادة الجدولة؟','Confirm rescheduling?')))return;
                 lock.current=true;setBusy(true);setError('');
@@ -369,7 +372,7 @@ export function AutomationCanvas({onDraftState}:{onDraftState?:(dirty:boolean,bu
                 required
                 aria-label={t('الموعد الجديد', 'New schedule')}
               />
-              <button className="btn" disabled={busy}>{t('إعادة الجدولة', 'Reschedule')}</button>
+              <button className="btn" disabled={busy||clock.loading||!!clock.error}>{t('إعادة الجدولة', 'Reschedule')}</button>
               <button
                 type="button"
                 className="btn"
