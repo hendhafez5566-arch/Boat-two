@@ -273,13 +273,17 @@ function SequenceWorkspace({
     return (
       <div className="sq-page">
         <ChannelScope value={channelId} onChange={setChannelId} channels={channels.data} />
+        {(channels.error||workspace.error)&&<button type="button" className="sq-btn" onClick={()=>{void channels.reload();void workspace.reload();}}>{t('إعادة تحميل القنوات والإعدادات','Reload channels and settings')}</button>}
+        {!channels.loading&&!channels.error&&!eligibleChannels.length&&<p className="notice">{t('لا توجد قناة تدعم التسلسلات ضمن التصفية الحالية.','No sequence-compatible channel in the current selection.')}</p>}
         <SequenceCenter
           key={channelId}
           channelId={channelId}
           busy={busy}
-          error={msg}
+          createDisabled={channels.loading||workspace.loading||!!channels.error||!!workspace.error||eligibleChannels.length===0}
+          error={msg||channels.error||workspace.error}
           onOpen={(id) => void open(id)}
           onCreate={() => {
+            if(channels.loading||workspace.loading||channels.error||workspace.error||!eligibleChannels.length)return;
             setMsg('');setSuccess(false);setFieldErrors([]);setCondFor(null);
             const next={...blank(eligibleChannels[0]?.id),timezone:validWorkspaceTimezone(workspace.data.tenant?.settings?.timezone)};setCur(next);setSavedSnapshot(JSON.stringify(next));
           }}
