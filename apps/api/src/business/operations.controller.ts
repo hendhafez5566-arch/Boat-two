@@ -216,6 +216,16 @@ export class OperationsController {
       return { scheduled: true };
     });
   }
+  @Get('automations/schedules/index')
+  scheduleIndex(@Req() r:AuthedRequest,@Query() query:unknown){
+    const q=parse(z.object({q:z.string().trim().max(200).default(''),status:z.string().max(40).default(''),page:z.coerce.number().int().min(1).max(100000).default(1),limit:z.coerce.number().int().min(1).max(100).default(20)}),query);
+    return this.db.withTenant(r.user.tenantId,async c=>{
+      const where=" WHERE type IN ('automation.scheduled','automation.followup') AND ($1='' OR status=$1) AND ($2='' OR strpos(lower(type),lower($2))>0 OR strpos(id::text,lower($2))>0 OR strpos(lower(COALESCE(error,'')),lower($2))>0)";
+      const total=Number((await c.query('SELECT count(*)::int AS n FROM domain_events'+where,[q.status,q.q])).rows[0].n);
+      const items=(await c.query('SELECT id,type,status,available_at,error,attempts FROM domain_events'+where+' ORDER BY created_at DESC,id DESC LIMIT $3 OFFSET $4',[q.status,q.q,q.limit,(q.page-1)*q.limit])).rows;
+      return {items,total};
+    });
+  }
   @Get('automations/schedules') schedules(@Req() r: AuthedRequest) {
     return this.db.withTenant(
       r.user.tenantId,
@@ -266,6 +276,16 @@ export class OperationsController {
         [r.user.tenantId, r.user.userId, 'cancel' in b ? 'cancel' : 'reschedule', id],
       );
       return { changed: true };
+    });
+  }
+  @Get('automations/failures/index')
+  failureIndex(@Req() r:AuthedRequest,@Query() query:unknown){
+    const q=parse(z.object({q:z.string().trim().max(200).default(''),status:z.string().max(40).default(''),page:z.coerce.number().int().min(1).max(100000).default(1),limit:z.coerce.number().int().min(1).max(100).default(20)}),query);
+    return this.db.withTenant(r.user.tenantId,async c=>{
+      const from=" FROM automation_failures f LEFT JOIN automation_rules a ON a.id=f.rule_id LEFT JOIN domain_events e ON e.id=f.event_id WHERE ($1='' OR e.status=$1) AND ($2='' OR strpos(lower(COALESCE(a.name,'')),lower($2))>0 OR strpos(lower(COALESCE(f.error,'')),lower($2))>0 OR strpos(f.id::text,lower($2))>0)";
+      const total=Number((await c.query('SELECT count(*)::int AS n'+from,[q.status,q.q])).rows[0].n);
+      const items=(await c.query('SELECT f.*,a.name,e.status AS event_status'+from+' ORDER BY f.created_at DESC,f.id DESC LIMIT $3 OFFSET $4',[q.status,q.q,q.limit,(q.page-1)*q.limit])).rows;
+      return {items,total};
     });
   }
   @Get('automations/failures') failures(@Req() r: AuthedRequest) {
