@@ -12,8 +12,7 @@ export function getSession(): Session | null {
     if(saved.refreshToken.startsWith('cookie:')){
       if(saved.accessToken){
         // Scrub any previously persisted short-lived token.
-        const {accessToken,...safe}=saved;
-        localStorage.setItem('session',JSON.stringify(safe));
+        localStorage.setItem('session',JSON.stringify({...saved,accessToken:undefined}));
       }
       return {...saved,accessToken:memoryAccess?.marker===saved.refreshToken?memoryAccess.token:''};
     }
