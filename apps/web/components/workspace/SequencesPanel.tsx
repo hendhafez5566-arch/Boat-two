@@ -2,6 +2,7 @@
 'use client';
 import { DisclosureSummary } from '../product/DisclosureSummary';
 import { ApprovedTemplatePicker } from '../business/ApprovedTemplatePicker';
+import { SavedTextPicker } from '../business/SavedTextPicker';
 import SequenceCenter from './SequenceCenter';
 import ChannelScope from '../product/ChannelScope';
 import { useChannelContext } from '../product/useChannelContext';
@@ -677,6 +678,10 @@ function SequenceWorkspace({
                     )}
                     {(kind==='text'||kind==='cta') && (
                       <div className="sq-body">
+                        <SavedTextPicker onSelect={next=>{
+                          if(next.length>(kind==='cta'?1024:4096)){window.alert(t('النص المحفوظ يتجاوز الحد المسموح لهذا النوع.','Saved text exceeds the limit for this message type.'));return;}
+                          if(!s.content.text?.trim()||window.confirm(t('استبدال النص الحالي؟','Replace the current text?')))patchStep(i,{content:{...s.content,text:next}});
+                        }}/>
                         <textarea
                           rows={3}
                           maxLength={kind==='cta'?1024:4096}
