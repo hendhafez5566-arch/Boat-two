@@ -195,6 +195,9 @@ export class TemplatesController {
       state: ready ? 'ready' : 'account_required',
       mediaUpload: ready && /^\d+$/.test(env.META_APP_ID || ''),
       lastAutomaticSyncAt: channel.template_sync_completed_at ?? null,
+      automaticSyncRetryAt: ready && channel.status === 'active' && channel.template_sync_failed_at
+        ? channel.template_sync_due_at
+        : null,
     };
   }
   @Post('media')

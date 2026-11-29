@@ -41,6 +41,7 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     '127_template_organization.sql',
     '128_template_history.sql',
     '129_whatsapp_template_sync.sql',
+    '130_template_sync_failures.sql',
   ]) {
     const schema = readFileSync(resolve(__dirname, '../database/migrations', name), 'utf8');
     await pg.exec(name.startsWith('011') ? schema.split('ALTER TABLE domain_events')[0] : schema);
@@ -104,6 +105,7 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
   };
   let providerQuality = 'RED';
   let pagedRefresh = false;
+  let providerUnavailable = false;
   const calls: Array<{ url: string; headers?: HeadersInit }> = [];
   t.mock.method(globalThis, 'fetch', async (input: string, init?: RequestInit) => {
     calls.push({ url: String(input), headers: init?.headers });
@@ -111,6 +113,7 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     if (input.includes('/500/uploads')) return Response.json({ id: 'upload:abc?sig=xyz' });
     if (input.includes('/upload:abc')) return Response.json({ h: '2:synthetic-media-reference' });
     if (init?.method === 'POST') return Response.json({ id: '991' });
+    if (providerUnavailable) return Response.json({ error: { message: 'Synthetic provider details' } }, { status: 503 });
     const after = new URL(input).searchParams.get('after');
     if (pagedRefresh && !after) return Response.json({
       data: [], paging: { next: 'https://example.test/ignored', cursors: { after: 'worker-page' } },
@@ -239,6 +242,19 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     const afterWorkerCalls = calls.length;
     await worker.tick();
     assert.equal(calls.length, afterWorkerCalls);
+    const originalSync = (await controller.availability(owner, channel)).lastAutomaticSyncAt;
+    providerUnavailable = true;
+    await pg.query('UPDATE channels SET template_sync_due_at=now() WHERE id=$1', [channel]);
+    await worker.tick();
+    const retry = await controller.availability(owner, channel);
+    assert.deepEqual(retry.lastAutomaticSyncAt, originalSync);
+    assert.ok(retry.automaticSyncRetryAt && new Date(retry.automaticSyncRetryAt).getTime() > Date.now());
+    assert.ok(!JSON.stringify(retry).includes('Synthetic provider details'));
+    pagedRefresh = false;
+    providerUnavailable = false;
+    await pg.query('UPDATE channels SET template_sync_due_at=now() WHERE id=$1', [channel]);
+    await worker.tick();
+    assert.equal((await controller.availability(owner, channel)).automaticSyncRetryAt, null);
     await assert.rejects(
       controller.uploadMedia(owner, channel, 'IMAGE', {
         originalname: 'fake.png',

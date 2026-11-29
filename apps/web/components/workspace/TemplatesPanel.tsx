@@ -23,7 +23,7 @@ export default function Templates({
   const { t, language } = useLocale();
   const path = `/channels/${params.id}/templates`;
   const data = useData<TemplateRow[]>(path, []);
-  const availability = useData<{ state: string; mediaUpload?: boolean; lastAutomaticSyncAt?: string | null } | null>(
+  const availability = useData<{ state: string; mediaUpload?: boolean; lastAutomaticSyncAt?: string | null; automaticSyncRetryAt?: string | null } | null>(
     path + '/availability',
     null,
   );
@@ -52,6 +52,14 @@ export default function Templates({
   const [filter, setFilter] = useState('all');
   const [order, setOrder] = useState('recent');
   const [categoryFilter,setCategoryFilter]=useState('all');
+  const [languageFilter, setLanguageFilter] = useState('');
+  const languages = [...new Set(data.data.map(row => row.language))];
+  const languageNames = new Intl.DisplayNames([language], { type: 'language', fallback: 'none' });
+  const languageLabel = (code: string) => {
+    try { return languageNames.of(code.replaceAll('_', '-')) ?? code; }
+    catch { return code; }
+  };
+  languages.sort((a, b) => languageLabel(a).localeCompare(languageLabel(b), language) || a.localeCompare(b));
   const [copy, setCopy] = useState<TemplateRow>();
   const [confirmation, setConfirmation] = useState<{
     row: TemplateRow;
@@ -78,7 +86,8 @@ export default function Templates({
     (row) =>
       (filter === 'all' ? row.status !== 'ARCHIVED' : row.status === filter) && (categoryFilter==='all'||row.category===categoryFilter) &&
       (!folder || row.folder === folder) && (!favoritesOnly || row.favorite) &&
-      [row.name, row.body, row.language, row.category, label(row.status), row.folder, ...(row.tags ?? []), ...row.examples]
+      (!languageFilter || row.language === languageFilter) &&
+      [row.name, row.body, row.language, languageLabel(row.language), row.category, label(row.status), row.folder, ...(row.tags ?? []), ...row.examples]
         .join(' ')
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
@@ -273,6 +282,14 @@ export default function Templates({
           </time>
         </p>
       )}
+      {availability.data?.automaticSyncRetryAt && (
+        <p className="notice" role="status">
+          {t('تعذّرت آخر مزامنة تلقائية. المحاولة التالية بعد', 'Automatic sync failed. Next attempt after')}{' '}
+          <time dateTime={availability.data.automaticSyncRetryAt}>
+            {new Date(availability.data.automaticSyncRetryAt).toLocaleString(language)}
+          </time>
+        </p>
+      )}
       {availability.error && (
         <div className={styles.info}>
           {t('تعذّر التحقق من اتصال Meta.', 'Could not check the Meta connection.')}
@@ -375,6 +392,16 @@ export default function Templates({
         </button>
         <label className="field">{t('التصنيف','Category')}<select value={categoryFilter} onChange={e=>{setCategoryFilter(e.target.value);setPage(1)}}><option value="all">{t('كل التصنيفات','All categories')}</option><option value="UTILITY">{t('خدمي','Utility')}</option><option value="MARKETING">{t('تسويقي','Marketing')}</option><option value="AUTHENTICATION">{t('مصادقة','Authentication')}</option></select></label>
         <label className="field">
+          {t('اللغة', 'Language')}
+          <select value={languageFilter} onChange={event => { setLanguageFilter(event.target.value); setPage(1); }}>
+            <option value="">{t('كل اللغات', 'All languages')}</option>
+            {languageFilter && !languages.includes(languageFilter) && (
+              <option value={languageFilter}>{languageLabel(languageFilter)}</option>
+            )}
+            {languages.map(code => <option key={code} value={code}>{languageLabel(code)} · {code}</option>)}
+          </select>
+        </label>
+        <label className="field">
           {t('الترتيب', 'Sort')}
           <select
             value={order}
@@ -420,12 +447,12 @@ export default function Templates({
               </p>
             )}
              <p className={styles.metadata}>
-              {x.language === 'ar' ? t('العربية', 'Arabic') : x.language} ·{' '}
+              {languageLabel(x.language)} ·{' '}
               {x.category === 'UTILITY'
                 ? t('خدمي', 'Utility')
                 : x.category === 'MARKETING'
                   ? t('تسويقي', 'Marketing')
-                  : x.category}
+                  : x.category === 'AUTHENTICATION' ? t('مصادقة', 'Authentication') : x.category}
             </p>
             {x.components
               .filter((c) => c.type === 'HEADER')

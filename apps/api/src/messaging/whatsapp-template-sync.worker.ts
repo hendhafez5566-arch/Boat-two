@@ -65,6 +65,7 @@ export class WhatsAppTemplateSyncWorker implements OnModuleInit, OnModuleDestroy
     let cursor: string | null = null;
     let delayMinutes = 360;
     let completed = false;
+    let failed = false;
     try {
       const credentials = this.channels.credentials(channel);
       if (credentials.wabaId && credentials.accessToken) {
@@ -78,15 +79,17 @@ export class WhatsAppTemplateSyncWorker implements OnModuleInit, OnModuleDestroy
       }
     } catch {
       delayMinutes = 30;
+      failed = true;
       this.log.warn('A WhatsApp template synchronization page failed and will retry');
     }
 
     await this.db.withTenant(tenantId, (client) => client.query(
       `UPDATE channels SET template_sync_lease=NULL, template_sync_cursor=$3,
           template_sync_due_at=now()+$4::int*interval '1 minute',
-          template_sync_completed_at=CASE WHEN $6 THEN now() ELSE template_sync_completed_at END
+          template_sync_completed_at=CASE WHEN $6 THEN now() ELSE template_sync_completed_at END,
+          template_sync_failed_at=CASE WHEN $7 THEN now() WHEN $6 THEN NULL ELSE template_sync_failed_at END
         WHERE id=$1 AND tenant_id=$5 AND template_sync_lease=$2`,
-      [id, lease, cursor, delayMinutes, tenantId, completed],
+      [id, lease, cursor, delayMinutes, tenantId, completed, failed],
     ));
   }
 }
