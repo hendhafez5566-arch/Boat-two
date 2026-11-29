@@ -442,8 +442,9 @@ export class InboxController {
       `SELECT ch.id AS channel_id, EXISTS (
          SELECT 1 FROM contact_consents s WHERE s.contact_id=cv.contact_id
            AND s.channel_id=ch.id AND s.status='opted_in'
-       ) AS opted_in
+       ) AS opted_in, COALESCE(dp.marketing_enabled,false) AS marketing_enabled
        FROM conversations cv JOIN channels ch ON ch.id=cv.channel_id
+       LEFT JOIN channel_delivery_policy dp ON dp.channel_id=ch.id
        JOIN contacts ct ON ct.id=cv.contact_id
        JOIN contact_channels cc ON cc.contact_id=cv.contact_id AND cc.channel_id=ch.id
        WHERE cv.id=$1 AND ch.type='whatsapp' AND ch.status='active'
@@ -451,7 +452,7 @@ export class InboxController {
       [id],
     )).rows[0];
     const scoped = !!conversation && previewInboxTemplateAllowed(conversation.channel_id);
-    return { scoped, allowed: scoped && !!conversation.opted_in };
+    return { scoped, allowed: scoped && !!conversation.opted_in, marketing: scoped && !!conversation.marketing_enabled };
   }
 
   @Get('conversations/:id/templates')
@@ -472,11 +473,12 @@ export class InboxController {
       );
       const globalDelivery = env.EXTERNAL_DELIVERY_ENABLED === 'true';
       const preview = globalDelivery ? null : await this.inboxTemplateDelivery(c, id);
-      const templates = preview?.allowed ? result.rows.filter(row => row.category === 'UTILITY') : result.rows;
+      const templates = result.rows;
       return {
         templates,
         fields: templates.length ? await conversationTemplateFields(c, id, true) : {},
         deliveryEnabled: globalDelivery || !!preview?.allowed,
+        marketingPolicyRequired: !!preview?.allowed && !preview.marketing,
         optInRequired: !!preview?.scoped && !preview.allowed,
       };
     });
@@ -494,17 +496,18 @@ export class InboxController {
       if (content.template && env.EXTERNAL_DELIVERY_ENABLED !== 'true') {
         const template = content.template;
         const allowed = await this.db.withTenant(req.user.tenantId, async c => {
-          if (!(await this.inboxTemplateDelivery(c, id)).allowed) return false;
+          const delivery = await this.inboxTemplateDelivery(c, id);
+          if (!delivery.allowed) return false;
           const result = await c.query(
             `SELECT 1 FROM whatsapp_templates t JOIN conversations cv ON cv.channel_id=t.channel_id
-             WHERE cv.id=$1 AND t.name=$2 AND t.language=$3 AND t.category='UTILITY' AND t.status='APPROVED'
+             WHERE cv.id=$1 AND t.name=$2 AND t.language=$3 AND (t.category='UTILITY' OR ($4 AND t.category='MARKETING')) AND t.status='APPROVED'
                AND t.supported AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(t.components) part
                  WHERE part->>'type' NOT IN ('BODY','FOOTER'))`,
-            [id, template.name, template.language],
+            [id, template.name, template.language, delivery.marketing],
           );
           return !!result.rowCount;
         });
-        if (!allowed) throw new ForbiddenException('Preview sending requires an approved utility template and recorded opt-in');
+        if (!allowed) throw new ForbiddenException('Preview sending requires an eligible approved template, recorded opt-in and enabled marketing policy for marketing templates');
       }
       const result = await this.messaging.sendOutbound({
         tenantId: req.user.tenantId,

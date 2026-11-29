@@ -123,7 +123,7 @@ test('scoped agent preview send reaches WhatsApp while other chats fail visibly 
     WHATSAPP_PREVIEW_INBOX_TEMPLATES_AFTER: new Date(Date.now() - 60_000).toISOString(),
   });
   try {
-    const execute = async (conversationId: string, template = false, eligible = false) => {
+    const execute = async (conversationId: string, template = false, eligible = false, category = 'UTILITY') => {
       const writes: { sql: string; params: unknown[] }[] = [];
       const events: Array<{ type: string; payload: any }> = [];
       let sends = 0;
@@ -149,9 +149,9 @@ test('scoped agent preview send reaches WhatsApp while other chats fail visibly 
             };
             if (sql.startsWith('SELECT m.*')) return { rows: [message] };
             if (sql.includes('FROM campaign_recipients')) return { rows: [] };
-            if (sql.includes('JOIN contact_consents s')) return { rowCount: eligible ? 1 : 0, rows: [] };
+            if (sql.includes('JOIN contact_consents s')) return { rows: eligible ? [{ category }] : [] };
             if (sql.startsWith('SELECT body,category,components')) return {
-              rows: [{ body: 'Your bill', category: 'UTILITY', components: [{ type: 'BODY', text: 'Your bill' }] }],
+              rows: [{ body: 'Your bill', category, components: [{ type: 'BODY', text: 'Your bill' }] }],
             };
             if (sql.startsWith('UPDATE ')) {
               writes.push({ sql, params });
@@ -188,6 +188,7 @@ test('scoped agent preview send reaches WhatsApp while other chats fail visibly 
     assert.ok(other.events.some((x) => x.type === 'message.status' && x.payload.status === 'failed'));
     assert.equal((await execute('different-customer', true, true)).sends, 1);
     assert.equal((await execute('different-customer', true, false)).sends, 0);
+    assert.equal((await execute('different-customer', true, true, 'MARKETING')).sends, 1);
   } finally {
     env.EXTERNAL_DELIVERY_ENABLED = oldFlag;
     for (const key of keys) {

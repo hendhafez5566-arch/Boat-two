@@ -9,7 +9,7 @@ import { useData } from '../business/useData';
 import { Dialog } from '../product/ProductUI';
 import { useLocale } from '../product/locale';
 
-type ReplyTemplate = { id: string; name: string; language: string; body: string; footer?: string };
+type ReplyTemplate = { id: string; name: string; language: string; body: string; category?: string; footer?: string };
 
 export function InboxTemplateDialog({
   conversationId,
@@ -26,6 +26,7 @@ export function InboxTemplateDialog({
     templates: ReplyTemplate[];
     deliveryEnabled: boolean;
     optInRequired?: boolean;
+    marketingPolicyRequired?: boolean;
     fields: Record<string, string | undefined>;
   }>(path + '/templates', {
     templates: [],
@@ -40,6 +41,7 @@ export function InboxTemplateDialog({
   const [error, setError] = useState('');
   const lock = useRef(false);
   const selected = options.data.templates.find((item) => item.id === id);
+  const marketingBlocked = selected?.category === 'MARKETING' && options.data.marketingPolicyRequired;
   const indices = [
     ...new Set(
       [...(selected?.body.matchAll(/\{\{(\d+)\}\}/g) ?? [])].map((match) => Number(match[1])),
@@ -57,7 +59,7 @@ export function InboxTemplateDialog({
   const complete =
     !!selected && indices.every((index, i) => index === i + 1 && resolve(values[index]));
   async function send() {
-    if (!selected || !review || !complete || !options.data.deliveryEnabled || lock.current) return;
+    if (!selected || !review || !complete || !options.data.deliveryEnabled || marketingBlocked || lock.current) return;
     lock.current = true;
     setBusy(true);
     setError('');
@@ -90,7 +92,7 @@ export function InboxTemplateDialog({
     >
       <div className={styles.content}><div className={styles.intro}><span className={styles.brand}><NavIcon name="whatsapp"/></span><div><strong>{t('القوالب المعتمدة لهذه القناة','Approved templates for this channel')}</strong><small>{t('اختر القالب وراجع محتواه قبل الإرسال.','Choose a template and review its contents before sending.')}</small></div></div>
         {!options.loading&&!options.error&&!options.data.deliveryEnabled&&<div className={styles.warning} role="status"><NavIcon name="flag"/><div><strong>{t('وضع المعاينة فقط','Preview only')}</strong><p>{options.data.optInRequired
-          ? t('سجّل موافقة العميل على استقبال رسائل واتساب قبل إرسال قالب خدمي.', 'Record the customer’s WhatsApp opt-in before sending a utility template.')
+          ? t('سجّل موافقة العميل على استقبال رسائل واتساب قبل إرسال قالب.', 'Record the customer’s WhatsApp opt-in before sending a template.')
           : t('إرسال القوالب غير متاح لهذه المحادثة في بيئة المعاينة.', 'Template delivery is unavailable for this conversation in the preview environment.')}</p></div></div>}
         {options.loading && <p role="status">{t('جارٍ تحميل القوالب…', 'Loading templates…')}</p>}
         {options.error && <p role="alert">{options.error}</p>}
@@ -172,7 +174,11 @@ export function InboxTemplateDialog({
                 {selected.footer && <small dir="auto">{selected.footer}</small>}</div>
               </div>
             )}
-            {options.data.deliveryEnabled &&
+            {marketingBlocked && <p className={styles.warning} role="status">{t(
+              'القالب معتمد. فعّل التسويق في سياسة إرسال هذه القناة لإرساله.',
+              'This template is approved. Enable marketing in this channel’s delivery policy to send it.',
+            )}</p>}
+            {options.data.deliveryEnabled && !marketingBlocked &&
               (review ? (
                 <button
                   type="button"
