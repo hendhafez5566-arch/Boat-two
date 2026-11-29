@@ -34,6 +34,7 @@ export type TemplateRow = {
     buttons?: DraftButton[];
   }[];
   status: string;
+  quality_score?: 'GREEN' | 'YELLOW' | 'RED' | 'UNKNOWN' | null;
   supported: boolean;
   error: string | null;
   revision: number;

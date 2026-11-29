@@ -35,6 +35,7 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     '020_template_support.sql',
     '071_template_components.sql',
     '072_template_draft_revision.sql',
+    '126_template_quality.sql',
   ]) {
     const schema = readFileSync(resolve(__dirname, '../database/migrations', name), 'utf8');
     await pg.exec(name.startsWith('011') ? schema.split('ALTER TABLE domain_events')[0] : schema);
@@ -82,6 +83,12 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     if (input.includes('/500/uploads')) return Response.json({ id: 'upload:abc?sig=xyz' });
     if (input.includes('/upload:abc')) return Response.json({ h: '2:synthetic-media-reference' });
     if (init?.method === 'POST') return Response.json({ id: '991' });
+    const after = new URL(input).searchParams.get('after');
+    if (after === 'qa-start') return Response.json({
+      data: [],
+      paging: { next: 'https://example.test/ignored', cursors: { after: 'qa-end' } },
+    });
+    if (after === 'qa-end') return Response.json({ data: [], paging: { cursors: { after: 'unused' } } });
     return Response.json({
       data: [
         {
@@ -99,6 +106,7 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
           category: 'UTILITY',
           status: 'REJECTED',
           rejected_reason: 'Synthetic reason',
+          quality_score: { score: 'RED' },
           components: [{ type: 'BODY', text: 'Provider text' }],
         },
       ],
@@ -128,6 +136,10 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
       'DRAFT',
     );
     const sync = await controller.sync(owner, channel);
+    const providerCall = calls.find(call => call.url.includes('fields='));
+    assert.match(new URL(providerCall!.url).searchParams.get('fields')!, /quality_score/);
+    const rejected = (await controller.list(owner, channel)).find(row => row.provider_id === '993');
+    assert.equal(rejected.quality_score, 'RED');
     assert.equal(sync.skippedDrafts, 1);
     assert.equal(
       (await controller.list(owner, channel)).find(
@@ -139,6 +151,9 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     await assert.rejects(controller.submit(owner, channel, first.id), /already submitted/);
     await assert.rejects(controller.archive(owner, channel, first.id, { revision: 3 }), /changed/);
     assert.equal(calls.filter((call) => call.url.includes('/message_templates')).length, 2);
+    const continued = await controller.sync(owner, channel, 'qa-start');
+    assert.deepEqual(continued, { synced: 0, skippedDrafts: 0, moreAvailable: false, nextCursor: null });
+    assert.deepEqual(calls.slice(-2).map(call => new URL(call.url).searchParams.get('after')), ['qa-start', 'qa-end']);
     await assert.rejects(
       controller.uploadMedia(owner, channel, 'IMAGE', {
         originalname: 'fake.png',

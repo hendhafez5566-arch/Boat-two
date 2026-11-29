@@ -31,6 +31,7 @@ export default function Templates({
     synced?: number;
     skippedDrafts?: number;
     moreAvailable?: boolean;
+    nextCursor?: string | null;
   }>({});
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
@@ -50,6 +51,8 @@ export default function Templates({
         DRAFT: t('مسودة', 'Draft'),
         PENDING: t('قيد المراجعة', 'Pending review'),
         APPROVED: t('معتمد', 'Approved'),
+        PAUSED: t('متوقف مؤقتًا', 'Paused'),
+        DISABLED: t('معطّل', 'Disabled'),
         REJECTED: t('مرفوض', 'Rejected'),
         ARCHIVED: t('في سلة المسودات', 'In draft trash'),
         SUBMITTING: t('جارٍ التقديم', 'Submitting'),
@@ -89,7 +92,7 @@ export default function Templates({
     setSaved(null);
     try {
       const result = await api<
-        TemplateRow & { synced?: number; skippedDrafts?: number; moreAvailable?: boolean }
+        TemplateRow & { synced?: number; skippedDrafts?: number; moreAvailable?: boolean; nextCursor?: string | null }
       >(url, {
         method,
         body: body ? JSON.stringify(body) : undefined,
@@ -276,10 +279,14 @@ export default function Templates({
           )}
         </p>
       )}
-      {saved === 'sync' && syncCount.moreAvailable && (
-        <p role="status">
-          {t('وصلت المزامنة للحد الأقصى من الصفحات.', 'The sync reached its page limit.')}
-        </p>
+      {syncCount.nextCursor && (
+        <div className={styles.info}>
+          <span role="status">{t('توجد قوالب أخرى على Meta.', 'More templates are available from Meta.')}</span>
+          <button type="button" className="btn" disabled={busy || metaBlocked}
+            onClick={() => void act(path + '/sync?' + new URLSearchParams({ cursor: syncCount.nextCursor! }), undefined, 'POST', 'sync')}>
+            {t('متابعة المزامنة', 'Continue sync')}
+          </button>
+        </div>
       )}
       {data.loading && <p role="status">{t('جارٍ تحميل القوالب…', 'Loading templates…')}</p>}
       {(error || data.error) && (
@@ -315,6 +322,8 @@ export default function Templates({
               'PENDING',
               'APPROVED',
               'REJECTED',
+              'PAUSED',
+              'DISABLED',
               'SUBMITTING',
               'SUBMISSION_UNKNOWN',
               'ARCHIVED',
@@ -353,6 +362,16 @@ export default function Templates({
               </p>
             )}
             {x.status === 'REJECTED' && x.error && <p role="status">{x.error}</p>}
+            {x.quality_score && (
+              <p className={styles.metadata}>
+                {t('جودة Meta', 'Meta quality')} · {{
+                  GREEN: t('مرتفعة', 'High'),
+                  YELLOW: t('متوسطة', 'Medium'),
+                  RED: t('منخفضة', 'Low'),
+                  UNKNOWN: t('في انتظار التقييم', 'Pending rating'),
+                }[x.quality_score]}
+              </p>
+            )}
             {!x.supported && (
               <p className="notice">
                 {t(

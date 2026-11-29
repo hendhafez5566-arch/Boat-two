@@ -279,17 +279,31 @@ export class TemplatesController {
         'External provider access is disabled by the environment operator',
       );
   }
-  @Post('sync') async sync(@Req() r: AuthedRequest, @Param('channelId', ParseUUIDPipe) id: string) {
+  @Post('sync') async sync(
+    @Req() r: AuthedRequest,
+    @Param('channelId', ParseUUIDPipe) id: string,
+    @Query('cursor') cursor?: string,
+  ) {
     const ch = await this.channel(r, id);
     this.requireExternal(id);
     const creds = this.channels.credentials(ch);
     if (!creds.wabaId)
       throw new BadRequestException('Reconnect this channel with its WhatsApp Business Account ID');
-    let next: string | undefined = `${GRAPH}/${creds.wabaId}/message_templates?limit=100`;
+    const initialCursor = parse(z.string().min(1).max(4096).optional(), cursor);
+    const endpoint = `${GRAPH}/${creds.wabaId}/message_templates`;
+    const fields = 'id,name,language,category,status,components,rejected_reason,quality_score';
+    let nextCursor = initialCursor;
+    const visited = new Set<string>();
+    let hasNext = true;
     let count = 0;
     let skippedDrafts = 0;
-    for (let page = 0; page < 20 && next; page++) {
-      const response = await fetch(next, {
+    for (let page = 0; page < 20 && hasNext; page++) {
+      const query = new URLSearchParams({ limit: '100', fields });
+      if (nextCursor) {
+        query.set('after', nextCursor);
+        visited.add(nextCursor);
+      }
+      const response = await fetch(`${endpoint}?${query}`, {
         headers: { Authorization: `Bearer ${creds.accessToken}` },
         signal: AbortSignal.timeout(30000),
         redirect: 'error',
@@ -303,9 +317,10 @@ export class TemplatesController {
           status: string;
           components: TemplateComponent[];
           rejected_reason?: unknown;
+          quality_score?: { score?: unknown };
         }[];
         error?: { message: string };
-        paging?: { cursors?: { after?: string } };
+        paging?: { next?: string; cursors?: { after?: string } };
       };
       if (!response.ok)
         throw new BadRequestException(data.error?.message || 'Template sync failed');
@@ -321,12 +336,16 @@ export class TemplatesController {
           template.status === 'REJECTED' && typeof template.rejected_reason === 'string'
             ? template.rejected_reason.slice(0, 500)
             : null;
+        const score = template.quality_score?.score;
+        const quality = score === 'GREEN' || score === 'YELLOW' || score === 'RED' || score === 'UNKNOWN'
+          ? score
+          : null;
         const result = await this.db.withTenant(r.user.tenantId, (c) =>
           c.query(
-            `INSERT INTO whatsapp_templates(tenant_id,channel_id,name,language,category,body,status,provider_id,supported,components,examples,error)
-             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12)
+            `INSERT INTO whatsapp_templates(tenant_id,channel_id,name,language,category,body,status,provider_id,supported,components,examples,error,quality_score)
+             VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
              ON CONFLICT(channel_id,name,language) DO UPDATE
-                SET status=$7,provider_id=$8,body=$6,supported=$9,components=$10,category=$5,examples=$11,error=$12,
+                SET status=$7,provider_id=$8,body=$6,supported=$9,components=$10,category=$5,examples=$11,error=$12,quality_score=$13,
                     revision=whatsapp_templates.revision+1,updated_at=now()
               WHERE whatsapp_templates.status NOT IN ('DRAFT','ARCHIVED')`,
             [
@@ -342,18 +361,20 @@ export class TemplatesController {
               JSON.stringify(template.components),
               JSON.stringify(examples),
               reason,
+              quality,
             ],
           ),
         );
         if (result.rowCount) count++;
         else skippedDrafts++;
       }
-      next =
-        data.paging?.cursors?.after && data.data?.length === 100
-          ? `${GRAPH}/${creds.wabaId}/message_templates?limit=100&after=${encodeURIComponent(data.paging.cursors.after)}`
-          : undefined;
+      nextCursor = data.paging?.next ? data.paging.cursors?.after : undefined;
+      if (nextCursor && visited.has(nextCursor)) {
+        throw new BadRequestException('Meta returned a repeated template cursor');
+      }
+      hasNext = !!nextCursor;
     }
-    return { synced: count, skippedDrafts, moreAvailable: !!next };
+    return { synced: count, skippedDrafts, moreAvailable: hasNext, nextCursor: nextCursor ?? null };
   }
   @Post(':id/submit') async submit(
     @Req() r: AuthedRequest,
