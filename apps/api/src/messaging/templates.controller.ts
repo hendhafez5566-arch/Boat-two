@@ -7,6 +7,7 @@ import {
   ConflictException,
   Patch,
   Get,
+  HttpCode,
   NotFoundException,
   Param,
   ParseUUIDPipe,
@@ -27,6 +28,13 @@ import { DatabaseService } from '../database/database.service';
 import { env } from '../config/env';
 import { ChannelsService } from './channels.service';
 import { GRAPH, graphPost } from './adapters/adapter';
+function portableDraft(input: unknown) {
+  const draft = parseTemplateDraft(input);
+  if (draft.header && draft.header.format !== 'TEXT')
+    throw new BadRequestException('Portable drafts require a text header or no header');
+  return draft;
+}
+
 const templateDeliveryCounts = `
           count(*)::int AS total,
           count(*) FILTER(WHERE status='queued')::int AS queued,
@@ -299,6 +307,48 @@ export class TemplatesController {
     }
   }
 
+  @Get(':id/portable')
+  async exportDraft(
+    @Req() r: AuthedRequest,
+    @Param('channelId', ParseUUIDPipe) channelId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.channel(r, channelId);
+    const row = await this.db.withTenant(r.user.tenantId, async (c) => (
+      await c.query(
+        `SELECT name, language, category, body, examples, components FROM whatsapp_templates
+         WHERE id=$1 AND channel_id=$2 AND tenant_id=$3 AND status='DRAFT' AND provider_id IS NULL`,
+        [id, channelId, r.user.tenantId],
+      )
+    ).rows[0]);
+    if (!row) throw new NotFoundException('Portable draft not found');
+    const header = row.components.find((c: { type: string }) => c.type === 'HEADER');
+    const footer = row.components.find((c: { type: string }) => c.type === 'FOOTER')?.text;
+    const buttons = row.components.find((c: { type: string }) => c.type === 'BUTTONS')?.buttons;
+    const { components: _components, ...draft } = portableDraft({
+      name: row.name, language: row.language, category: row.category,
+      body: row.body, examples: row.examples, header, footer, buttons,
+    });
+    return { format: 'bot-two-whatsapp-draft', version: 1, draft };
+  }
+
+  @Post('portable/preview')
+  @HttpCode(200)
+  async previewImport(
+    @Req() r: AuthedRequest,
+    @Param('channelId', ParseUUIDPipe) channelId: string,
+    @Body() input: unknown,
+  ) {
+    await this.channel(r, channelId);
+    const { draft } = parse(z.object({
+      format: z.literal('bot-two-whatsapp-draft'),
+      version: z.literal(1),
+      draft: z.unknown(),
+    }).strict(), input);
+    const { name, language, category, body, examples, components } = portableDraft(draft);
+    return { name, language, category, body, examples, components };
+  }
+
   @Post() async create(
     @Req() r: AuthedRequest,
     @Param('channelId', ParseUUIDPipe) id: string,
@@ -306,25 +356,16 @@ export class TemplatesController {
   ) {
     await this.channel(r, id);
     const b = parseTemplateDraft(body);
-    return this.db.withTenant(
-      r.user.tenantId,
-      async (c) =>
-        (
-          await c.query(
-            'INSERT INTO whatsapp_templates(tenant_id,channel_id,name,language,category,body,examples,components) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',
-            [
-              r.user.tenantId,
-              id,
-              b.name,
-              b.language,
-              b.category,
-              b.body,
-              JSON.stringify(b.examples),
-              JSON.stringify(b.components),
-            ],
-          )
-        ).rows[0],
+    const result = await this.db.withTenant(r.user.tenantId, (c) =>
+      c.query(
+        `INSERT INTO whatsapp_templates(tenant_id,channel_id,name,language,category,body,examples,components)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(channel_id,name,language) DO NOTHING RETURNING *`,
+        [r.user.tenantId, id, b.name, b.language, b.category, b.body,
+          JSON.stringify(b.examples), JSON.stringify(b.components)],
+      ),
     );
+    if (!result.rowCount) throw new ConflictException('A template already uses this name and language');
+    return result.rows[0];
   }
   @Patch(':id') async edit(
     @Req() r: AuthedRequest,

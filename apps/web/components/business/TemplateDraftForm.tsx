@@ -43,6 +43,8 @@ export type TemplateRow = {
   favorite?: boolean;
   organization_revision?: number;
 };
+export type TemplateDraftSeed = Pick<TemplateRow, 'name' | 'language' | 'category' | 'body' | 'examples' | 'components'>;
+
 export function TemplateDraftForm({
   initial,
   busy,
@@ -53,7 +55,7 @@ export function TemplateDraftForm({
   onDirtyChange,
   onUploadChange,
 }: {
-  initial?: TemplateRow;
+  initial?: TemplateDraftSeed;
   busy: boolean;
   save: (draft: unknown) => Promise<boolean>;
   uploadMedia?: (file: File, format: string) => Promise<string>;

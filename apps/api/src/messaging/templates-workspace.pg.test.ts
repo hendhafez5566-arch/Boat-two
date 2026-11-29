@@ -152,6 +152,18 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     await assert.rejects(controller.analytics(other, channel, '30'), /channel not found/i);
     await assert.rejects(controller.analytics(owner, channel, '91'));
     const first = await controller.create(owner, channel, draft);
+    const portable = await controller.exportDraft(owner, channel, first.id);
+    const preview = await controller.previewImport(owner, channel, portable);
+    assert.equal(preview.body, draft.body);
+    assert.deepEqual(preview.components, first.components);
+    assert.equal((await controller.list(owner, channel)).length, 1);
+    assert.ok(!JSON.stringify(portable).includes(channel));
+    await assert.rejects(controller.exportDraft(other, channel, first.id), /channel not found/i);
+    await assert.rejects(controller.previewImport(owner, channel, { ...portable, version: 2 }));
+    await assert.rejects(controller.previewImport(owner, channel, {
+      ...portable, draft: { ...portable.draft, header: { type: 'HEADER', format: 'IMAGE', example: { header_handle: ['test-handle'] } } },
+    }), /text header/i);
+    await assert.rejects(controller.create(owner, channel, draft), /already uses/i);
     await assert.rejects(controller.list(other, channel), /channel not found/i);
     assert.deepEqual(await controller.list(other, foreign), []);
     await assert.rejects(controller.archive(other, foreign, first.id, { revision: 1 }), /changed/);

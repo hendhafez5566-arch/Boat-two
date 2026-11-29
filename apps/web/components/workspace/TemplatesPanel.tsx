@@ -11,7 +11,8 @@ import styles from './whatsapp-templates.module.css';
 import ChannelLogo from '../product/ChannelLogo';
 import { api } from '../../lib/api';
 import { useLocale } from '../product/locale';
-import { TemplateDraftForm, TemplateRow } from '../business/TemplateDraftForm';
+import { download } from '../business/csv';
+import { TemplateDraftForm, TemplateDraftSeed, TemplateRow } from '../business/TemplateDraftForm';
 import { useData } from '../business/useData';
 export default function Templates({
   params,
@@ -60,6 +61,8 @@ export default function Templates({
     catch { return code; }
   };
   languages.sort((a, b) => languageLabel(a).localeCompare(languageLabel(b), language) || a.localeCompare(b));
+  const [imported, setImported] = useState<TemplateDraftSeed>();
+  const importInput = useRef<HTMLInputElement>(null);
   const [copy, setCopy] = useState<TemplateRow>();
   const [confirmation, setConfirmation] = useState<{
     row: TemplateRow;
@@ -131,7 +134,9 @@ export default function Templates({
       if (action === 'submit' || action === 'organization') await data.reload();
       const message = (e as Error).message;
       setError(
-        message === 'Template changed or is unavailable; reload before editing'
+        message === 'A template already uses this name and language'
+          ? t('فيه قالب بنفس الاسم واللغة. غيّر الاسم أو اللغة قبل الحفظ.', 'A template already uses this name and language. Change the name or language before saving.')
+          : message === 'Template changed or is unavailable; reload before editing'
           ? t('تغيّر القالب. اقفل النافذة وافتحها تاني قبل الحفظ.', 'The template changed. Close and reopen this dialog before saving.')
           : message === 'External provider access is disabled by the environment operator'
           ? t(
@@ -157,6 +162,7 @@ export default function Templates({
     setCreating(false);
     setEditing(undefined);
     setCopy(undefined);
+    setImported(undefined);
     setError('');
   }
   function cancelEditor(){if(busy||editorUploading)return;if(!dirty.current||confirm(t('إلغاء التعديلات غير المحفوظة؟','Discard unsaved changes?')))closeEditor();}
@@ -172,7 +178,43 @@ export default function Templates({
       },
     );
   }
-  if (creating || editing || copy) {
+  async function importDraft(file: File) {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    setSaved(null);
+    try {
+      if (file.size > 64 * 1024) throw new Error('File too large');
+      const document: unknown = JSON.parse(await file.text());
+      const draft = await api<TemplateDraftSeed>(path + '/portable/preview', {
+        method: 'POST', body: JSON.stringify(document),
+      });
+      setImported(draft);
+    } catch {
+      setError(t('تعذّر الاستيراد. اختر ملف مسودة واتساب من Bot Two بحجم لا يزيد عن ٦٤ كيلوبايت.',
+        'Import failed. Choose a Bot Two WhatsApp draft JSON file up to 64 KB.'));
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  async function exportDraft(row: TemplateRow) {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const file = await api<unknown>(path + '/' + row.id + '/portable');
+      download('bot-two-whatsapp-draft.json', JSON.stringify(file, null, 2), 'application/json;charset=utf-8');
+    } catch {
+      setError(t('تعذّر تصدير المسودة. حدّث القائمة وحاول مرة تانية.', 'Could not export the draft. Refresh the list and try again.'));
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  if (creating || editing || copy || imported) {
     return (
       <section className={styles.editor}>
         <button type="button" className={styles.back} disabled={busy||editorUploading} onClick={cancelEditor}>
@@ -185,7 +227,7 @@ export default function Templates({
         )}
         <TemplateDraftForm
           key={editing ? editing.id + ':' + editing.revision : copy ? 'copy:' + copy.id : 'new'}
-          initial={editing || copy}
+          initial={editing || copy || imported}
           busy={busy}
           cancel={cancelEditor}
           onDirtyChange={value=>{dirty.current=value;}}
@@ -242,6 +284,14 @@ export default function Templates({
             }}
           >
             <NavIcon name="plus"/>{t('قالب جديد', 'New template')}
+          </button>
+          <input type="file" ref={importInput} hidden accept=".json,application/json" onChange={event => {
+            const file = event.currentTarget.files?.[0];
+            event.currentTarget.value = '';
+            if (file) void importDraft(file);
+          }} />
+          <button type="button" className="btn" disabled={busy} onClick={() => importInput.current?.click()}>
+            {t('استيراد مسودة', 'Import draft')}
           </button>
           <button
             className="btn"
@@ -541,6 +591,11 @@ export default function Templates({
                   }}
                 >
                   <NavIcon name="copy"/>{t('نسخ إلى مسودة', 'Copy to draft')}
+                </button>
+              )}
+              {x.status === 'DRAFT' && !x.components.some(c => c.type === 'HEADER' && c.format !== 'TEXT') && (
+                <button type="button" className="btn" disabled={busy} onClick={() => void exportDraft(x)}>
+                  <NavIcon name="download"/>{t('تصدير المسودة', 'Export draft')}
                 </button>
               )}
             {x.status === 'DRAFT' && (
