@@ -39,6 +39,15 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     const schema = readFileSync(resolve(__dirname, '../database/migrations', name), 'utf8');
     await pg.exec(name.startsWith('011') ? schema.split('ALTER TABLE domain_events')[0] : schema);
   }
+  await pg.exec(`CREATE TABLE messages(tenant_id uuid, channel_id uuid, direction text, is_internal boolean, content jsonb, status text, created_at timestamptz DEFAULT now());
+    ALTER TABLE messages ENABLE ROW LEVEL SECURITY;
+    CREATE POLICY messages_isolated ON messages USING (tenant_id = current_setting('app.tenant_id', true)::uuid);
+    GRANT SELECT ON messages TO app_user;
+    INSERT INTO messages(tenant_id,channel_id,direction,is_internal,content,status) VALUES
+    ('${a}','${channel}','out',false,'{"template":{"name":"qa_draft","language":"ar"}}','read'),
+    ('${a}','${channel}','out',false,'{"template":{"name":"qa_draft","language":"ar"}}','failed'),
+    ('${a}','${channel}','out',true,'{"template":{"name":"qa_draft","language":"ar"}}','sent'),
+    ('${b}','${foreign}','out',false,'{"template":{"name":"qa_draft","language":"ar"}}','sent');`);
   const controller = new TemplatesController(
     {
       withTenant(
@@ -97,6 +106,9 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
   });
   try {
     assert.deepEqual(Reflect.getMetadata('roles', TemplatesController), ['owner', 'admin']);
+    assert.deepEqual(await controller.analytics(owner, channel, '30'), { days: 30, rows: [{ name:'qa_draft',language:'ar',total:2,queued:0,sent:1,delivered:1,read:1,failed:1 }] });
+    await assert.rejects(controller.analytics(other, channel, '30'), /channel not found/i);
+    await assert.rejects(controller.analytics(owner, channel, '91'));
     const first = await controller.create(owner, channel, draft);
     await assert.rejects(controller.list(other, channel), /channel not found/i);
     assert.deepEqual(await controller.list(other, foreign), []);

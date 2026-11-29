@@ -55,6 +55,31 @@ export class TemplatesController {
         ).rows,
     );
   }
+  @Get('analytics') async analytics(
+    @Req() r: AuthedRequest,
+    @Param('channelId', ParseUUIDPipe) id: string,
+    @Query('days') rawDays: unknown,
+  ) {
+    await this.channel(r, id);
+    const days = parse(z.coerce.number().int().min(1).max(90).default(30), rawDays);
+    return this.db.withTenant(r.user.tenantId, async (c) => {
+      const result = await c.query(
+        `SELECT content->'template'->>'name' AS name,content->'template'->>'language' AS language,
+          count(*)::int AS total,
+          count(*) FILTER(WHERE status='queued')::int AS queued,
+          count(*) FILTER(WHERE status IN ('sent','delivered','read'))::int AS sent,
+          count(*) FILTER(WHERE status IN ('delivered','read'))::int AS delivered,
+          count(*) FILTER(WHERE status='read')::int AS read,
+          count(*) FILTER(WHERE status='failed')::int AS failed
+        FROM messages WHERE tenant_id=$1 AND channel_id=$2 AND direction='out' AND NOT is_internal
+          AND created_at >= now()-($3::int * interval '1 day')
+          AND content->'template'->>'name' IS NOT NULL
+        GROUP BY 1,2 ORDER BY total DESC, name, language`,
+        [r.user.tenantId,id,days],
+      );
+      return { days, rows: result.rows };
+    });
+  }
   @Get('availability') async availability(
     @Req() r: AuthedRequest,
     @Param('channelId', ParseUUIDPipe) id: string,
