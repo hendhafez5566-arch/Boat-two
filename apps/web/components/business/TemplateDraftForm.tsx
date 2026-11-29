@@ -1,5 +1,6 @@
 'use client';
 import { useEffect, useId, useRef, useState } from 'react';
+import { Dialog } from '../product/ProductUI';
 import { NavIcon } from '../product/NavIcon';
 import studio from './template-studio.module.css';
 import { templateLocales } from './template-locales';
@@ -101,6 +102,7 @@ export function TemplateDraftForm({
   const [starterLanguage, setStarterLanguage] = useState<'ar' | 'en'>(uiLanguage === 'en' ? 'en' : 'ar');
   const [starterSearch, setStarterSearch] = useState('');
   const [step, setStep] = useState(0);
+  const [previewOpen, setPreviewOpen] = useState(false);
   const [designError, setDesignError] = useState('');
   const bodyRef=useRef<HTMLTextAreaElement>(null);
   const [optionsOpen,setOptionsOpen]=useState(format!=='NONE'||!!footer||buttons.length>0);
@@ -251,6 +253,7 @@ export function TemplateDraftForm({
         <textarea ref={bodyRef} id={mediaHintId+'-body'}
           required
           value={body}
+          dir="auto"
           onChange={(e) => setBody(e.target.value)}
           maxLength={1024}
           rows={4}
@@ -498,9 +501,18 @@ export function TemplateDraftForm({
       </fieldset>
     </>
   );
-  const preview = (
+  const preview = (expanded: boolean) => (
     <section className={studio.chatPreview} aria-label={t('معاينة القالب', 'Template preview')}>
-      <header className={studio.previewHeading}><span><NavIcon name="whatsapp"/></span><div><h2>{t('معاينة واتساب','WhatsApp preview')}</h2><small>{t('معاينة مباشرة • بيانات تجريبية','Live preview • sample data')}</small></div></header>
+      <header className={studio.previewHeading}>
+        <span><NavIcon name="whatsapp" /></span>
+        <div>
+          <h2>{t('معاينة واتساب', 'WhatsApp preview')}</h2>
+          <small>{t('بيانات تجريبية', 'Sample data')}</small>
+        </div>
+        {!expanded && <button type="button" className="btn" onClick={() => setPreviewOpen(true)}>
+          {t('تكبير المعاينة', 'Enlarge preview')}
+        </button>}
+      </header>
       <div className={studio.chatBubble} dir="auto">
         {format === 'TEXT' && (
           <strong>{headerText.replace('{{1}}', () => headerSample || '{{1}}')}</strong>
@@ -536,6 +548,7 @@ export function TemplateDraftForm({
     </section>
   );
   return (
+    <>
     <form
       className={studio.draft}
       onInvalidCapture={(e) => {
@@ -626,7 +639,7 @@ export function TemplateDraftForm({
               <section className={studio.reviewPanel}><h3><NavIcon name="shield"/>{t('مراجعة بيانات القالب','Review template details')}</h3><dl>{[[t('اسم القالب','Template name'),name],[t('اللغة','Language'),language],[t('التصنيف','Category'),category==='UTILITY'?t('خدمي','Utility'):t('تسويقي','Marketing')],[t('المتغيرات','Variables'),String(tokens.length)],[t('الأزرار','Buttons'),String(buttons.length)],[t('الترويسة','Header'),format==='NONE'?t('بدون','None'):format]].map(([label,value])=><div key={label}><dt>{label}</dt><dd><bdi>{value}</bdi></dd></div>)}</dl><p className={studio.reviewHint}><NavIcon name="circleCheck"/>{t('حفظ المسودة لا يرسل رسالة إلى العملاء. تقديم القالب للموافقة يتطلب تأكيدًا منفصلًا ومراجعة Meta.','Saving a draft does not message customers. Submission requires separate confirmation and Meta review.')}</p><button type="button" className="btn" onClick={()=>setStep(1)}><NavIcon name="edit"/>{t('تعديل الرسالة','Edit message')}</button></section>
             )}
           </div>
-          <aside className={studio.draftPreview}>{preview}</aside>
+          <aside className={studio.draftPreview}>{preview(false)}</aside>
         </div>
         <div className={studio.draftActions}>
           <div className="flex flex-wrap gap-2">
@@ -658,5 +671,14 @@ export function TemplateDraftForm({
         </div>
       </fieldset>
     </form>
+    <Dialog
+      open={previewOpen}
+      onClose={() => setPreviewOpen(false)}
+      title={t('معاينة القالب', 'Template preview')}
+      className={studio.previewDialog}
+    >
+      {previewOpen && preview(true)}
+    </Dialog>
+    </>
   );
 }

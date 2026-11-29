@@ -10,9 +10,10 @@ import styles from './templates-center.module.css';
 export type SavedReply = { id: string; shortcut: string; title: string; content: string };
 const blank = { shortcut: '', title: '', content: '' };
 export function SavedRepliesPanel() {
-  const { t } = useLocale();
+  const { t, language } = useLocale();
   const rows = useData<SavedReply[]>('/canned-replies', []);
   const [query, setQuery] = useState('');
+  const [sort, setSort] = useState('recent');
   const [draft, setDraft] = useState<typeof blank | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const [removing, setRemoving] = useState<SavedReply | null>(null);
@@ -20,14 +21,26 @@ export function SavedRepliesPanel() {
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState(false);
   const lock = useRef(false);
+  const original = useRef(blank);
   const filtered = rows.data.filter(r => [r.shortcut,r.title,r.content].join(' ').toLowerCase().includes(query.trim().toLowerCase()));
+  if (sort !== 'recent') {
+    const field = sort === 'shortcut' ? 'shortcut' : 'title';
+    filtered.sort((a, b) => a[field].localeCompare(b[field], language, { numeric: true }));
+  }
   function open(row?: SavedReply, copy = false) {
     setError(''); setNotice(''); setEditing(copy ? null : row?.id ?? null);
-    setDraft(row ? { shortcut: copy ? '' : row.shortcut, title: row.title, content: row.content } : {...blank});
+    const next = row ? { shortcut: copy ? '' : row.shortcut, title: row.title, content: row.content } : { ...blank };
+    original.current = next;
+    setDraft(next);
   }
   function close() {
     if (lock.current) return;
-    if (draft && !window.confirm(t('إغلاق محرر الرد؟ لن تُحفظ التعديلات غير المحفوظة.','Close the reply editor? Unsaved changes will be lost.'))) return;
+    const dirty = draft && (
+      draft.shortcut !== original.current.shortcut
+      || draft.title !== original.current.title
+      || draft.content !== original.current.content
+    );
+    if (dirty && !window.confirm(t('إغلاق محرر الرد؟ لن تُحفظ التعديلات غير المحفوظة.','Close the reply editor? Unsaved changes will be lost.'))) return;
     setDraft(null); setError('');
   }
   async function mutate() {
@@ -49,17 +62,28 @@ export function SavedRepliesPanel() {
     <header className={styles.heading}><div><h2><NavIcon name="chat"/> {t('الردود السريعة وقوالب النص','Quick replies and text templates')}</h2><p>{t('رسائل محفوظة مشتركة مع صندوق الوارد والحملات النصية. لا تستبدل موافقة واتساب أو شروط الإرسال الخاصة بالقناة.','Saved messages shared with the inbox and text campaigns. They do not replace WhatsApp approval or channel delivery requirements.')}</p></div><Button variant="primary" onClick={()=>open()}><NavIcon name="plus"/>{t('رد جديد','New reply')}</Button></header>
     {notice && <Feedback>{notice}</Feedback>}
     {rows.error && <Feedback error>{rows.error} <Button onClick={()=>void rows.reload()}>{t('إعادة المحاولة','Retry')}</Button></Feedback>}
-    <label className="field">{t('البحث في الردود','Search replies')}<input type="search" value={query} onChange={e=>setQuery(e.target.value)}/></label>
+    <div className={styles.filters}>
+      <label className="field">{t('البحث في الردود', 'Search replies')}
+        <input type="search" value={query} onChange={e => setQuery(e.target.value)} />
+      </label>
+      <label className="field">{t('الترتيب', 'Sort')}
+        <select value={sort} onChange={e => setSort(e.target.value)}>
+          <option value="recent">{t('الترتيب الافتراضي', 'Default order')}</option>
+          <option value="title">{t('العنوان', 'Title')}</option>
+          <option value="shortcut">{t('الاختصار', 'Shortcut')}</option>
+        </select>
+      </label>
+    </div>
     {rows.loading ? <p role="status">{t('جارٍ التحميل…','Loading…')}</p> : !rows.error && !filtered.length ? <EmptyState icon="chat" title={t('لا توجد ردود مطابقة','No matching replies')} /> : <div className={styles.replyGrid}>{filtered.map(row=><article key={row.id} className={styles.reply}>
       <h3>{row.title}</h3><small dir="ltr">/{row.shortcut}</small><p dir="auto">{row.content}</p>
       <div className={styles.actions}><Button onClick={()=>open(row)}><NavIcon name="edit"/>{t('تعديل','Edit')}</Button><Button onClick={()=>open(row,true)}><NavIcon name="copy"/>{t('نسخ','Duplicate')}</Button><Button variant="danger" onClick={()=>{setError('');setRemoving(row)}}><NavIcon name="trash"/>{t('حذف','Delete')}</Button></div>
     </article>)}</div>}
-    <Dialog open={!!draft} title={editing?t('تعديل الرد','Edit reply'):t('رد جديد','New reply')} onClose={close}>
+    <Dialog open={!!draft} title={editing?t('تعديل الرد','Edit reply'):t('رد جديد','New reply')} onClose={close} className={styles.replyDialog}>
       {draft && <form className="stack" onSubmit={e=>{e.preventDefault();void mutate()}}>
         {error&&<Feedback error>{error}</Feedback>}
         <label className="field">{t('الاختصار بدون /','Shortcut without /')}<input required maxLength={30} value={draft.shortcut} onChange={e=>setDraft({...draft,shortcut:e.target.value})}/></label>
         <label className="field">{t('العنوان','Title')}<input required maxLength={80} value={draft.title} onChange={e=>setDraft({...draft,title:e.target.value})}/></label>
-        <label className="field">{t('نص الرسالة','Message text')}<textarea required maxLength={4000} rows={6} value={draft.content} onChange={e=>setDraft({...draft,content:e.target.value})}/></label>
+        <label className="field">{t('نص الرسالة','Message text')}<textarea dir="auto" required maxLength={4000} rows={6} value={draft.content} onChange={e=>setDraft({...draft,content:e.target.value})}/></label>
         <small>{draft.content.length}/4000</small><div className={styles.preview}><strong>{t('معاينة النص','Text preview')}</strong><p dir="auto">{draft.content||t('اكتب الرسالة أولًا','Enter a message first')}</p></div>
         <div className={styles.actions}><Button type="submit" variant="primary" busy={busy} disabled={!/^[\p{L}\p{N}_-]{1,30}$/u.test(draft.shortcut.trim())||!draft.title.trim()||!draft.content.trim()}>{t('حفظ','Save')}</Button><Button type="button" disabled={busy} onClick={close}>{t('إلغاء','Cancel')}</Button></div>
       </form>}
