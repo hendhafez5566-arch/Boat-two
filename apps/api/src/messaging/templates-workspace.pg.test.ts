@@ -16,6 +16,7 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     META_APP_ID: '500',
   });
   const { TemplatesController } = await import('./templates.controller');
+  const { WhatsAppTemplateSyncWorker } = await import('./whatsapp-template-sync.worker');
   const pg = new PGlite();
   const a = '11111111-1111-4111-8111-111111111111';
   const b = '22222222-2222-4222-8222-222222222222';
@@ -24,12 +25,13 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
   const owner = { user: { tenantId: a, role: 'owner' } } as AuthedRequest;
   const other = { user: { tenantId: b, role: 'admin' } } as AuthedRequest;
   await pg.exec(`CREATE ROLE app_user; CREATE TABLE tenants(id uuid PRIMARY KEY);
-    CREATE TABLE channels(id uuid PRIMARY KEY, tenant_id uuid NOT NULL, type text);
+    CREATE TABLE channels(id uuid PRIMARY KEY, tenant_id uuid NOT NULL, type text, status text, name text, settings jsonb, credentials_enc text);
     INSERT INTO tenants VALUES ('${a}'), ('${b}');
-    INSERT INTO channels VALUES ('${channel}','${a}','whatsapp'), ('${foreign}','${b}','whatsapp');
+    INSERT INTO channels VALUES ('${channel}','${a}','whatsapp','active','Test', '{}','encrypted'),
+      ('${foreign}','${b}','whatsapp','disabled','Other', '{}','encrypted');
     ALTER TABLE channels ENABLE ROW LEVEL SECURITY;
     CREATE POLICY channels_isolated ON channels USING (tenant_id = current_setting('app.tenant_id', true)::uuid);
-    GRANT SELECT ON channels TO app_user;`);
+    GRANT SELECT, UPDATE ON channels TO app_user;`);
   for (const name of [
     '011_templates_and_causality.sql',
     '020_template_support.sql',
@@ -38,6 +40,7 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     '126_template_quality.sql',
     '127_template_organization.sql',
     '128_template_history.sql',
+    '129_whatsapp_template_sync.sql',
   ]) {
     const schema = readFileSync(resolve(__dirname, '../database/migrations', name), 'utf8');
     await pg.exec(name.startsWith('011') ? schema.split('ALTER TABLE domain_events')[0] : schema);
@@ -71,8 +74,8 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     INSERT INTO automation_rules(tenant_id,name,enabled,actions) VALUES
       ('${a}','Booking automation',true,'[{"type":"branch","then":[{"type":"delay","actions":[{"type":"whatsapp_template","channelId":"${channel}","template":{"name":"qa_draft","language":"ar"}}]}],"otherwise":[]}]'),
       ('${a}','Wrong channel',true,'[{"type":"whatsapp_template","channelId":"${foreign}","template":{"name":"qa_draft","language":"ar"}}]');`);
-  const controller = new TemplatesController(
-    {
+  const db = {
+      query: (sql: string, params: unknown[]) => pg.query(sql, params),
       withTenant(
         tenant: string,
         work: (c: { query: (sql: string, params?: unknown[]) => Promise<unknown> }) => unknown,
@@ -88,9 +91,10 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
           });
         });
       },
-    } as never,
-    { credentials: () => ({ wabaId: '900', accessToken: 'synthetic-token' }) } as never,
-  );
+    } as never;
+  const channels = { credentials: () => ({ wabaId: '900', accessToken: 'synthetic-token' }) } as never;
+  const controller = new TemplatesController(db, channels);
+  const worker = new WhatsAppTemplateSyncWorker(db, channels);
   const draft = {
     name: 'qa_draft',
     language: 'ar',
@@ -99,6 +103,7 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     examples: ['QA-47'],
   };
   let providerQuality = 'RED';
+  let pagedRefresh = false;
   const calls: Array<{ url: string; headers?: HeadersInit }> = [];
   t.mock.method(globalThis, 'fetch', async (input: string, init?: RequestInit) => {
     calls.push({ url: String(input), headers: init?.headers });
@@ -107,6 +112,9 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     if (input.includes('/upload:abc')) return Response.json({ h: '2:synthetic-media-reference' });
     if (init?.method === 'POST') return Response.json({ id: '991' });
     const after = new URL(input).searchParams.get('after');
+    if (pagedRefresh && !after) return Response.json({
+      data: [], paging: { next: 'https://example.test/ignored', cursors: { after: 'worker-page' } },
+    });
     if (after === 'qa-start') return Response.json({
       data: [],
       paging: { next: 'https://example.test/ignored', cursors: { after: 'qa-end' } },
@@ -214,6 +222,23 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     const continued = await controller.sync(owner, channel, 'qa-start');
     assert.deepEqual(continued, { synced: 0, skippedDrafts: 0, unchanged: 0, moreAvailable: false, nextCursor: null });
     assert.deepEqual(calls.slice(-2).map(call => new URL(call.url).searchParams.get('after')), ['qa-start', 'qa-end']);
+    providerQuality = 'GREEN';
+    pagedRefresh = true;
+    await worker.tick();
+    assert.equal((await controller.availability(owner, channel)).lastAutomaticSyncAt, null);
+    const afterFirstPage = calls.length;
+    await worker.tick();
+    assert.equal(calls.length, afterFirstPage);
+    await pg.query('UPDATE channels SET template_sync_due_at=now() WHERE id=$1', [channel]);
+    await worker.tick();
+    assert.equal(new URL(calls.at(-1)!.url).searchParams.get('after'), 'worker-page');
+    const refreshed = (await controller.list(owner, channel)).find(row => row.id === rejected.id);
+    assert.equal(refreshed.quality_score, 'GREEN');
+    assert.equal(refreshed.revision, afterChange.revision + 1);
+    assert.ok((await controller.availability(owner, channel)).lastAutomaticSyncAt);
+    const afterWorkerCalls = calls.length;
+    await worker.tick();
+    assert.equal(calls.length, afterWorkerCalls);
     await assert.rejects(
       controller.uploadMedia(owner, channel, 'IMAGE', {
         originalname: 'fake.png',

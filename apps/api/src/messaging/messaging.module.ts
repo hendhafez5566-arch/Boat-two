@@ -4,6 +4,7 @@ import { WhatsAppFlowsService } from './whatsapp-flows.service';
 import { WhatsAppFlowsGateway } from './whatsapp-flows.gateway';
 import { DeliveryBudget } from './delivery-budget';
 import { OutboundService } from './outbound.service';
+import { WhatsAppTemplateSyncWorker } from './whatsapp-template-sync.worker';
 import { TemplatesController } from './templates.controller';
 import { MetaConnectController } from './meta-connect.controller';
 import { Module } from '@nestjs/common';
@@ -29,6 +30,7 @@ import { WidgetAssetController, WidgetController } from './widget.controller';
     WidgetAssetController,
   ],
   providers: [
+    WhatsAppTemplateSyncWorker,
     WhatsAppFlowsService,
     WhatsAppFlowsGateway,
     DeliveryBudget,

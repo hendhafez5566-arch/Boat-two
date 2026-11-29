@@ -23,7 +23,7 @@ export default function Templates({
   const { t, language } = useLocale();
   const path = `/channels/${params.id}/templates`;
   const data = useData<TemplateRow[]>(path, []);
-  const availability = useData<{ state: string; mediaUpload?: boolean } | null>(
+  const availability = useData<{ state: string; mediaUpload?: boolean; lastAutomaticSyncAt?: string | null } | null>(
     path + '/availability',
     null,
   );
@@ -264,6 +264,14 @@ export default function Templates({
             {t('إدارة اتصال واتساب', 'Manage WhatsApp connection')}
           </Link>
         </div>
+      )}
+      {availability.data?.lastAutomaticSyncAt && (
+        <p className={styles.info}>
+          {t('آخر مزامنة تلقائية', 'Last automatic sync')}{' '}
+          <time dateTime={availability.data.lastAutomaticSyncAt}>
+            {new Date(availability.data.lastAutomaticSyncAt).toLocaleString(language)}
+          </time>
+        </p>
       )}
       {availability.error && (
         <div className={styles.info}>
