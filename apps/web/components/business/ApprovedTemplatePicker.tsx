@@ -7,6 +7,7 @@ import {
   TemplateParameters,
   TemplatePreview,
   TemplateValue,
+  validTemplateValue,
 } from './TemplateParameters';
 
 export function ApprovedTemplatePicker({
@@ -24,6 +25,7 @@ export function ApprovedTemplatePicker({
 }) {
   const { t } = useLocale();
   const scope = channelIds.join(',');
+  const [attempt,setAttempt]=useState(0);
   const [result, setResult] = useState<{
     key: string;
     items: ApprovedTemplate[];
@@ -55,12 +57,12 @@ export function ApprovedTemplatePicker({
         if (!controller.signal.aborted) setResult({ key, items: [], failed: true });
       });
     return () => controller.abort();
-  }, [key, scope, source]);
+  }, [key, scope, source, attempt]);
   const state = result?.key === key ? result : undefined;
   const item = state?.items.find(
     (option) => option.name === value.name && option.language === value.language,
   );
-  const valid = !!item;
+  const valid = !!item && validTemplateValue(item, value);
   useEffect(() => {
     onValid?.(valid);
   }, [onValid, valid]);
@@ -74,7 +76,7 @@ export function ApprovedTemplatePicker({
         {t(
           'تعذّر تحميل القوالب المعتمدة لهذه القنوات.',
           'Could not load approved templates for these channels.',
-        )}
+        )} <button type="button" className="btn" onClick={()=>{setResult(undefined);setAttempt(n=>n+1)}}>{t('إعادة المحاولة','Retry')}</button>
       </p>
     );
   return (

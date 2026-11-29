@@ -2,6 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { ReactNode, useRef, useState } from 'react';
 import { useLocale } from '../product/locale';
+import { SavedTextPicker } from '../business/SavedTextPicker';
 import { uid } from '../../lib/flow-types';
 import {
   Choice,
@@ -636,6 +637,11 @@ export default function MessageEditor({
               ))}
             </div>
           )}
+          <SavedTextPicker onSelect={next=>{
+            if(next.length>(hasInteractive?1024:4096)){setError(t('النص المحفوظ يتجاوز الحد المسموح للرسالة.','Saved text exceeds the message limit.'));return;}
+            if(data.text?.trim()&&!window.confirm(t('استبدال نص الرسالة الحالي؟','Replace the current message text?')))return;
+            set({text:next});setError('');caret.current={start:next.length,end:next.length};
+          }}/>
           <div className={styles.composer}>
             <textarea
               ref={input}

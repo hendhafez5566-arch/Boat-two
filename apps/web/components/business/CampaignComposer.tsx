@@ -489,7 +489,7 @@ export function CampaignComposer({
                   ))}
                 </div>
               )}
-              <SavedTextPicker disabled={busy} onSelect={next=>{if(!text.trim()||window.confirm(t('استبدال نص الرسالة الحالي؟','Replace the current message text?')))setText(next)}}/>
+              <SavedTextPicker disabled={busy} onSelect={next=>{if(text.trim()&&!window.confirm(t('استبدال نص الرسالة الحالي؟','Replace the current message text?')))return false;setText(next)}}/>
               <RichCampaignContent
                 value={{ ...rich, text }}
                 onChange={(value) => {
