@@ -85,6 +85,40 @@ export class TemplatesController {
       return { entries: result.rows.slice(0, 100), truncated: result.rows.length > 100 };
     });
   }
+  @Get(':id/references')
+  async references(
+    @Req() r: AuthedRequest,
+    @Param('channelId', ParseUUIDPipe) channelId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.channel(r, channelId);
+    return this.db.withTenant(r.user.tenantId, async (c) => {
+      const template = (await c.query(
+        'SELECT name, language FROM whatsapp_templates WHERE id=$1 AND channel_id=$2',
+        [id, channelId],
+      )).rows[0];
+      if (!template) throw new NotFoundException('Template not found');
+      const result = await c.query(
+        `WITH refs AS (
+           SELECT 'campaign' AS kind, id, name, status
+           FROM campaigns WHERE tenant_id=$1 AND channel_id=$2
+             AND content @> jsonb_build_object('template', $3::jsonb)
+           UNION ALL
+           SELECT 'sequence', id, name, status
+           FROM sequences WHERE tenant_id=$1 AND channel_id=$2
+             AND steps @> jsonb_build_array(jsonb_build_object('content', jsonb_build_object('template', $3::jsonb)))
+           UNION ALL
+           SELECT 'automation', id, name, CASE WHEN enabled THEN 'active' ELSE 'disabled' END
+           FROM automation_rules WHERE tenant_id=$1
+             AND jsonb_path_exists(actions, 'strict $.** ? (@.type == "whatsapp_template" && @.channelId == $channel && @.template.name == $name && @.template.language == $language)',
+               jsonb_build_object('channel', $2::uuid::text, 'name', $3::jsonb->>'name', 'language', $3::jsonb->>'language'), true)
+         )
+         SELECT kind, id, name, status FROM refs ORDER BY kind, name, id LIMIT 101`,
+        [r.user.tenantId, channelId, JSON.stringify(template)],
+      );
+      return { entries: result.rows.slice(0, 100), truncated: result.rows.length > 100 };
+    });
+  }
   @Get(':id/usage')
   async usage(
     @Req() r: AuthedRequest,

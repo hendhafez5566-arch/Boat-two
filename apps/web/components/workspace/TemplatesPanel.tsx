@@ -4,6 +4,7 @@ import { NavIcon } from '../product/NavIcon';
 import { useRef, useState } from 'react';
 import { Dialog } from '../product/ProductUI';
 import { TemplateHistoryDialog } from './TemplateHistoryDialog';
+import { TemplateReferencesDialog } from './TemplateReferencesDialog';
 import { TemplateUsageDialog } from './TemplateUsageDialog';
 import Link from 'next/link';
 import styles from './whatsapp-templates.module.css';
@@ -35,6 +36,7 @@ export default function Templates({
     moreAvailable?: boolean;
     nextCursor?: string | null;
   }>({});
+  const [referenceTemplate, setReferenceTemplate] = useState<TemplateRow>();
   const [usageTemplate, setUsageTemplate] = useState<TemplateRow>();
   const [historyTemplate, setHistoryTemplate] = useState<TemplateRow>();
   const [search, setSearch] = useState('');
@@ -462,6 +464,10 @@ export default function Templates({
               </div>
             )}
             <div className={styles.cardActions}>
+              <button type="button" className="btn" onClick={() => setReferenceTemplate(x)}>
+                {t('أماكن الاستخدام', 'Where used')}
+              </button>
+
               <button type="button" className="btn" onClick={() => setUsageTemplate(x)}>
                 {t('سجل الاستخدام', 'Usage history')}
               </button>
@@ -586,6 +592,11 @@ export default function Templates({
           </button>
         </nav>
       )}
+      {referenceTemplate && <TemplateReferencesDialog
+        name={referenceTemplate.name}
+        path={path + '/' + referenceTemplate.id + '/references'}
+        onClose={() => setReferenceTemplate(undefined)}
+      />}
       {usageTemplate && <TemplateUsageDialog
         name={usageTemplate.name}
         path={path + '/' + usageTemplate.id + '/usage'}

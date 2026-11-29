@@ -51,6 +51,19 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     ('${a}','${channel}','out',false,'{"template":{"name":"qa_draft","language":"ar"}}','failed'),
     ('${a}','${channel}','out',true,'{"template":{"name":"qa_draft","language":"ar"}}','sent'),
     ('${b}','${foreign}','out',false,'{"template":{"name":"qa_draft","language":"ar"}}','sent');`);
+  await pg.exec(`CREATE TABLE campaigns(id uuid DEFAULT gen_random_uuid(), tenant_id uuid, channel_id uuid, name text, status text, content jsonb);
+    CREATE TABLE sequences(id uuid DEFAULT gen_random_uuid(), tenant_id uuid, channel_id uuid, name text, status text, steps jsonb);
+    CREATE TABLE automation_rules(id uuid DEFAULT gen_random_uuid(), tenant_id uuid, name text, enabled boolean, actions jsonb);
+    GRANT SELECT ON campaigns, sequences, automation_rules TO app_user;
+    INSERT INTO campaigns(tenant_id,channel_id,name,status,content) VALUES
+      ('${a}','${channel}','Booking campaign','draft','{"template":{"name":"qa_draft","language":"ar","bodyParams":[]}}'),
+      ('${a}','${channel}','Wrong language','draft','{"template":{"name":"qa_draft","language":"en"}}'),
+      ('${b}','${channel}','Wrong tenant','draft','{"template":{"name":"qa_draft","language":"ar"}}');
+    INSERT INTO sequences(tenant_id,channel_id,name,status,steps) VALUES
+      ('${a}','${channel}','Booking sequence','active','[{"content":{"template":{"name":"qa_draft","language":"ar"}}}]');
+    INSERT INTO automation_rules(tenant_id,name,enabled,actions) VALUES
+      ('${a}','Booking automation',true,'[{"type":"branch","then":[{"type":"delay","actions":[{"type":"whatsapp_template","channelId":"${channel}","template":{"name":"qa_draft","language":"ar"}}]}],"otherwise":[]}]'),
+      ('${a}','Wrong channel',true,'[{"type":"whatsapp_template","channelId":"${foreign}","template":{"name":"qa_draft","language":"ar"}}]');`);
   const controller = new TemplatesController(
     {
       withTenant(
@@ -141,6 +154,11 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     assert.equal(history.entries[0].snapshot.body, 'تم تأكيد الحجز {{1}}.');
     assert.equal(history.entries[1].snapshot.folder, 'Bookings');
     assert.equal(history.truncated, false);
+    const references = await controller.references(owner, channel, first.id);
+    assert.deepEqual(references.entries.map(({ kind, name }) => [kind, name]), [
+      ['automation', 'Booking automation'], ['campaign', 'Booking campaign'], ['sequence', 'Booking sequence'],
+    ]);
+    await assert.rejects(controller.references(other, foreign, first.id), /template not found/i);
     const usage = await controller.usage(owner, channel, first.id, '30');
     assert.equal(usage.rows.length, 1);
     assert.deepEqual({ ...usage.rows[0], day: undefined },
