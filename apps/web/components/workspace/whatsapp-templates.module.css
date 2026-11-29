@@ -173,3 +173,13 @@
   background: #fff0f3;
   color: #be123c;
 }
+
+.page .filters {
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 145px), 1fr));
+  align-items: end;
+}
+
+.filters button[aria-pressed='true'] {
+  border-color: var(--primary);
+  color: var(--primary);
+}

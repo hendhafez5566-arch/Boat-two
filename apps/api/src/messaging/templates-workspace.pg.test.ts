@@ -36,6 +36,7 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     '071_template_components.sql',
     '072_template_draft_revision.sql',
     '126_template_quality.sql',
+    '127_template_organization.sql',
   ]) {
     const schema = readFileSync(resolve(__dirname, '../database/migrations', name), 'utf8');
     await pg.exec(name.startsWith('011') ? schema.split('ALTER TABLE domain_events')[0] : schema);
@@ -121,6 +122,14 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     await assert.rejects(controller.list(other, channel), /channel not found/i);
     assert.deepEqual(await controller.list(other, foreign), []);
     await assert.rejects(controller.archive(other, foreign, first.id, { revision: 1 }), /changed/);
+    const organization = { revision: 1, folder: 'Bookings', tags: ['VIP', 'vip'], favorite: true };
+    await assert.rejects(controller.organize(other, channel, first.id, organization), /channel not found/i);
+    const organized = await controller.organize(owner, channel, first.id, organization);
+    assert.deepEqual(organized.tags, ['vip']);
+    assert.equal(organized.folder, 'Bookings');
+    assert.equal(organized.favorite, true);
+    assert.equal(organized.organization_revision, 2);
+    await assert.rejects(controller.organize(owner, channel, first.id, organization), /changed/);
     const edited = await controller.edit(owner, channel, first.id, {
       revision: 1,
       draft: { ...draft, body: 'تم تأكيد الحجز {{1}}.' },

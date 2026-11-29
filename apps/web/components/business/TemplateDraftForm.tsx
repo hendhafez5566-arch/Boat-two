@@ -38,6 +38,10 @@ export type TemplateRow = {
   supported: boolean;
   error: string | null;
   revision: number;
+  folder?: string;
+  tags?: string[];
+  favorite?: boolean;
+  organization_revision?: number;
 };
 export function TemplateDraftForm({
   initial,

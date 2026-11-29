@@ -34,6 +34,14 @@ export default function Templates({
     nextCursor?: string | null;
   }>({});
   const [search, setSearch] = useState('');
+  const [folder, setFolder] = useState('');
+  const [favoritesOnly, setFavoritesOnly] = useState(false);
+  const [organization, setOrganization] = useState<{
+    row: TemplateRow; folder: string; tags: string; favorite: boolean;
+  }>();
+  const folders = [...new Set(data.data.flatMap(row => row.folder && row.status !== 'ARCHIVED' ? [row.folder] : []))]
+    .sort((a, b) => a.localeCompare(b, language));
+
   const [filter, setFilter] = useState('all');
   const [order, setOrder] = useState('recent');
   const [categoryFilter,setCategoryFilter]=useState('all');
@@ -62,7 +70,8 @@ export default function Templates({
   const visible = data.data.filter(
     (row) =>
       (filter === 'all' ? row.status !== 'ARCHIVED' : row.status === filter) && (categoryFilter==='all'||row.category===categoryFilter) &&
-      [row.name, row.body, row.language, row.category, label(row.status), ...row.examples]
+      (!folder || row.folder === folder) && (!favoritesOnly || row.favorite) &&
+      [row.name, row.body, row.language, row.category, label(row.status), row.folder, ...(row.tags ?? []), ...row.examples]
         .join(' ')
         .toLowerCase()
         .includes(search.trim().toLowerCase()),
@@ -72,7 +81,7 @@ export default function Templates({
   const currentPage = Math.min(page, pages);
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<TemplateRow | undefined>();
-  const [saved, setSaved] = useState<'draft' | 'sync' | 'submit' | 'archive' | 'restore' | null>(
+  const [saved, setSaved] = useState<'draft' | 'sync' | 'submit' | 'archive' | 'restore' | 'organization' | null>(
     null,
   );
   useTransientNotice(saved==='sync'&&(syncCount.skippedDrafts||syncCount.moreAvailable)?null:saved,()=>setSaved(null));
@@ -82,7 +91,7 @@ export default function Templates({
     url: string,
     body?: unknown,
     method = 'POST',
-    action: 'draft' | 'sync' | 'submit' | 'archive' | 'restore' = 'draft',
+    action: 'draft' | 'sync' | 'submit' | 'archive' | 'restore' | 'organization' = 'draft',
     onSuccess?: (row: TemplateRow) => void,
   ) {
     if (lock.current) return false;
@@ -103,10 +112,12 @@ export default function Templates({
       onSuccess?.(result);
       return true;
     } catch (e) {
-      if (action === 'submit') await data.reload();
+      if (action === 'submit' || action === 'organization') await data.reload();
       const message = (e as Error).message;
       setError(
-        message === 'External provider access is disabled by the environment operator'
+        message === 'Template changed or is unavailable; reload before editing'
+          ? t('تغيّر القالب. اقفل النافذة وافتحها تاني قبل الحفظ.', 'The template changed. Close and reopen this dialog before saving.')
+          : message === 'External provider access is disabled by the environment operator'
           ? t(
               'ربط Meta متوقف في هذه البيئة. يمكنك حفظ المسودات محليًا.',
               'Meta access is disabled in this environment. You can still save drafts locally.',
@@ -266,7 +277,9 @@ export default function Templates({
               ? t('تم تقديم القالب للمراجعة.', 'Template submitted for review.')
               : saved === 'archive'
                 ? t('نُقلت المسودة إلى السلة.', 'Draft moved to trash.')
-                : saved === 'restore'
+                : saved === 'organization'
+                  ? t('تم حفظ تنظيم القالب.', 'Template organization saved.')
+                  : saved === 'restore'
                   ? t('تمت استعادة المسودة.', 'Draft restored.')
                   : t('تم حفظ المسودة.', 'Draft saved.')}
         </p>
@@ -334,6 +347,17 @@ export default function Templates({
             ))}
           </select>
         </label>
+        <label className="field">{t('المجلد', 'Folder')}
+          <select value={folder} onChange={e => { setFolder(e.target.value); setPage(1); }}>
+            <option value="">{t('كل المجلدات', 'All folders')}</option>
+            {folder && !folders.includes(folder) && <option value={folder}>{folder}</option>}
+            {folders.map(name => <option key={name}>{name}</option>)}
+          </select>
+        </label>
+        <button type="button" className="btn" aria-pressed={favoritesOnly}
+          onClick={() => { setFavoritesOnly(!favoritesOnly); setPage(1); }}>
+          {t('المفضلة فقط', 'Favorites only')}
+        </button>
         <label className="field">{t('التصنيف','Category')}<select value={categoryFilter} onChange={e=>{setCategoryFilter(e.target.value);setPage(1)}}><option value="all">{t('كل التصنيفات','All categories')}</option><option value="UTILITY">{t('خدمي','Utility')}</option><option value="MARKETING">{t('تسويقي','Marketing')}</option><option value="AUTHENTICATION">{t('مصادقة','Authentication')}</option></select></label>
         <label className="field">
           {t('الترتيب', 'Sort')}
@@ -426,7 +450,23 @@ export default function Templates({
                 </ol>
               </details>
             )}
-            <div className={styles.cardActions}>{x.supported &&
+            {(x.favorite || x.folder || !!x.tags?.length) && (
+              <div className="flex flex-wrap gap-2">
+                {x.favorite && <span className="badge">{t('مفضلة', 'Favorite')}</span>}
+                {x.folder && <span className="badge" dir="auto">{x.folder}</span>}
+                {x.tags?.map(tag => <span className="badge" dir="auto" key={tag}>{tag}</span>)}
+              </div>
+            )}
+            <div className={styles.cardActions}>
+              {x.status !== 'ARCHIVED' && x.organization_revision !== undefined && (
+                <button type="button" className="btn" disabled={busy} onClick={() => {
+                  setError('');
+                  setOrganization({ row: x, folder: x.folder ?? '', tags: x.tags?.join('، ') ?? '', favorite: !!x.favorite });
+                }}>
+                  <NavIcon name="folder" />{t('تنظيم القالب', 'Organize template')}
+                </button>
+              )}
+              {x.supported &&
               x.status !== 'ARCHIVED' &&
               ['UTILITY', 'MARKETING'].includes(x.category) && (
                 <button
@@ -534,6 +574,41 @@ export default function Templates({
           </button>
         </nav>
       )}
+      <Dialog open={!!organization} title={t('تنظيم القالب', 'Organize template')}
+        onClose={() => { if (!lock.current) { setOrganization(undefined); setError(''); } }}>
+        {organization && <form className="stack" onSubmit={async e => {
+          e.preventDefault();
+          const tags = organization.tags.split(/[,،]/).map(tag => tag.trim()).filter(Boolean);
+          if (tags.length > 10 || tags.some(tag => tag.length > 40)) {
+            setError(t('أدخل حتى ١٠ وسوم، بحد أقصى ٤٠ حرفًا لكل وسم.', 'Use up to 10 tags, with 40 characters per tag.'));
+            return;
+          }
+          await act(path + '/' + organization.row.id + '/organization', {
+            revision: organization.row.organization_revision,
+            folder: organization.folder,
+            tags,
+            favorite: organization.favorite,
+          }, 'PATCH', 'organization', () => setOrganization(undefined));
+        }}>
+          <bdi>{organization.row.name}</bdi>
+          {error && <p className="notice error" role="alert">{error}</p>}
+          <label className="field">{t('المجلد', 'Folder')}
+            <input dir="auto" maxLength={60} value={organization.folder}
+              onChange={e => setOrganization({ ...organization, folder: e.target.value })} />
+          </label>
+          <label className="field">{t('الوسوم مفصولة بفواصل', 'Comma-separated tags')}
+            <input dir="auto" maxLength={430} value={organization.tags}
+              onChange={e => setOrganization({ ...organization, tags: e.target.value })} />
+          </label>
+          <label><input type="checkbox" checked={organization.favorite}
+            onChange={e => setOrganization({ ...organization, favorite: e.target.checked })} />
+            {' '}{t('إضافة إلى المفضلة', 'Add to favorites')}
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button type="submit" className="btn btn-primary" disabled={busy}>{t('حفظ', 'Save')}</button>
+          </div>
+        </form>}
+      </Dialog>
       <Dialog
         open={!!confirmation}
         onClose={() => {

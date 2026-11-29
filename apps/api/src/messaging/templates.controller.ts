@@ -229,6 +229,33 @@ export class TemplatesController {
       return row;
     });
   }
+  @Patch(':id/organization')
+  async organize(
+    @Req() r: AuthedRequest,
+    @Param('channelId', ParseUUIDPipe) channelId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() input: unknown,
+  ) {
+    await this.channel(r, channelId);
+    const { revision, folder, tags, favorite } = parse(z.object({
+      revision: z.number().int().positive(),
+      folder: z.string().trim().max(60),
+      tags: z.array(z.string().trim().min(1).max(40).regex(/^[^,،]+$/)).max(10),
+      favorite: z.boolean(),
+    }).strict(), input);
+    const uniqueTags = [...new Map(tags.map(tag => [tag.toLowerCase(), tag])).values()];
+    return this.db.withTenant(r.user.tenantId, async (c) => {
+      const result = await c.query(
+        `UPDATE whatsapp_templates
+         SET folder=$4, tags=$5, favorite=$6, organization_revision=organization_revision+1
+         WHERE id=$1 AND channel_id=$2 AND organization_revision=$3 AND status<>'ARCHIVED'
+         RETURNING id, folder, tags, favorite, organization_revision`,
+        [id, channelId, revision, folder, JSON.stringify(uniqueTags), favorite],
+      );
+      if (!result.rowCount) throw new ConflictException('Template changed or is unavailable; reload before editing');
+      return result.rows[0];
+    });
+  }
   @Post(':id/archive') async archive(
     @Req() r: AuthedRequest,
     @Param('channelId', ParseUUIDPipe) channelId: string,
