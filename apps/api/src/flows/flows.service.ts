@@ -735,8 +735,13 @@ export class FlowsService {
           const bodyParams = content.template.bodyParams.map((value) => {
             const binding = templateBinding(value);
             if (!binding) return value;
-            const resolved = fixture[binding]?.trim();
-            if (!resolved) throw new BadRequestException('Missing synthetic value for ' + binding);
+            const key = binding.startsWith('contact.field:') ? binding.slice('contact.field:'.length) : undefined;
+            const raw = key !== undefined
+              ? (Object.prototype.hasOwnProperty.call(attrs, key) ? attrs[key] : undefined)
+              : fixture[binding as keyof typeof fixture];
+            const resolved = typeof raw === 'string' || typeof raw === 'number' || typeof raw === 'boolean'
+              ? String(raw).trim() : undefined;
+            if (!resolved || resolved.length > 1024) throw new BadRequestException('Missing or invalid synthetic value for ' + binding);
             return resolved;
           });
           content = {
