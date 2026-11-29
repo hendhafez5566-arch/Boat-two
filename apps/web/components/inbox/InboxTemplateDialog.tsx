@@ -33,6 +33,8 @@ export function InboxTemplateDialog({
     fields: {},
     deliveryEnabled: false,
   });
+  const workspace = useData<{role:string}>('/workspace', {role:''});
+  const canManage = !!manageHref && !workspace.loading && !workspace.error && ['owner','admin'].includes(workspace.data.role);
   const [id, setId] = useState('');
   const [search,setSearch]=useState('');
   const [values, setValues] = useState<Record<number, string>>({});
@@ -58,8 +60,27 @@ export function InboxTemplateDialog({
   );
   const complete =
     !!selected && indices.every((index, i) => index === i + 1 && resolve(values[index]));
+  async function enableMarketing() {
+    if (!canManage || !marketingBlocked || lock.current || !manageHref) return;
+    const channelId = /^\/dashboard\/channels\/([0-9a-f-]{36})\/templates$/i.exec(manageHref)?.[1];
+    if (!channelId) { setError(t('تعذر تحديد القناة. افتح مركز التسليم.','Unable to identify channel. Open the delivery center.')); return; }
+    if (!window.confirm(t('تفعيل التسويق لهذه القناة؟ تظل موافقات العملاء وسياسات واتساب مطلوبة.','Enable marketing for this channel? Customer consent and WhatsApp policies still apply.'))) return;
+    lock.current = true;
+    setBusy(true);
+    setError('');
+    try {
+      const policies = await api<{id:string;type:string;interval_ms:number;marketing_enabled:boolean}[]>('/delivery/policies');
+      const policy = policies.find(p => p.id === channelId && p.type === 'whatsapp');
+      if (!policy) throw new Error(t('سياسة القناة غير متاحة.','Channel policy unavailable.'));
+      if (!policy.marketing_enabled) await api('/delivery/policies/' + channelId, {
+        method:'PUT', body:JSON.stringify({marketingEnabled:true, intervalMs:Math.max(1000,policy.interval_ms)})
+      });
+      await options.reload();
+    } catch(e) { setError((e as Error).message); }
+    finally { lock.current=false; setBusy(false); }
+  }
   async function send() {
-    if (!selected || !review || !complete || !options.data.deliveryEnabled || marketingBlocked || lock.current) return;
+    if (!selected || !review || !complete || !options.data.deliveryEnabled || marketingBlocked || options.loading || !!options.error || lock.current) return;
     lock.current = true;
     setBusy(true);
     setError('');
@@ -174,11 +195,11 @@ export function InboxTemplateDialog({
                 {selected.footer && <small dir="auto">{selected.footer}</small>}</div>
               </div>
             )}
-            {marketingBlocked && <p className={styles.warning} role="status">{t(
+            {marketingBlocked && <div className={styles.warning}><p role="status">{t(
               'القالب معتمد. فعّل التسويق في سياسة إرسال هذه القناة لإرساله.',
               'This template is approved. Enable marketing in this channel’s delivery policy to send it.',
-            )}</p>}
-            {options.data.deliveryEnabled && !marketingBlocked &&
+            )}</p>{canManage ? <div className="form-actions"><button type="button" className="btn btn-primary" disabled={busy || options.loading} onClick={()=>void enableMarketing()}>{busy?t('جارٍ الحفظ…','Saving…'):t('تفعيل التسويق لهذه القناة','Enable marketing for this channel')}</button><Link className="btn" href="/dashboard/delivery">{t('سياسات الإرسال','Delivery policies')}</Link></div> : !workspace.loading && <small>{t('اطلب من مدير الحساب تفعيل التسويق.','Ask an account administrator to enable marketing.')}</small>}</div>}
+            {options.data.deliveryEnabled && !options.loading && !options.error && !marketingBlocked &&
               (review ? (
                 <button
                   type="button"
