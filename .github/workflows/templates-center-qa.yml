@@ -24,6 +24,6 @@ jobs:
       - run: corepack enable && pnpm install --frozen-lockfile
       - name: Validate template contracts and tenant boundaries
         working-directory: apps/api
-        run: node --import tsx --test src/messaging/template-bindings.test.ts src/messaging/template-draft.test.ts src/messaging/template-contract.test.ts src/messaging/templates-workspace.pg.test.ts
+        run: node --import tsx --test src/messaging/template-bindings.test.ts src/messaging/template-draft.test.ts src/messaging/template-contract.test.ts src/messaging/templates-workspace.pg.test.ts test/template-starters.test.ts
       - name: Build API and Web
         run: pnpm --filter api build && pnpm --filter web build

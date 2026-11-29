@@ -4,98 +4,7 @@ import { NavIcon } from '../product/NavIcon';
 import studio from './template-studio.module.css';
 import { templateLocales } from './template-locales';
 import { useLocale } from '../product/locale';
-const starterTemplates = [
-  {
-    "sector": "general",
-    "ar": "تأكيد الطلب",
-    "en": "Order confirmation",
-    "name": "order_confirmation",
-    "body": "تم تأكيد طلبك رقم {{1}}. سنوافيك بأي تحديثات.",
-    "examples": "12345",
-    "category": "UTILITY"
-  },
-  {
-    "sector": "retail",
-    "ar": "تحديث الشحن",
-    "en": "Shipping update",
-    "name": "shipping_update",
-    "body": "تم شحن طلبك رقم {{1}}. رقم التتبع: {{2}}.",
-    "examples": "12345\nTR123",
-    "category": "UTILITY"
-  },
-  {
-    "sector": "travel",
-    "ar": "تأكيد الحجز",
-    "en": "Booking confirmation",
-    "name": "booking_confirmation",
-    "body": "تم تأكيد حجزك رقم {{1}} بتاريخ {{2}}.",
-    "examples": "BK123\n2026-12-10",
-    "category": "UTILITY"
-  },
-  {
-    "sector": "health",
-    "ar": "تذكير بالموعد",
-    "en": "Appointment reminder",
-    "name": "appointment_reminder",
-    "body": "نذكرك بموعدك بتاريخ {{1}} الساعة {{2}}. يرجى التواصل معنا إذا احتجت لتعديله.",
-    "examples": "2026-12-10\n10:00",
-    "category": "UTILITY"
-  },
-  {
-    "sector": "education",
-    "ar": "تأكيد التسجيل",
-    "en": "Enrollment confirmation",
-    "name": "enrollment_confirmation",
-    "body": "تم تأكيد تسجيلك في {{1}}. موعد البداية {{2}}.",
-    "examples": "دورة اللغة\n2026-12-10",
-    "category": "UTILITY"
-  },
-  {
-    "sector": "finance",
-    "ar": "تأكيد استلام الدفع",
-    "en": "Payment receipt",
-    "name": "payment_receipt",
-    "body": "تم استلام دفعتك بقيمة {{1}} للفاتورة رقم {{2}}.",
-    "examples": "500 EGP\nINV123",
-    "category": "UTILITY"
-  },
-  {
-    "sector": "property",
-    "ar": "تأكيد المعاينة",
-    "en": "Viewing confirmation",
-    "name": "viewing_confirmation",
-    "body": "تم تأكيد موعد المعاينة بتاريخ {{1}} الساعة {{2}}.",
-    "examples": "2026-12-10\n12:00",
-    "category": "UTILITY"
-  },
-  {
-    "sector": "food",
-    "ar": "الطلب جاهز",
-    "en": "Order ready",
-    "name": "order_ready",
-    "body": "طلبك رقم {{1}} جاهز للاستلام.",
-    "examples": "12345",
-    "category": "UTILITY"
-  },
-  {
-    "sector": "service",
-    "ar": "تحديث طلب الخدمة",
-    "en": "Service update",
-    "name": "service_update",
-    "body": "تم تحديث حالة طلب الخدمة رقم {{1}} إلى {{2}}.",
-    "examples": "SR123\nقيد التنفيذ",
-    "category": "UTILITY"
-  },
-  {
-    "sector": "general",
-    "ar": "عرض تسويقي",
-    "en": "Marketing offer",
-    "name": "marketing_offer",
-    "body": "اكتشف عروضنا الجديدة على {{1}}. تواصل معنا لمعرفة التفاصيل.",
-    "examples": "المنتجات المختارة",
-    "category": "MARKETING"
-  }
-];
+import { starterIndustries, starterPurposes, starterTemplates } from './template-starters';
 type Header = {
   type: 'HEADER';
   format: string;
@@ -188,6 +97,9 @@ export function TemplateDraftForm({
     setButtons(buttons.map((b, i) => (i === index ? { ...b, ...next } : b)));
   }
   const [starterSector, setStarterSector] = useState('all');
+  const [starterPurpose, setStarterPurpose] = useState('all');
+  const [starterLanguage, setStarterLanguage] = useState<'ar' | 'en'>(uiLanguage === 'en' ? 'en' : 'ar');
+  const [starterSearch, setStarterSearch] = useState('');
   const [step, setStep] = useState(0);
   const [designError, setDesignError] = useState('');
   const bodyRef=useRef<HTMLTextAreaElement>(null);
@@ -236,18 +148,65 @@ export function TemplateDraftForm({
     setBody(next);setDesignError('');
     requestAnimationFrame(()=>{input?.focus();input?.setSelectionRange(at+value.length,at+value.length);});
   }
+  const search = starterSearch.trim().toLowerCase();
+  const filteredStarters = starterTemplates.filter(item =>
+    (starterSector === 'all' || item.sector === starterSector)
+    && (starterPurpose === 'all' || item.purpose === starterPurpose)
+    && [item.ar, item.en, item.body, item.bodyEn, item.name].some(value => value.toLowerCase().includes(search)),
+  );
   const basicFields = (
     <div className={studio.draftFields}>
       {!initial && <section className={studio.samplePanel}>
         <h3><NavIcon name="folder"/>{t('مكتبة القوالب الجاهزة','Starter template library')}</h3>
         <small>{t('اختر نموذجًا قابلًا للتعديل. القوالب تحتاج اعتماد Meta قبل الإرسال.','Choose an editable starter. Meta approval is required before sending.')}</small>
-        <label className="field">{t('النشاط التجاري','Industry')}<select value={starterSector} onChange={e=>setStarterSector(e.target.value)}>
-          {([['all','كل الأنشطة','All industries'],['general','عام','General'],['retail','التجارة والشحن','Retail and shipping'],['travel','السياحة والحجوزات','Travel and bookings'],['health','الصحة والمواعيد','Health and appointments'],['education','التعليم','Education'],['finance','المالية','Finance'],['property','العقارات','Real estate'],['food','المطاعم','Food'],['service','الخدمات والصيانة','Services']] as const).map(([key,ar,en])=><option key={key} value={key}>{t(ar,en)}</option>)}
-        </select></label>
-        {starterTemplates.filter(item=>starterSector==='all'||item.sector===starterSector).map(item=><button key={item.name} type="button" className={studio.starter} onClick={()=>{
-          if((name||body||examples||format!=='NONE'||footer||buttons.length)&&!window.confirm(t('استبدال محتوى المسودة بالنموذج المختار؟','Replace draft content with this starter?')))return;
-          setName(item.name);setLanguage('ar');setCategory(item.category);setBody(item.body);setExamples(item.examples);setFormat('NONE');setHeaderText('');setHeaderSample('');setFooter('');setButtons([]);setFilePreview(undefined);setOptionsOpen(false);setDesignError('');
-        }}><NavIcon name="copy"/><span>{t(item.ar,item.en)}</span><NavIcon name="plus"/></button>)}
+        <div className={studio.starterFilters}>
+          <label className="field">{t('النشاط التجاري', 'Industry')}
+            <select value={starterSector} onChange={e => setStarterSector(e.target.value)}>
+              {starterIndustries.map(([value, ar, en]) => <option key={value} value={value}>{t(ar, en)}</option>)}
+            </select>
+          </label>
+          <label className="field">{t('غرض الرسالة', 'Message purpose')}
+            <select value={starterPurpose} onChange={e => setStarterPurpose(e.target.value)}>
+              {starterPurposes.map(([value, ar, en]) => <option key={value} value={value}>{t(ar, en)}</option>)}
+            </select>
+          </label>
+          <label className="field">{t('لغة النموذج', 'Starter language')}
+            <select value={starterLanguage} onChange={e => setStarterLanguage(e.target.value === 'en' ? 'en' : 'ar')}>
+              <option value="ar">العربية</option>
+              <option value="en">English</option>
+            </select>
+          </label>
+          <label className="field">{t('ابحث في المكتبة', 'Search library')}
+            <input type="search" value={starterSearch} onChange={e => setStarterSearch(e.target.value)} />
+          </label>
+        </div>
+        <div className={studio.starterResults}>
+          {filteredStarters.length === 0 && <p role="status">{t('لا توجد نماذج مطابقة.', 'No matching starters.')}</p>}
+          {filteredStarters.map(item => {
+            const text = starterLanguage === 'ar' ? item.body : item.bodyEn;
+            return <button key={item.name} type="button" className={studio.starter} onClick={() => {
+              if ((name || body || examples || format !== 'NONE' || footer || buttons.length)
+                && !window.confirm(t('استبدال محتوى المسودة بالنموذج المختار؟', 'Replace draft content with this starter?'))) return;
+              setName(item.name);
+              setLanguage(starterLanguage);
+              setCategory(item.category);
+              setBody(text);
+              setExamples(starterLanguage === 'ar' ? item.examples : item.examplesEn);
+              setFormat('NONE');
+              setHeaderText('');
+              setHeaderSample('');
+              setFooter('');
+              setButtons([]);
+              setFilePreview(undefined);
+              setOptionsOpen(false);
+              setDesignError('');
+            }}>
+              <NavIcon name="copy" />
+              <span><strong>{t(item.ar, item.en)}</strong><small dir="auto">{text}</small></span>
+              <NavIcon name="plus" />
+            </button>;
+          })}
+        </div>
       </section>}
       <label className="field">
         {t('اسم القالب بالإنجليزية', 'Template name in English')}
