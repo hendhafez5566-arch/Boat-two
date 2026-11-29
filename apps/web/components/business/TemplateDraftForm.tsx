@@ -4,6 +4,98 @@ import { NavIcon } from '../product/NavIcon';
 import studio from './template-studio.module.css';
 import { templateLocales } from './template-locales';
 import { useLocale } from '../product/locale';
+const starterTemplates = [
+  {
+    "sector": "general",
+    "ar": "تأكيد الطلب",
+    "en": "Order confirmation",
+    "name": "order_confirmation",
+    "body": "تم تأكيد طلبك رقم {{1}}. سنوافيك بأي تحديثات.",
+    "examples": "12345",
+    "category": "UTILITY"
+  },
+  {
+    "sector": "retail",
+    "ar": "تحديث الشحن",
+    "en": "Shipping update",
+    "name": "shipping_update",
+    "body": "تم شحن طلبك رقم {{1}}. رقم التتبع: {{2}}.",
+    "examples": "12345\nTR123",
+    "category": "UTILITY"
+  },
+  {
+    "sector": "travel",
+    "ar": "تأكيد الحجز",
+    "en": "Booking confirmation",
+    "name": "booking_confirmation",
+    "body": "تم تأكيد حجزك رقم {{1}} بتاريخ {{2}}.",
+    "examples": "BK123\n2026-12-10",
+    "category": "UTILITY"
+  },
+  {
+    "sector": "health",
+    "ar": "تذكير بالموعد",
+    "en": "Appointment reminder",
+    "name": "appointment_reminder",
+    "body": "نذكرك بموعدك بتاريخ {{1}} الساعة {{2}}. يرجى التواصل معنا إذا احتجت لتعديله.",
+    "examples": "2026-12-10\n10:00",
+    "category": "UTILITY"
+  },
+  {
+    "sector": "education",
+    "ar": "تأكيد التسجيل",
+    "en": "Enrollment confirmation",
+    "name": "enrollment_confirmation",
+    "body": "تم تأكيد تسجيلك في {{1}}. موعد البداية {{2}}.",
+    "examples": "دورة اللغة\n2026-12-10",
+    "category": "UTILITY"
+  },
+  {
+    "sector": "finance",
+    "ar": "تأكيد استلام الدفع",
+    "en": "Payment receipt",
+    "name": "payment_receipt",
+    "body": "تم استلام دفعتك بقيمة {{1}} للفاتورة رقم {{2}}.",
+    "examples": "500 EGP\nINV123",
+    "category": "UTILITY"
+  },
+  {
+    "sector": "property",
+    "ar": "تأكيد المعاينة",
+    "en": "Viewing confirmation",
+    "name": "viewing_confirmation",
+    "body": "تم تأكيد موعد المعاينة بتاريخ {{1}} الساعة {{2}}.",
+    "examples": "2026-12-10\n12:00",
+    "category": "UTILITY"
+  },
+  {
+    "sector": "food",
+    "ar": "الطلب جاهز",
+    "en": "Order ready",
+    "name": "order_ready",
+    "body": "طلبك رقم {{1}} جاهز للاستلام.",
+    "examples": "12345",
+    "category": "UTILITY"
+  },
+  {
+    "sector": "service",
+    "ar": "تحديث طلب الخدمة",
+    "en": "Service update",
+    "name": "service_update",
+    "body": "تم تحديث حالة طلب الخدمة رقم {{1}} إلى {{2}}.",
+    "examples": "SR123\nقيد التنفيذ",
+    "category": "UTILITY"
+  },
+  {
+    "sector": "general",
+    "ar": "عرض تسويقي",
+    "en": "Marketing offer",
+    "name": "marketing_offer",
+    "body": "اكتشف عروضنا الجديدة على {{1}}. تواصل معنا لمعرفة التفاصيل.",
+    "examples": "المنتجات المختارة",
+    "category": "MARKETING"
+  }
+];
 type Header = {
   type: 'HEADER';
   format: string;
@@ -92,6 +184,7 @@ export function TemplateDraftForm({
   function update(index: number, next: Partial<DraftButton>) {
     setButtons(buttons.map((b, i) => (i === index ? { ...b, ...next } : b)));
   }
+  const [starterSector, setStarterSector] = useState('all');
   const [step, setStep] = useState(0);
   const [designError, setDesignError] = useState('');
   const bodyRef=useRef<HTMLTextAreaElement>(null);
@@ -142,13 +235,17 @@ export function TemplateDraftForm({
   }
   const basicFields = (
     <div className={studio.draftFields}>
-      {!initial && !name && !body && <button type="button" className={studio.starter} onClick={() => {
-        setName('booking_quote_follow_up');
-        setLanguage('ar');
-        setCategory('UTILITY');
-        setBody('مرحبًا {{1}}، بخصوص طلب عرض السعر الذي طلبته لخدمة {{2}}، الإجمالي {{3}}. إذا رغبت في المتابعة، يرجى الرد حتى نراجع التوفر معك.');
-        setExamples('محمد\nغرفة رباعية\n٤١٬٠٠٠ جنيه مصري');
-      }}><NavIcon name="bolt"/><span>{t('ابدأ بقالب متابعة عرض سعر', 'Start with a quote follow-up template')}</span><NavIcon name="plus"/></button>}
+      {!initial && <section className={studio.samplePanel}>
+        <h3><NavIcon name="folder"/>{t('مكتبة القوالب الجاهزة','Starter template library')}</h3>
+        <small>{t('اختر نموذجًا قابلًا للتعديل. القوالب تحتاج اعتماد Meta قبل الإرسال.','Choose an editable starter. Meta approval is required before sending.')}</small>
+        <label className="field">{t('النشاط التجاري','Industry')}<select value={starterSector} onChange={e=>setStarterSector(e.target.value)}>
+          {([['all','كل الأنشطة','All industries'],['general','عام','General'],['retail','التجارة والشحن','Retail and shipping'],['travel','السياحة والحجوزات','Travel and bookings'],['health','الصحة والمواعيد','Health and appointments'],['education','التعليم','Education'],['finance','المالية','Finance'],['property','العقارات','Real estate'],['food','المطاعم','Food'],['service','الخدمات والصيانة','Services']] as const).map(([key,ar,en])=><option key={key} value={key}>{t(ar,en)}</option>)}
+        </select></label>
+        {starterTemplates.filter(item=>starterSector==='all'||item.sector===starterSector).map(item=><button key={item.name} type="button" className={studio.starter} onClick={()=>{
+          if((name||body||examples||format!=='NONE'||footer||buttons.length)&&!window.confirm(t('استبدال محتوى المسودة بالنموذج المختار؟','Replace draft content with this starter?')))return;
+          setName(item.name);setLanguage('ar');setCategory(item.category);setBody(item.body);setExamples(item.examples);setFormat('NONE');setHeaderText('');setHeaderSample('');setFooter('');setButtons([]);setFilePreview(undefined);setOptionsOpen(false);setDesignError('');
+        }}><NavIcon name="copy"/><span>{t(item.ar,item.en)}</span><NavIcon name="plus"/></button>)}
+      </section>}
       <label className="field">
         {t('اسم القالب بالإنجليزية', 'Template name in English')}
         <input
