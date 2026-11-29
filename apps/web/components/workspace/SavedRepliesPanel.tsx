@@ -2,6 +2,7 @@
 import { useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { useData } from '../business/useData';
+import { download } from '../business/csv';
 import { useLocale } from '../product/locale';
 import { NavIcon } from '../product/NavIcon';
 import { Button, Dialog, EmptyState, Feedback } from '../product/ProductUI';
@@ -33,6 +34,41 @@ export function SavedRepliesPanel() {
     original.current = next;
     setDraft(next);
   }
+  async function importReply(file: File) {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    setNotice('');
+    setError('');
+    try {
+      if (file.size > 64 * 1024) throw new Error('File too large');
+      const value: unknown = JSON.parse(await file.text());
+      if (!value || typeof value !== 'object') throw new Error('Invalid file');
+      const { type, version, shortcut, title, content } = value as Record<string, unknown>;
+      if (type !== 'bot-two-saved-reply' || version !== 1
+        || typeof shortcut !== 'string' || !/^[\p{L}\p{N}_-]{1,30}$/u.test(shortcut)
+        || typeof title !== 'string' || !title.trim() || title.length > 80
+        || typeof content !== 'string' || !content.trim() || content.length > 4000) {
+        throw new Error('Invalid reply');
+      }
+      setEditing(null);
+      setDraft({ shortcut, title, content });
+      original.current = blank;
+    } catch {
+      setError(t('تعذّر استيراد الملف. اختر ملف JSON لرد محفوظ من Bot Two بحجم لا يزيد عن ٦٤ كيلوبايت.',
+        'Import failed. Choose a Bot Two saved reply JSON file up to 64 KB.'));
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+
+  function exportReply({ shortcut, title, content }: SavedReply) {
+    download('bot-two-saved-reply.json', JSON.stringify({
+      type: 'bot-two-saved-reply', version: 1, shortcut, title, content,
+    }, null, 2), 'application/json;charset=utf-8');
+  }
+
   function close() {
     if (lock.current) return;
     const dirty = draft && (
@@ -59,8 +95,19 @@ export function SavedRepliesPanel() {
     finally { lock.current=false; setBusy(false); }
   }
   return <section className="card stack">
-    <header className={styles.heading}><div><h2><NavIcon name="chat"/> {t('الردود السريعة وقوالب النص','Quick replies and text templates')}</h2><p>{t('رسائل محفوظة مشتركة مع صندوق الوارد والحملات النصية. لا تستبدل موافقة واتساب أو شروط الإرسال الخاصة بالقناة.','Saved messages shared with the inbox and text campaigns. They do not replace WhatsApp approval or channel delivery requirements.')}</p></div><Button variant="primary" onClick={()=>open()}><NavIcon name="plus"/>{t('رد جديد','New reply')}</Button></header>
+    <header className={styles.heading}><div><h2><NavIcon name="chat"/> {t('الردود السريعة وقوالب النص','Quick replies and text templates')}</h2><p>{t('رسائل محفوظة مشتركة مع صندوق الوارد والحملات النصية. لا تستبدل موافقة واتساب أو شروط الإرسال الخاصة بالقناة.','Saved messages shared with the inbox and text campaigns. They do not replace WhatsApp approval or channel delivery requirements.')}</p></div><div className={styles.actions}>
+      <Button variant="primary" disabled={busy} onClick={() => open()}><NavIcon name="plus" />{t('رد جديد', 'New reply')}</Button>
+      <label className={styles.replyImport}>
+        <span>{t('استيراد رد JSON', 'Import JSON reply')}</span>
+        <input type="file" accept=".json,application/json" disabled={busy} onChange={e => {
+          const file = e.currentTarget.files?.[0];
+          e.currentTarget.value = '';
+          if (file) void importReply(file);
+        }} />
+      </label>
+    </div></header>
     {notice && <Feedback>{notice}</Feedback>}
+    {error && !draft && !removing && <Feedback error>{error}</Feedback>}
     {rows.error && <Feedback error>{rows.error} <Button onClick={()=>void rows.reload()}>{t('إعادة المحاولة','Retry')}</Button></Feedback>}
     <div className={styles.filters}>
       <label className="field">{t('البحث في الردود', 'Search replies')}
@@ -76,7 +123,7 @@ export function SavedRepliesPanel() {
     </div>
     {rows.loading ? <p role="status">{t('جارٍ التحميل…','Loading…')}</p> : !rows.error && !filtered.length ? <EmptyState icon="chat" title={t('لا توجد ردود مطابقة','No matching replies')} /> : <div className={styles.replyGrid}>{filtered.map(row=><article key={row.id} className={styles.reply}>
       <h3>{row.title}</h3><small dir="ltr">/{row.shortcut}</small><p dir="auto">{row.content}</p>
-      <div className={styles.actions}><Button onClick={()=>open(row)}><NavIcon name="edit"/>{t('تعديل','Edit')}</Button><Button onClick={()=>open(row,true)}><NavIcon name="copy"/>{t('نسخ','Duplicate')}</Button><Button variant="danger" onClick={()=>{setError('');setRemoving(row)}}><NavIcon name="trash"/>{t('حذف','Delete')}</Button></div>
+      <div className={styles.actions}><Button onClick={() => exportReply(row)}><NavIcon name="download" />{t('تصدير', 'Export')}</Button><Button disabled={busy} onClick={()=>open(row)}><NavIcon name="edit"/>{t('تعديل','Edit')}</Button><Button disabled={busy} onClick={()=>open(row,true)}><NavIcon name="copy"/>{t('نسخ','Duplicate')}</Button><Button variant="danger" disabled={busy} onClick={()=>{setError('');setRemoving(row)}}><NavIcon name="trash"/>{t('حذف','Delete')}</Button></div>
     </article>)}</div>}
     <Dialog open={!!draft} title={editing?t('تعديل الرد','Edit reply'):t('رد جديد','New reply')} onClose={close} className={styles.replyDialog}>
       {draft && <form className="stack" onSubmit={e=>{e.preventDefault();void mutate()}}>

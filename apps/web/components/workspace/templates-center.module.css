@@ -12,3 +12,14 @@
 .replyDialog.replyDialog {
   width: min(680px, calc(100% - 24px));
 }
+
+.replyImport {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  font-size: 13px;
+}
+
+.replyImport input {
+  max-inline-size: 100%;
+}
