@@ -1,0 +1,29 @@
+name: Templates center QA
+on:
+  push:
+    branches: [fix/preview-order-summary-filter]
+    paths:
+      - 'apps/api/**'
+      - 'apps/web/**'
+      - '.github/workflows/templates-center-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: templates-center-qa-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  template-contracts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - name: Validate template contracts and tenant boundaries
+        working-directory: apps/api
+        run: node --import tsx --test src/messaging/template-bindings.test.ts src/messaging/template-draft.test.ts src/messaging/template-contract.test.ts src/messaging/templates-workspace.pg.test.ts
+      - name: Build API and Web
+        run: pnpm --filter api build && pnpm --filter web build
