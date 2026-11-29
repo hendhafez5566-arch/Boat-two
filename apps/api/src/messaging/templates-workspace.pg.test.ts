@@ -37,6 +37,7 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     '072_template_draft_revision.sql',
     '126_template_quality.sql',
     '127_template_organization.sql',
+    '128_template_history.sql',
   ]) {
     const schema = readFileSync(resolve(__dirname, '../database/migrations', name), 'utf8');
     await pg.exec(name.startsWith('011') ? schema.split('ALTER TABLE domain_events')[0] : schema);
@@ -135,6 +136,12 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
       draft: { ...draft, body: 'تم تأكيد الحجز {{1}}.' },
     });
     assert.equal(edited.revision, 2);
+    const history = await controller.history(owner, channel, first.id);
+    assert.deepEqual(history.entries.map(entry => entry.action), ['updated', 'updated', 'created']);
+    assert.equal(history.entries[0].snapshot.body, 'تم تأكيد الحجز {{1}}.');
+    assert.equal(history.entries[1].snapshot.folder, 'Bookings');
+    assert.equal(history.truncated, false);
+    await assert.rejects(controller.history(other, foreign, first.id), /template not found/i);
     const copy = await controller.create(owner, channel, { ...draft, name: 'qa_draft_copy' });
     await controller.archive(owner, channel, copy.id, { revision: 1 });
     await assert.rejects(controller.restore(owner, channel, copy.id, { revision: 1 }), /changed/);

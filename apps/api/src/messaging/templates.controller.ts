@@ -55,6 +55,27 @@ export class TemplatesController {
         ).rows,
     );
   }
+  @Get(':id/history')
+  async history(
+    @Req() r: AuthedRequest,
+    @Param('channelId', ParseUUIDPipe) channelId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    await this.channel(r, channelId);
+    return this.db.withTenant(r.user.tenantId, async (c) => {
+      const template = await c.query(
+        'SELECT id FROM whatsapp_templates WHERE id=$1 AND channel_id=$2',
+        [id, channelId],
+      );
+      if (!template.rowCount) throw new NotFoundException('Template not found');
+      const result = await c.query(
+        `SELECT id, saved_at, action, snapshot FROM whatsapp_template_history
+         WHERE tenant_id=$1 AND template_id=$2 ORDER BY saved_at DESC, id DESC LIMIT 101`,
+        [r.user.tenantId, id],
+      );
+      return { entries: result.rows.slice(0, 100), truncated: result.rows.length > 100 };
+    });
+  }
   @Get('analytics') async analytics(
     @Req() r: AuthedRequest,
     @Param('channelId', ParseUUIDPipe) id: string,

@@ -3,6 +3,7 @@ import { useTransientNotice } from '../product/useTransientNotice';
 import { NavIcon } from '../product/NavIcon';
 import { useRef, useState } from 'react';
 import { Dialog } from '../product/ProductUI';
+import { TemplateHistoryDialog } from './TemplateHistoryDialog';
 import Link from 'next/link';
 import styles from './whatsapp-templates.module.css';
 import ChannelLogo from '../product/ChannelLogo';
@@ -33,6 +34,7 @@ export default function Templates({
     moreAvailable?: boolean;
     nextCursor?: string | null;
   }>({});
+  const [historyTemplate, setHistoryTemplate] = useState<TemplateRow>();
   const [search, setSearch] = useState('');
   const [folder, setFolder] = useState('');
   const [favoritesOnly, setFavoritesOnly] = useState(false);
@@ -458,6 +460,10 @@ export default function Templates({
               </div>
             )}
             <div className={styles.cardActions}>
+              <button type="button" className="btn" onClick={() => setHistoryTemplate(x)}>
+                {t('سجل الإصدارات', 'Version history')}
+              </button>
+
               {x.status !== 'ARCHIVED' && x.organization_revision !== undefined && (
                 <button type="button" className="btn" disabled={busy} onClick={() => {
                   setError('');
@@ -574,6 +580,10 @@ export default function Templates({
           </button>
         </nav>
       )}
+      <TemplateHistoryDialog
+        template={historyTemplate ? { name: historyTemplate.name, path: path + '/' + historyTemplate.id + '/history' } : undefined}
+        onClose={() => setHistoryTemplate(undefined)}
+      />
       <Dialog open={!!organization} title={t('تنظيم القالب', 'Organize template')}
         onClose={() => { if (!lock.current) { setOrganization(undefined); setError(''); } }}>
         {organization && <form className="stack" onSubmit={async e => {
