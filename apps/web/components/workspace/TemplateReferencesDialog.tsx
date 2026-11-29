@@ -7,7 +7,7 @@ import { Button, Dialog, EmptyState, Feedback } from '../product/ProductUI';
 import { statusLabel } from '../product/status';
 import styles from './templates-center.module.css';
 
-type Reference = { id: string; kind: 'campaign' | 'sequence' | 'automation'; name: string; status: string };
+type Reference = { id: string; kind: 'campaign' | 'sequence' | 'automation' | 'flow'; name: string; status: string };
 
 export function TemplateReferencesDialog({ name, path, onClose }: {
   name: string;
@@ -20,6 +20,7 @@ export function TemplateReferencesDialog({ name, path, onClose }: {
   const kinds = {
     campaign: { name: t('الحملات', 'Campaigns'), href: '/dashboard/campaigns' },
     sequence: { name: t('التسلسلات', 'Sequences'), href: '/dashboard/sequences' },
+    flow: { name: t('محرر البوت', 'Bot builder'), href: '/dashboard/flows' },
     automation: { name: t('الأتمتة', 'Automations'), href: '/dashboard/automations' },
   };
 
@@ -29,7 +30,7 @@ export function TemplateReferencesDialog({ name, path, onClose }: {
       {result.loading && <p role="status">{t('جارٍ تحميل الارتباطات…', 'Loading references…')}</p>}
       {result.error && <Feedback error>{result.error} <Button onClick={() => void result.reload()}>{t('إعادة المحاولة', 'Retry')}</Button></Feedback>}
       {ready && !result.data.entries.length && <EmptyState icon="templates"
-        title={t('القالب غير مرتبط بحملة أو تسلسل أو أتمتة', 'No campaign, sequence or automation references')} />}
+        title={t('لا توجد ارتباطات مسجلة لهذا القالب', 'No references recorded for this template')} />}
       {ready && Object.entries(kinds).map(([kind, section]) => {
         const entries = result.data.entries.filter(entry => entry.kind === kind);
         if (!entries.length) return null;
@@ -39,8 +40,10 @@ export function TemplateReferencesDialog({ name, path, onClose }: {
             <Link className="btn" href={section.href}>{t('فتح القسم', 'Open section')}</Link>
           </header>
           <ul className={styles.templateReferences}>
-            {entries.map(entry => <li key={entry.id}>
-              <bdi>{entry.name}</bdi><span className="badge">{statusLabel(entry.status, t)}</span>
+            {entries.map(entry => <li key={entry.id + ':' + entry.status}>
+              {entry.kind === 'flow'
+                ? <Link href={section.href + '/' + entry.id}><bdi>{entry.name}</bdi></Link>
+                : <bdi>{entry.name}</bdi>}<span className="badge">{statusLabel(entry.status, t)}</span>
             </li>)}
           </ul>
         </section>;

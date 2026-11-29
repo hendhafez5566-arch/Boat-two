@@ -99,7 +99,14 @@ export class TemplatesController {
       )).rows[0];
       if (!template) throw new NotFoundException('Template not found');
       const result = await c.query(
-        `WITH refs AS (
+        `WITH flow_graphs AS (
+           SELECT id, name, 'draft' AS status, draft_graph AS graph
+           FROM flows WHERE tenant_id=$1 AND $2::uuid=ANY(channel_ids)
+           UNION ALL
+           SELECT f.id, f.name, 'published', v.graph
+           FROM flows f JOIN flow_versions v ON v.id=f.published_version_id AND v.flow_id=f.id
+           WHERE f.tenant_id=$1 AND v.tenant_id=$1 AND f.status='published' AND $2::uuid=ANY(v.channel_ids)
+         ), refs AS (
            SELECT 'campaign' AS kind, id, name, status
            FROM campaigns WHERE tenant_id=$1 AND channel_id=$2
              AND content @> jsonb_build_object('template', $3::jsonb)
@@ -112,8 +119,18 @@ export class TemplatesController {
            FROM automation_rules WHERE tenant_id=$1
              AND jsonb_path_exists(actions, 'strict $.** ? (@.type == "whatsapp_template" && @.channelId == $channel && @.template.name == $name && @.template.language == $language)',
                jsonb_build_object('channel', $2::uuid::text, 'name', $3::jsonb->>'name', 'language', $3::jsonb->>'language'), true)
+           UNION ALL
+           SELECT 'flow', id, name, status FROM flow_graphs
+           WHERE EXISTS (
+             SELECT 1 FROM jsonb_array_elements(
+               COALESCE(graph->'nodes','[]'::jsonb) ||
+               COALESCE(graph#>'{policy,businessHours,offHoursGraph,nodes}','[]'::jsonb)
+             ) AS node
+             WHERE node->>'type'='template' AND node#>>'{data,name}'=$3::jsonb->>'name'
+               AND COALESCE(NULLIF(node#>>'{data,language}',''),'ar')=$3::jsonb->>'language'
+           )
          )
-         SELECT kind, id, name, status FROM refs ORDER BY kind, name, id LIMIT 101`,
+         SELECT kind, id, name, status FROM refs ORDER BY kind, name, id, status LIMIT 101`,
         [r.user.tenantId, channelId, JSON.stringify(template)],
       );
       return { entries: result.rows.slice(0, 100), truncated: result.rows.length > 100 };

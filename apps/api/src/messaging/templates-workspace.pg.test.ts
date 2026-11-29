@@ -54,6 +54,13 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
   await pg.exec(`CREATE TABLE campaigns(id uuid DEFAULT gen_random_uuid(), tenant_id uuid, channel_id uuid, name text, status text, content jsonb);
     CREATE TABLE sequences(id uuid DEFAULT gen_random_uuid(), tenant_id uuid, channel_id uuid, name text, status text, steps jsonb);
     CREATE TABLE automation_rules(id uuid DEFAULT gen_random_uuid(), tenant_id uuid, name text, enabled boolean, actions jsonb);
+    CREATE TABLE flows(id uuid, tenant_id uuid, name text, status text, channel_ids uuid[], draft_graph jsonb, published_version_id uuid);
+    CREATE TABLE flow_versions(id uuid, flow_id uuid, tenant_id uuid, channel_ids uuid[], graph jsonb);
+    GRANT SELECT ON flows, flow_versions TO app_user;
+    INSERT INTO flows VALUES ('00000000-0000-4000-8000-000000000001','${a}','Booking bot','published',ARRAY['${channel}'::uuid],
+      '{"nodes":[{"type":"template","data":{"name":"qa_draft"}}]}','00000000-0000-4000-8000-000000000002');
+    INSERT INTO flow_versions VALUES ('00000000-0000-4000-8000-000000000002','00000000-0000-4000-8000-000000000001','${a}',ARRAY['${channel}'::uuid],
+      '{"nodes":[],"policy":{"businessHours":{"offHoursGraph":{"nodes":[{"type":"template","data":{"name":"qa_draft","language":"ar"}}]}}}}');
     GRANT SELECT ON campaigns, sequences, automation_rules TO app_user;
     INSERT INTO campaigns(tenant_id,channel_id,name,status,content) VALUES
       ('${a}','${channel}','Booking campaign','draft','{"template":{"name":"qa_draft","language":"ar","bodyParams":[]}}'),
@@ -155,8 +162,10 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     assert.equal(history.entries[1].snapshot.folder, 'Bookings');
     assert.equal(history.truncated, false);
     const references = await controller.references(owner, channel, first.id);
-    assert.deepEqual(references.entries.map(({ kind, name }) => [kind, name]), [
-      ['automation', 'Booking automation'], ['campaign', 'Booking campaign'], ['sequence', 'Booking sequence'],
+    assert.deepEqual(references.entries.map(({ kind, name, status }) => [kind, name, status]), [
+      ['automation', 'Booking automation', 'active'], ['campaign', 'Booking campaign', 'draft'],
+      ['flow', 'Booking bot', 'draft'], ['flow', 'Booking bot', 'published'],
+      ['sequence', 'Booking sequence', 'active'],
     ]);
     await assert.rejects(controller.references(other, foreign, first.id), /template not found/i);
     const usage = await controller.usage(owner, channel, first.id, '30');
