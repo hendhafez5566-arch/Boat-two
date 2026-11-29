@@ -2,6 +2,7 @@
 import { AudienceFilterSelect } from './AudienceFilterSelect';
 import styles from './campaign-configuration.module.css';
 import { useData } from './useData';
+import { SavedTextPicker } from './SavedTextPicker';
 import AudienceSummary, { Audience } from './AudienceSummary';
 import {
   RichCampaignContent,
@@ -488,6 +489,7 @@ export function CampaignComposer({
                   ))}
                 </div>
               )}
+              <SavedTextPicker disabled={busy} onSelect={next=>{if(!text.trim()||window.confirm(t('استبدال نص الرسالة الحالي؟','Replace the current message text?')))setText(next)}}/>
               <RichCampaignContent
                 value={{ ...rich, text }}
                 onChange={(value) => {
