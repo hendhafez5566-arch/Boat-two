@@ -195,6 +195,28 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
         .status,
       'DRAFT',
     );
+    const copyHistory = await controller.history(owner, channel, copy.id);
+    const original = copyHistory.entries.find(entry => entry.action === 'created')!;
+    const archived = copyHistory.entries.find(entry => entry.snapshot.status === 'ARCHIVED')!;
+    await controller.edit(owner, channel, copy.id, {
+      revision: 3,
+      draft: { ...draft, name: 'qa_draft_copy', body: 'Updated {{1}}', examples: ['Updated'] },
+    });
+    await controller.organize(owner, channel, copy.id, organization);
+    await assert.rejects(controller.restoreVersion(other, channel, copy.id, original.id, { revision: 4 }), /channel not found/i);
+    await assert.rejects(controller.restoreVersion(owner, channel, first.id, original.id, { revision: 2 }), /no longer available/i);
+    await assert.rejects(controller.restoreVersion(owner, channel, copy.id, archived.id, { revision: 4 }), /no longer available/i);
+    await assert.rejects(controller.restoreVersion(owner, channel, copy.id, original.id, { revision: 3 }), /no longer available/i);
+    assert.deepEqual(await controller.restoreVersion(owner, channel, copy.id, original.id, { revision: 4 }), {
+      id: copy.id, revision: 5,
+    });
+    const restoredDraft = (await controller.list(owner, channel)).find(row => row.id === copy.id);
+    assert.equal(restoredDraft.body, draft.body);
+    assert.deepEqual(restoredDraft.examples, draft.examples);
+    assert.equal(restoredDraft.components[0].text, draft.body);
+    assert.equal(restoredDraft.folder, organization.folder);
+    assert.equal(restoredDraft.status, 'DRAFT');
+    assert.equal((await controller.history(owner, channel, copy.id)).entries[0].snapshot.body, draft.body);
     const sync = await controller.sync(owner, channel);
     const providerCall = calls.find(call => call.url.includes('fields='));
     assert.match(new URL(providerCall!.url).searchParams.get('fields')!, /quality_score/);

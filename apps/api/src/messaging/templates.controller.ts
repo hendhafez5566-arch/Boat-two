@@ -85,6 +85,32 @@ export class TemplatesController {
       return { entries: result.rows.slice(0, 100), truncated: result.rows.length > 100 };
     });
   }
+  @Post(':id/history/:versionId/restore')
+  async restoreVersion(
+    @Req() r: AuthedRequest,
+    @Param('channelId', ParseUUIDPipe) channelId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('versionId', ParseUUIDPipe) versionId: string,
+    @Body() input: unknown,
+  ) {
+    await this.channel(r, channelId);
+    const { revision } = parse(z.object({ revision: z.number().int().positive() }).strict(), input);
+    const result = await this.db.withTenant(r.user.tenantId, (c) => c.query(
+      `UPDATE whatsapp_templates AS draft
+         SET body=h.snapshot->>'body', category=h.snapshot->>'category',
+             examples=h.snapshot->'examples', components=h.snapshot->'components',
+             revision=draft.revision+1, updated_at=now()
+        FROM whatsapp_template_history AS h
+        WHERE draft.id=$1 AND draft.channel_id=$2 AND draft.tenant_id=$3 AND draft.revision=$4
+          AND draft.status='DRAFT' AND draft.provider_id IS NULL
+          AND h.id=$5 AND h.template_id=draft.id AND h.tenant_id=draft.tenant_id
+          AND h.snapshot->>'status'='DRAFT' AND h.snapshot->>'language'=draft.language
+        RETURNING draft.id, draft.revision`,
+      [id, channelId, r.user.tenantId, revision, versionId],
+    ));
+    if (!result.rowCount) throw new ConflictException('Draft or historical version is no longer available');
+    return result.rows[0];
+  }
   @Get(':id/references')
   async references(
     @Req() r: AuthedRequest,

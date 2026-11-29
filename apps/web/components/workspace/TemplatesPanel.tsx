@@ -638,10 +638,20 @@ export default function Templates({
         path={path + '/' + usageTemplate.id + '/usage'}
         onClose={() => setUsageTemplate(undefined)}
       />}
-      <TemplateHistoryDialog
-        template={historyTemplate ? { name: historyTemplate.name, path: path + '/' + historyTemplate.id + '/history' } : undefined}
+      {historyTemplate && <TemplateHistoryDialog
+        key={historyTemplate.id}
+        template={{
+          name: historyTemplate.name,
+          path: path + '/' + historyTemplate.id + '/history',
+          language: historyTemplate.language,
+          revision: historyTemplate.status === 'DRAFT' ? historyTemplate.revision : undefined,
+        }}
         onClose={() => setHistoryTemplate(undefined)}
-      />
+        onRestored={revision => {
+          setHistoryTemplate(row => row ? { ...row, revision } : row);
+          void data.reload();
+        }}
+      />}
       <Dialog open={!!organization} title={t('تنظيم القالب', 'Organize template')}
         onClose={() => { if (!lock.current) { setOrganization(undefined); setError(''); } }}>
         {organization && <form className="stack" onSubmit={async e => {
