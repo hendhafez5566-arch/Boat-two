@@ -14,7 +14,7 @@ import { MetaAdapter } from './adapters/meta.adapter';
 import { WhatsAppAdapter } from './adapters/whatsapp.adapter';
 import { TelegramAdapter } from './adapters/telegram.adapter';
 import { ProviderError, sendWithTyping } from './adapters/adapter';
-import { previewBotDeliveryAllowed, previewAgentDeliveryAllowed, previewWhatsAppConversationsAllowed } from './preview-bot-delivery';
+import { previewBotDeliveryAllowed, previewAgentDeliveryAllowed, previewWhatsAppConversationsAllowed, previewInboxTemplateAllowed } from './preview-bot-delivery';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 @Injectable()
 export class OutboundService implements OnModuleInit, OnModuleDestroy {
@@ -127,7 +127,22 @@ export class OutboundService implements OnModuleInit, OnModuleDestroy {
               return null;
             }
           }
+          const previewTemplateAllowed = env.EXTERNAL_DELIVERY_ENABLED !== 'true' && !marketing
+            && message?.channel_type === 'whatsapp' && message.sender_type === 'agent'
+            && !message.flow_id && message.content.template
+            && previewInboxTemplateAllowed(message.channel_id, process.env, Date.now(), message.created_at)
+            && !!(await c.query(
+              `SELECT 1 FROM conversations cv JOIN contacts ct ON ct.id=cv.contact_id
+               JOIN contact_consents s ON s.contact_id=cv.contact_id AND s.channel_id=cv.channel_id
+               JOIN whatsapp_templates t ON t.channel_id=cv.channel_id
+               WHERE cv.id=$1 AND s.status='opted_in' AND ct.archived_at IS NULL AND ct.merged_into_id IS NULL
+                 AND t.name=$2 AND t.language=$3 AND t.category='UTILITY' AND t.status='APPROVED'
+                 AND t.supported AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(t.components) part
+                   WHERE part->>'type' NOT IN ('BODY','FOOTER'))`,
+              [message.conversation_id, message.content.template.name, message.content.template.language],
+            )).rowCount;
           const previewDeliveryAllowed =
+            previewTemplateAllowed ||
             previewBotDeliveryAllowed(message, !!marketing) ||
             previewAgentDeliveryAllowed(message, !!marketing) ||
             previewWhatsAppConversationsAllowed(message, !!marketing);

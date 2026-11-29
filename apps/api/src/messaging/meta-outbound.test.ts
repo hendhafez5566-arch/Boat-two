@@ -109,7 +109,8 @@ test('scoped agent preview send reaches WhatsApp while other chats fail visibly 
   const oldFlag = env.EXTERNAL_DELIVERY_ENABLED;
   const keys = ['BOAT_PREVIEW_ONLY', 'WHATSAPP_PREVIEW_BOT_ENABLED',
     'WHATSAPP_PREVIEW_BOT_CHANNEL_ID', 'WHATSAPP_PREVIEW_BOT_CONVERSATION_ID',
-    'WHATSAPP_PREVIEW_BOT_AFTER'] as const;
+    'WHATSAPP_PREVIEW_BOT_AFTER', 'WHATSAPP_PREVIEW_TEMPLATE_CHANNEL_ID',
+    'WHATSAPP_PREVIEW_INBOX_TEMPLATES_AFTER'] as const;
   const previous = Object.fromEntries(keys.map((key) => [key, process.env[key]]));
   env.EXTERNAL_DELIVERY_ENABLED = 'false';
   Object.assign(process.env, {
@@ -118,9 +119,11 @@ test('scoped agent preview send reaches WhatsApp while other chats fail visibly 
     WHATSAPP_PREVIEW_BOT_CHANNEL_ID: 'synthetic-channel',
     WHATSAPP_PREVIEW_BOT_CONVERSATION_ID: 'own-qa-conversation',
     WHATSAPP_PREVIEW_BOT_AFTER: new Date(Date.now() - 60_000).toISOString(),
+    WHATSAPP_PREVIEW_TEMPLATE_CHANNEL_ID: 'synthetic-channel',
+    WHATSAPP_PREVIEW_INBOX_TEMPLATES_AFTER: new Date(Date.now() - 60_000).toISOString(),
   });
   try {
-    const execute = async (conversationId: string) => {
+    const execute = async (conversationId: string, template = false, eligible = false) => {
       const writes: { sql: string; params: unknown[] }[] = [];
       const events: Array<{ type: string; payload: any }> = [];
       let sends = 0;
@@ -135,7 +138,7 @@ test('scoped agent preview send reaches WhatsApp while other chats fail visibly 
         last_inbound_at: now,
         sender_type: 'agent',
         flow_id: null,
-        content: { text: 'QA ONLY' },
+        content: template ? { template: { name: 'bill', language: 'ar', bodyParams: [] } } : { text: 'QA ONLY' },
       };
       const db = {
         query: async () => ({ rows: [{ id: 'synthetic-job', tenant_id: 'synthetic-tenant' }] }),
@@ -146,6 +149,10 @@ test('scoped agent preview send reaches WhatsApp while other chats fail visibly 
             };
             if (sql.startsWith('SELECT m.*')) return { rows: [message] };
             if (sql.includes('FROM campaign_recipients')) return { rows: [] };
+            if (sql.includes('JOIN contact_consents s')) return { rowCount: eligible ? 1 : 0, rows: [] };
+            if (sql.startsWith('SELECT body,category,components')) return {
+              rows: [{ body: 'Your bill', category: 'UTILITY', components: [{ type: 'BODY', text: 'Your bill' }] }],
+            };
             if (sql.startsWith('UPDATE ')) {
               writes.push({ sql, params });
               return { rowCount: 1, rows: [] };
@@ -179,6 +186,8 @@ test('scoped agent preview send reaches WhatsApp while other chats fail visibly 
     assert.ok(other.writes.some((x) => x.sql.includes("outbound_jobs SET status='blocked'")));
     assert.ok(other.writes.some((x) => x.sql.includes("messages SET status='failed'") && x.params[1] === 'EXTERNAL_DELIVERY_DISABLED'));
     assert.ok(other.events.some((x) => x.type === 'message.status' && x.payload.status === 'failed'));
+    assert.equal((await execute('different-customer', true, true)).sends, 1);
+    assert.equal((await execute('different-customer', true, false)).sends, 0);
   } finally {
     env.EXTERNAL_DELIVERY_ENABLED = oldFlag;
     for (const key of keys) {

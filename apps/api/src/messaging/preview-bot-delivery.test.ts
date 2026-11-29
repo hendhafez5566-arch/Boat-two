@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   previewBotDeliveryAllowed,
   previewAgentDeliveryAllowed,
+  previewInboxTemplateAllowed,
   previewWhatsAppConversationsAllowed,
   isScopedPreviewConversation,
   selectPreviewWelcomeFlow,
@@ -121,4 +122,15 @@ test('opted-in preview WhatsApp replies work across conversations but never repl
   assert.equal(previewWhatsAppConversationsAllowed({ ...bot, last_inbound_at: '2026-10-31T12:01:00Z' }, false, enabled, now), false);
   assert.equal(previewWhatsAppConversationsAllowed({ ...agent, last_inbound_at: '2026-10-30T12:01:00Z' }, false, enabled, now), true);
   assert.equal(previewWhatsAppConversationsAllowed({ ...agent, last_inbound_at: '2026-10-30T11:59:00Z' }, false, enabled, now), false);
+});
+
+test('preview inbox templates require explicit rollout, the configured channel and a fresh message', () => {
+  const rollout = { BOAT_PREVIEW_ONLY: 'true', WHATSAPP_PREVIEW_TEMPLATE_CHANNEL_ID: 'preview',
+    WHATSAPP_PREVIEW_INBOX_TEMPLATES_AFTER: new Date(now - 5 * 60_000).toISOString() };
+  assert.equal(previewInboxTemplateAllowed('preview', rollout, now, now - 60_000), true);
+  assert.equal(previewInboxTemplateAllowed('different', rollout, now), false);
+  assert.equal(previewInboxTemplateAllowed('preview', rollout, now, now - 6 * 60_000), false);
+  assert.equal(previewInboxTemplateAllowed('preview', rollout, now, now + 1), false);
+  assert.equal(previewInboxTemplateAllowed('preview', { ...rollout, BOAT_PREVIEW_ONLY: 'false' }, now), false);
+  assert.equal(previewInboxTemplateAllowed('preview', { ...rollout, WHATSAPP_PREVIEW_INBOX_TEMPLATES_AFTER: '' }, now), false);
 });

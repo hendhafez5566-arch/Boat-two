@@ -33,6 +33,7 @@ import { telegramFile } from '../messaging/adapters/telegram.adapter';
 import { GRAPH } from '../messaging/adapters/adapter';
 import { ChannelRow, ChannelsService } from '../messaging/channels.service';
 import { contentSchema } from '../messaging/message-content';
+import { previewInboxTemplateAllowed } from '../messaging/preview-bot-delivery';
 import { MessagingService } from '../messaging/messaging.service';
 import { AssignmentService } from './assignment.service';
 import { escapeLike } from './assignment';
@@ -436,6 +437,23 @@ export class InboxController {
     });
   }
 
+  private async inboxTemplateDelivery(c: PoolClient, id: string) {
+    const conversation = (await c.query(
+      `SELECT ch.id AS channel_id, EXISTS (
+         SELECT 1 FROM contact_consents s WHERE s.contact_id=cv.contact_id
+           AND s.channel_id=ch.id AND s.status='opted_in'
+       ) AS opted_in
+       FROM conversations cv JOIN channels ch ON ch.id=cv.channel_id
+       JOIN contacts ct ON ct.id=cv.contact_id
+       JOIN contact_channels cc ON cc.contact_id=cv.contact_id AND cc.channel_id=ch.id
+       WHERE cv.id=$1 AND ch.type='whatsapp' AND ch.status='active'
+         AND ct.archived_at IS NULL AND ct.merged_into_id IS NULL AND cc.blocked_at IS NULL`,
+      [id],
+    )).rows[0];
+    const scoped = !!conversation && previewInboxTemplateAllowed(conversation.channel_id);
+    return { scoped, allowed: scoped && !!conversation.opted_in };
+  }
+
   @Get('conversations/:id/templates')
   async replyTemplates(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     await this.assertConversationOwner(req, id);
@@ -452,7 +470,15 @@ export class InboxController {
           ORDER BY t.name,t.language`,
         [id],
       );
-      return { templates: result.rows, fields: result.rows.length ? await conversationTemplateFields(c, id, true) : {}, deliveryEnabled: env.EXTERNAL_DELIVERY_ENABLED === 'true' };
+      const globalDelivery = env.EXTERNAL_DELIVERY_ENABLED === 'true';
+      const preview = globalDelivery ? null : await this.inboxTemplateDelivery(c, id);
+      const templates = preview?.allowed ? result.rows.filter(row => row.category === 'UTILITY') : result.rows;
+      return {
+        templates,
+        fields: templates.length ? await conversationTemplateFields(c, id, true) : {},
+        deliveryEnabled: globalDelivery || !!preview?.allowed,
+        optInRequired: !!preview?.scoped && !preview.allowed,
+      };
     });
   }
 
@@ -465,8 +491,21 @@ export class InboxController {
     return this.db.conversation(req.user.tenantId, id, async () => {
       await this.assertConversationOwner(req, id);
       const content = parse(contentSchema, body);
-      if (content.template && env.EXTERNAL_DELIVERY_ENABLED !== 'true')
-        throw new ForbiddenException('Template delivery is disabled in this environment');
+      if (content.template && env.EXTERNAL_DELIVERY_ENABLED !== 'true') {
+        const template = content.template;
+        const allowed = await this.db.withTenant(req.user.tenantId, async c => {
+          if (!(await this.inboxTemplateDelivery(c, id)).allowed) return false;
+          const result = await c.query(
+            `SELECT 1 FROM whatsapp_templates t JOIN conversations cv ON cv.channel_id=t.channel_id
+             WHERE cv.id=$1 AND t.name=$2 AND t.language=$3 AND t.category='UTILITY' AND t.status='APPROVED'
+               AND t.supported AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(t.components) part
+                 WHERE part->>'type' NOT IN ('BODY','FOOTER'))`,
+            [id, template.name, template.language],
+          );
+          return !!result.rowCount;
+        });
+        if (!allowed) throw new ForbiddenException('Preview sending requires an approved utility template and recorded opt-in');
+      }
       const result = await this.messaging.sendOutbound({
         tenantId: req.user.tenantId,
         conversationId: id,

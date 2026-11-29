@@ -25,6 +25,7 @@ export function InboxTemplateDialog({
   const options = useData<{
     templates: ReplyTemplate[];
     deliveryEnabled: boolean;
+    optInRequired?: boolean;
     fields: Record<string, string | undefined>;
   }>(path + '/templates', {
     templates: [],
@@ -88,7 +89,9 @@ export function InboxTemplateDialog({
       title={t('قالب واتساب معتمد', 'Approved WhatsApp template')}
     >
       <div className={styles.content}><div className={styles.intro}><span className={styles.brand}><NavIcon name="whatsapp"/></span><div><strong>{t('القوالب المعتمدة لهذه القناة','Approved templates for this channel')}</strong><small>{t('اختر القالب وراجع محتواه قبل الإرسال.','Choose a template and review its contents before sending.')}</small></div></div>
-        {!options.loading&&!options.error&&!options.data.deliveryEnabled&&<div className={styles.warning} role="status"><NavIcon name="flag"/><div><strong>{t('وضع المعاينة فقط','Preview only')}</strong><p>{t('إرسال القوالب غير مفعّل في هذه البيئة. لا يتم إرسال أي رسالة من هذه النافذة حاليًا.','Template delivery is disabled in this environment. No message can be sent from this dialog right now.')}</p></div></div>}
+        {!options.loading&&!options.error&&!options.data.deliveryEnabled&&<div className={styles.warning} role="status"><NavIcon name="flag"/><div><strong>{t('وضع المعاينة فقط','Preview only')}</strong><p>{options.data.optInRequired
+          ? t('سجّل موافقة العميل على استقبال رسائل واتساب قبل إرسال قالب خدمي.', 'Record the customer’s WhatsApp opt-in before sending a utility template.')
+          : t('إرسال القوالب غير متاح لهذه المحادثة في بيئة المعاينة.', 'Template delivery is unavailable for this conversation in the preview environment.')}</p></div></div>}
         {options.loading && <p role="status">{t('جارٍ تحميل القوالب…', 'Loading templates…')}</p>}
         {options.error && <p role="alert">{options.error}</p>}
         {!options.loading && !options.error && !options.data.templates.length && (

@@ -176,3 +176,18 @@ export function selectPreviewRestartFlow<T extends {
   }
   return selectPreviewWelcomeFlow(flows, channelId);
 }
+
+/** Explicit preview rollout for fresh, manually sent utility templates on the configured channel. */
+export function previewInboxTemplateAllowed(
+  channelId: string,
+  settings: Record<string, string | undefined> = process.env,
+  now = Date.now(),
+  createdAt: Date | string | number = now,
+): boolean {
+  const cutoff = Date.parse(settings.WHATSAPP_PREVIEW_INBOX_TEMPLATES_AFTER ?? '');
+  const created = new Date(createdAt).getTime();
+  return settings.BOAT_PREVIEW_ONLY === 'true'
+    && settings.WHATSAPP_PREVIEW_TEMPLATE_CHANNEL_ID === channelId
+    && Number.isFinite(cutoff)
+    && created >= cutoff && created <= now && now - created <= 10 * 60_000;
+}
