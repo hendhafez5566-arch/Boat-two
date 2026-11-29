@@ -181,6 +181,9 @@ export function TemplateDraftForm({
   useEffect(()=>{onDirtyChange?.(dirty);},[dirty,onDirtyChange]);
   useEffect(()=>{onUploadChange?.(uploading);return()=>onUploadChange?.(false);},[uploading,onUploadChange]);
   useEffect(()=>{if(!dirty)return;const warn=(e:BeforeUnloadEvent)=>{e.preventDefault();e.returnValue='';};window.addEventListener('beforeunload',warn);return()=>window.removeEventListener('beforeunload',warn);},[dirty]);
+  function groupButtons(next: DraftButton[]) {
+    return [...next.filter(b => b.type === 'QUICK_REPLY'), ...next.filter(b => b.type !== 'QUICK_REPLY')];
+  }
   function update(index: number, next: Partial<DraftButton>) {
     setButtons(buttons.map((b, i) => (i === index ? { ...b, ...next } : b)));
   }
@@ -203,8 +206,8 @@ export function TemplateDraftForm({
     if(format==='TEXT'&&(!headerText.trim()||/\{\{|\}\}/.test(headerText.replace(/\{\{1\}\}/g,''))||(headerText.includes('{{1}}')&&!headerSample.trim())))return t('الترويسة النصية تحتاج نصًا صالحًا ومثالًا للمتغير {{1}} إن وجد.','Enter valid header text and a sample for variable {{1}} if used.');
     if(format!=='NONE'&&format!=='TEXT'&&!headerSample.trim())return t('ارفع عينة الترويسة أولًا.','Upload a header sample first.');
     if(footer&&(!footer.trim()||/\{\{|\}\}/.test(footer)))return t('التذييل نص ثابت بدون متغيرات.','Footer must be fixed text without variables.');
-    const replies=buttons.filter(b=>b.type==='QUICK_REPLY').length;
-    if((replies&&replies!==buttons.length)||buttons.filter(b=>b.type==='URL').length>2||buttons.filter(b=>b.type==='PHONE_NUMBER').length>1)return t('اختر ردودًا سريعة فقط، أو حتى رابطين وزر اتصال واحد.','Use quick replies only, or up to two URL buttons and one phone button.');
+    const groups=buttons.filter((b,i)=>i===0||(b.type==='QUICK_REPLY')!==(buttons[i-1].type==='QUICK_REPLY')).length;
+    if(groups>2||buttons.filter(b=>b.type==='URL').length>2||buttons.filter(b=>b.type==='PHONE_NUMBER').length>1)return t('اجمع الردود السريعة في مجموعة والأزرار الأخرى في مجموعة، بحد أقصى رابطين وزر اتصال واحد.','Group quick replies separately from actions, with up to two URLs and one phone button.');
     for(const b of buttons){
       if(!b.text.trim())return t('اكتب عنوانًا لكل زر.','Enter a label for every button.');
       if(b.type==='PHONE_NUMBER'&&!/^\+[0-9]{6,15}$/.test(b.phone_number||''))return t('اكتب رقم الاتصال بالصيغة الدولية.','Enter a valid international phone number.');
@@ -432,8 +435,8 @@ export function TemplateDraftForm({
         <legend>{t('الأزرار', 'Buttons')}</legend>
         <p className="muted">
           {t(
-            'استخدم ردودًا سريعة أو أزرار روابط واتصال. رابط متغير ينتهي بـ {{1}} يحتاج مثال رابط كامل.',
-            'Use quick replies or URL/phone actions. A dynamic URL ending in {{1}} needs a complete sample URL.',
+            'يمكن الجمع بين الردود السريعة والروابط والاتصال. تُجمع الردود السريعة معًا عند تعديل الأزرار. رابط متغير ينتهي بـ {{1}} يحتاج مثال رابط كامل.',
+            'Combine quick replies with URL and phone actions. Editing button types groups quick replies together. A dynamic URL ending in {{1}} needs a complete sample URL.',
           )}
         </p>
         {buttons.map((b, i) => (
@@ -444,7 +447,7 @@ export function TemplateDraftForm({
                 value={b.type}
                 onChange={(e) =>
                   setButtons(
-                    buttons.map((x, n) =>
+                    groupButtons(buttons.map((x, n) =>
                       n === i
                         ? {
                             type: e.target.value,
@@ -456,13 +459,13 @@ export function TemplateDraftForm({
                                 : {}),
                           }
                         : x,
-                    ),
+                    )),
                   )
                 }
               >
-                <option value="QUICK_REPLY" disabled={buttons.some((x,n)=>n!==i&&x.type!=='QUICK_REPLY')}>{t('رد سريع', 'Quick reply')}</option>
-                <option value="URL" disabled={buttons.some((x,n)=>n!==i&&x.type==='QUICK_REPLY')||buttons.filter((x,n)=>n!==i&&x.type==='URL').length>=2}>{t('رابط', 'URL')}</option>
-                <option value="PHONE_NUMBER" disabled={buttons.some((x,n)=>n!==i&&(x.type==='QUICK_REPLY'||x.type==='PHONE_NUMBER'))}>{t('اتصال', 'Phone')}</option>
+                <option value="QUICK_REPLY">{t('رد سريع', 'Quick reply')}</option>
+                <option value="URL" disabled={buttons.filter((x,n)=>n!==i&&x.type==='URL').length>=2}>{t('رابط', 'URL')}</option>
+                <option value="PHONE_NUMBER" disabled={buttons.some((x,n)=>n!==i&&x.type==='PHONE_NUMBER')}>{t('اتصال', 'Phone')}</option>
               </select>
             </label>
             <label className="field">
@@ -528,8 +531,8 @@ export function TemplateDraftForm({
         <button
           type="button"
           className="btn"
-          disabled={buttons.length>=10||(buttons.some(b=>b.type!=='QUICK_REPLY')&&buttons.length>=3)}
-          onClick={()=>setButtons([...buttons,{type:buttons.some(b=>b.type!=='QUICK_REPLY')?(buttons.filter(b=>b.type==='URL').length<2?'URL':'PHONE_NUMBER'):'QUICK_REPLY',text:'',...(buttons.some(b=>b.type!=='QUICK_REPLY')?(buttons.filter(b=>b.type==='URL').length<2?{url:''}:{phone_number:''}):{})}])}
+          disabled={buttons.length>=10}
+          onClick={()=>setButtons(groupButtons([...buttons,{type:'QUICK_REPLY',text:''}]))}
         >
           <NavIcon name="plus"/>{t('إضافة زر', 'Add button')} · {buttons.length}/10
         </button>

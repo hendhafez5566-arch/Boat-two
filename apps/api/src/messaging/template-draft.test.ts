@@ -76,10 +76,23 @@ test('draft authoring rejects missing/wrong samples, unsupported components and 
       buttons: [
         { type: 'QUICK_REPLY', text: 'Yes' },
         { type: 'PHONE_NUMBER', text: 'Call', phone_number: '+1234567890' },
+        { type: 'QUICK_REPLY', text: 'No' },
       ],
     },
     { buttons: [{ type: 'OTP', text: 'Copy' }] },
     { extra: 'silently stripped?' },
   ])
     assert.throws(() => parseTemplateDraft({ ...base, ...change }));
+});
+
+test('draft authoring permits grouped quick replies and call-to-action buttons in both orders', () => {
+  const reply = { type: 'QUICK_REPLY', text: 'Confirm' };
+  const phone = { type: 'PHONE_NUMBER', text: 'Call', phone_number: '+1234567890' };
+  const url = { type: 'URL', text: 'View', url: 'https://example.test/order' };
+  for (const buttons of [[reply, phone, url], [phone, url, reply]]) {
+    assert.deepEqual(parseTemplateDraft({ ...base, buttons }).components.at(-1), { type: 'BUTTONS', buttons });
+  }
+  assert.throws(() => parseTemplateDraft({ ...base, buttons: [reply, url, reply] }));
+  assert.throws(() => parseTemplateDraft({ ...base, buttons: [reply, phone, phone] }));
+  assert.throws(() => parseTemplateDraft({ ...base, buttons: [reply, url, url, url] }));
 });

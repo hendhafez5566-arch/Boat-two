@@ -73,15 +73,15 @@ export function parseTemplateDraft(input: unknown) {
     variableCount(b.header.text) !== (b.header.example?.header_text.length ?? 0)
   )
     throw new BadRequestException('Provide one example per HEADER variable');
-  // Supported Meta authoring limits: at most two URLs and one phone, no mixed quick replies/CTAs.
-  const replies = b.buttons.filter((x) => x.type === 'QUICK_REPLY').length;
+  // Quick replies and call-to-action buttons must each form a contiguous group.
+  const groups = b.buttons.filter((button, i) => i === 0 || (button.type === 'QUICK_REPLY') !== (b.buttons[i - 1].type === 'QUICK_REPLY')).length;
   if (
-    (replies && replies !== b.buttons.length) ||
+    groups > 2 ||
     b.buttons.filter((x) => x.type === 'URL').length > 2 ||
     b.buttons.filter((x) => x.type === 'PHONE_NUMBER').length > 1
   )
     throw new BadRequestException(
-      'Use quick replies or at most two URL buttons and one phone button',
+      'Group quick replies and actions separately; use at most two URL buttons and one phone button',
     );
   for (const bt of b.buttons)
     if (bt.type === 'URL') {
