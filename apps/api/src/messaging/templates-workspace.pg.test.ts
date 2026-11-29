@@ -141,6 +141,11 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     assert.equal(history.entries[0].snapshot.body, 'تم تأكيد الحجز {{1}}.');
     assert.equal(history.entries[1].snapshot.folder, 'Bookings');
     assert.equal(history.truncated, false);
+    const usage = await controller.usage(owner, channel, first.id, '30');
+    assert.equal(usage.rows.length, 1);
+    assert.deepEqual({ ...usage.rows[0], day: undefined },
+      { day: undefined, total: 2, queued: 0, sent: 1, delivered: 1, read: 1, failed: 1 });
+    await assert.rejects(controller.usage(other, foreign, first.id, '30'), /template not found/i);
     await assert.rejects(controller.history(other, foreign, first.id), /template not found/i);
     const copy = await controller.create(owner, channel, { ...draft, name: 'qa_draft_copy' });
     await controller.archive(owner, channel, copy.id, { revision: 1 });

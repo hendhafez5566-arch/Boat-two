@@ -27,6 +27,15 @@ import { DatabaseService } from '../database/database.service';
 import { env } from '../config/env';
 import { ChannelsService } from './channels.service';
 import { GRAPH, graphPost } from './adapters/adapter';
+const templateDeliveryCounts = `
+          count(*)::int AS total,
+          count(*) FILTER(WHERE status='queued')::int AS queued,
+          count(*) FILTER(WHERE status IN ('sent','delivered','read'))::int AS sent,
+          count(*) FILTER(WHERE status IN ('delivered','read'))::int AS delivered,
+          count(*) FILTER(WHERE status='read')::int AS read,
+          count(*) FILTER(WHERE status='failed')::int AS failed
+`;
+
 @Controller('channels/:channelId/templates')
 @Roles('owner', 'admin')
 export class TemplatesController {
@@ -76,6 +85,33 @@ export class TemplatesController {
       return { entries: result.rows.slice(0, 100), truncated: result.rows.length > 100 };
     });
   }
+  @Get(':id/usage')
+  async usage(
+    @Req() r: AuthedRequest,
+    @Param('channelId', ParseUUIDPipe) channelId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Query('days') rawDays: unknown,
+  ) {
+    await this.channel(r, channelId);
+    const days = parse(z.coerce.number().int().min(1).max(90).default(30), rawDays);
+    return this.db.withTenant(r.user.tenantId, async (c) => {
+      const template = (await c.query(
+        'SELECT name, language FROM whatsapp_templates WHERE id=$1 AND channel_id=$2',
+        [id, channelId],
+      )).rows[0];
+      if (!template) throw new NotFoundException('Template not found');
+      const result = await c.query(
+        `SELECT (created_at AT TIME ZONE 'UTC')::date::text AS day, ${templateDeliveryCounts}
+         FROM messages
+         WHERE tenant_id=$1 AND channel_id=$2 AND direction='out' AND NOT is_internal
+           AND content->'template'->>'name'=$3 AND content->'template'->>'language'=$4
+           AND created_at >= now()-($5::int * interval '1 day')
+         GROUP BY 1 ORDER BY 1 DESC`,
+        [r.user.tenantId, channelId, template.name, template.language, days],
+      );
+      return { days, rows: result.rows };
+    });
+  }
   @Get('analytics') async analytics(
     @Req() r: AuthedRequest,
     @Param('channelId', ParseUUIDPipe) id: string,
@@ -86,12 +122,7 @@ export class TemplatesController {
     return this.db.withTenant(r.user.tenantId, async (c) => {
       const result = await c.query(
         `SELECT content->'template'->>'name' AS name,content->'template'->>'language' AS language,
-          count(*)::int AS total,
-          count(*) FILTER(WHERE status='queued')::int AS queued,
-          count(*) FILTER(WHERE status IN ('sent','delivered','read'))::int AS sent,
-          count(*) FILTER(WHERE status IN ('delivered','read'))::int AS delivered,
-          count(*) FILTER(WHERE status='read')::int AS read,
-          count(*) FILTER(WHERE status='failed')::int AS failed
+          ${templateDeliveryCounts}
         FROM messages WHERE tenant_id=$1 AND channel_id=$2 AND direction='out' AND NOT is_internal
           AND created_at >= now()-($3::int * interval '1 day')
           AND content->'template'->>'name' IS NOT NULL
