@@ -32,6 +32,7 @@ export default function Templates({
   const [page, setPage] = useState(1);
   const [syncCount, setSyncCount] = useState<{
     synced?: number;
+    unchanged?: number;
     skippedDrafts?: number;
     moreAvailable?: boolean;
     nextCursor?: string | null;
@@ -107,7 +108,7 @@ export default function Templates({
     setSaved(null);
     try {
       const result = await api<
-        TemplateRow & { synced?: number; skippedDrafts?: number; moreAvailable?: boolean; nextCursor?: string | null }
+        TemplateRow & { synced?: number; unchanged?: number; skippedDrafts?: number; moreAvailable?: boolean; nextCursor?: string | null }
       >(url, {
         method,
         body: body ? JSON.stringify(body) : undefined,
@@ -276,8 +277,8 @@ export default function Templates({
         <p className="notice" role="status">
           {saved === 'sync'
             ? t(
-                `تمت مزامنة ${syncCount.synced ?? 0} قالب.`,
-                `Synced ${syncCount.synced ?? 0} templates.`,
+                `تمت إضافة أو تحديث ${syncCount.synced ?? 0} قالب. قوالب مطابقة بالفعل: ${syncCount.unchanged ?? 0}.`,
+                `Added or updated ${syncCount.synced ?? 0} templates. Already up to date: ${syncCount.unchanged ?? 0}.`,
               )
             : saved === 'submit'
               ? t('تم تقديم القالب للمراجعة.', 'Template submitted for review.')

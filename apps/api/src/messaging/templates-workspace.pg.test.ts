@@ -98,6 +98,7 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     body: 'حجز {{1}} مؤكد.',
     examples: ['QA-47'],
   };
+  let providerQuality = 'RED';
   const calls: Array<{ url: string; headers?: HeadersInit }> = [];
   t.mock.method(globalThis, 'fetch', async (input: string, init?: RequestInit) => {
     calls.push({ url: String(input), headers: init?.headers });
@@ -128,7 +129,7 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
           category: 'UTILITY',
           status: 'REJECTED',
           rejected_reason: 'Synthetic reason',
-          quality_score: { score: 'RED' },
+          quality_score: { score: providerQuality },
           components: [{ type: 'BODY', text: 'Provider text' }],
         },
       ],
@@ -195,12 +196,23 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
       ).error,
       'Synthetic reason',
     );
+    const repeated = await controller.sync(owner, channel);
+    assert.deepEqual(repeated, { synced: 0, skippedDrafts: 1, unchanged: 1, moreAvailable: false, nextCursor: null });
+    const afterRepeat = (await controller.list(owner, channel)).find(row => row.id === rejected.id);
+    assert.equal(afterRepeat.revision, rejected.revision);
+    assert.deepEqual(afterRepeat.updated_at, rejected.updated_at);
+    providerQuality = 'YELLOW';
+    const changed = await controller.sync(owner, channel);
+    assert.equal(changed.synced, 1);
+    const afterChange = (await controller.list(owner, channel)).find(row => row.id === rejected.id);
+    assert.equal(afterChange.quality_score, 'YELLOW');
+    assert.equal(afterChange.revision, rejected.revision + 1);
     await controller.submit(owner, channel, first.id);
     await assert.rejects(controller.submit(owner, channel, first.id), /already submitted/);
     await assert.rejects(controller.archive(owner, channel, first.id, { revision: 3 }), /changed/);
-    assert.equal(calls.filter((call) => call.url.includes('/message_templates')).length, 2);
+    assert.equal(calls.filter((call) => call.url.includes('/message_templates')).length, 4);
     const continued = await controller.sync(owner, channel, 'qa-start');
-    assert.deepEqual(continued, { synced: 0, skippedDrafts: 0, moreAvailable: false, nextCursor: null });
+    assert.deepEqual(continued, { synced: 0, skippedDrafts: 0, unchanged: 0, moreAvailable: false, nextCursor: null });
     assert.deepEqual(calls.slice(-2).map(call => new URL(call.url).searchParams.get('after')), ['qa-start', 'qa-end']);
     await assert.rejects(
       controller.uploadMedia(owner, channel, 'IMAGE', {

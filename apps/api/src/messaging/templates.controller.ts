@@ -427,6 +427,7 @@ export class TemplatesController {
     let hasNext = true;
     let count = 0;
     let skippedDrafts = 0;
+    let unchanged = 0;
     for (let page = 0; page < 20 && hasNext; page++) {
       const query = new URLSearchParams({ limit: '100', fields });
       if (nextCursor) {
@@ -470,14 +471,18 @@ export class TemplatesController {
         const quality = score === 'GREEN' || score === 'YELLOW' || score === 'RED' || score === 'UNKNOWN'
           ? score
           : null;
-        const result = await this.db.withTenant(r.user.tenantId, (c) =>
-          c.query(
+        const outcome = await this.db.withTenant(r.user.tenantId, async (c) => {
+          const result = await c.query(
             `INSERT INTO whatsapp_templates(tenant_id,channel_id,name,language,category,body,status,provider_id,supported,components,examples,error,quality_score)
              VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13)
              ON CONFLICT(channel_id,name,language) DO UPDATE
                 SET status=$7,provider_id=$8,body=$6,supported=$9,components=$10,category=$5,examples=$11,error=$12,quality_score=$13,
                     revision=whatsapp_templates.revision+1,updated_at=now()
-              WHERE whatsapp_templates.status NOT IN ('DRAFT','ARCHIVED')`,
+              WHERE whatsapp_templates.status NOT IN ('DRAFT','ARCHIVED')
+                AND (whatsapp_templates.status, whatsapp_templates.provider_id, whatsapp_templates.body,
+                     whatsapp_templates.supported, whatsapp_templates.components::jsonb, whatsapp_templates.category,
+                     whatsapp_templates.examples::jsonb, whatsapp_templates.error, whatsapp_templates.quality_score)
+                    IS DISTINCT FROM ($7,$8,$6,$9,$10::jsonb,$5,$11::jsonb,$12,$13)`,
             [
               r.user.tenantId,
               id,
@@ -493,10 +498,18 @@ export class TemplatesController {
               reason,
               quality,
             ],
-          ),
-        );
-        if (result.rowCount) count++;
-        else skippedDrafts++;
+          );
+          if (result.rowCount) return 'synced';
+          const existing = await c.query<{ status: string }>(
+            'SELECT status FROM whatsapp_templates WHERE channel_id=$1 AND name=$2 AND language=$3',
+            [id, template.name, template.language],
+          );
+          const status = existing.rows[0]?.status;
+          return status === 'DRAFT' || status === 'ARCHIVED' ? 'preserved' : 'unchanged';
+        });
+        if (outcome === 'synced') count++;
+        else if (outcome === 'preserved') skippedDrafts++;
+        else unchanged++;
       }
       nextCursor = data.paging?.next ? data.paging.cursors?.after : undefined;
       if (nextCursor && visited.has(nextCursor)) {
@@ -504,7 +517,7 @@ export class TemplatesController {
       }
       hasNext = !!nextCursor;
     }
-    return { synced: count, skippedDrafts, moreAvailable: hasNext, nextCursor: nextCursor ?? null };
+    return { synced: count, skippedDrafts, unchanged, moreAvailable: hasNext, nextCursor: nextCursor ?? null };
   }
   @Post(':id/submit') async submit(
     @Req() r: AuthedRequest,
