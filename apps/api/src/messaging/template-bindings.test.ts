@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { PoolClient } from 'pg';
 import { resolveTemplateBody, validateTemplateBindings } from './template-bindings';
 
-function fixture(orders: { id: string; status: string }[]) {
+function fixture(orders: { id: string; status: string }[], attributes: Record<string, unknown> = {}) {
   const queries: unknown[][] = [];
   const client = {
     query: async (_sql: string, params: unknown[]) => {
@@ -14,6 +14,7 @@ function fixture(orders: { id: string; status: string }[]) {
             ? [
                 {
                   name: 'QA Guest',
+                  attributes,
                   contact_id: 'contact',
                   channel_id: 'channel',
                   tenant_id: 'tenant',
@@ -58,4 +59,22 @@ test('literal parameters do not query customer records', async () => {
   const { client, queries } = fixture([]);
   assert.deepEqual(await resolveTemplateBody(client, 'conversation', ['QA-1400']), ['QA-1400']);
   assert.equal(queries.length, 0);
+});
+
+test('company-defined CRM fields resolve separately for each recipient', async () => {
+  const template = ['{{contact.name}}', '{{contact.field:field_637573746f6d}}'];
+  const alice = fixture([], { field_637573746f6d: 'Alpha' });
+  const bob = fixture([], { field_637573746f6d: 'Beta' });
+  assert.deepEqual(await resolveTemplateBody(alice.client, 'conversation-a', template), ['QA Guest', 'Alpha']);
+  assert.deepEqual(await resolveTemplateBody(bob.client, 'conversation-b', template), ['QA Guest', 'Beta']);
+  assert.equal(alice.queries.length, 1);
+  assert.equal(bob.queries.length, 1);
+});
+test('missing, null, or object custom attributes fail closed instead of sending bad data', async () => {
+  const template = ['{{contact.field:field_test}}'];
+  for (const attrs of [{}, { field_test: null }, { field_test: { secret: true } }, { field_test: ' ' }]) {
+    await assert.rejects(resolveTemplateBody(fixture([], attrs).client, 'conversation', template), /Required template field/);
+  }
+  assert.throws(() => validateTemplateBindings(['{{contact.field:__proto__}}']), /supported field by itself/);
+  assert.throws(() => validateTemplateBindings(['{{contact.field:field_test}} trailing']), /supported field by itself/);
 });
