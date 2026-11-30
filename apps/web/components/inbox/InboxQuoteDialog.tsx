@@ -7,7 +7,7 @@ import styles from './inbox-dialogs.module.css';
 import { api } from '../../lib/api';
 import { productPrice } from '../../lib/product-money';
 import { useData } from '../business/useData';
-import { Dialog } from '../product/ProductUI';
+import { Button, Dialog } from '../product/ProductUI';
 import { useLocale } from '../product/locale';
 import CheckoutSelection, { checkoutSelection, type CheckoutItem } from '../workspace/CheckoutSelection';
 
@@ -106,11 +106,11 @@ export function InboxQuoteDialog({ conversationId, customer, close, insert, inte
           {products.data.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
       </label>
-      {products.loading&&<p role="status">{t('جارٍ تحميل المنتجات…','Loading products…')}</p>}{products.error && <div className={styles.warning} role="alert"><NavIcon name="flag"/><span>{products.error}</span><button type="button" className="btn" onClick={()=>void products.reload()}>{t('إعادة المحاولة','Retry')}</button></div>}
+      {products.loading&&<p role="status">{t('جارٍ تحميل المنتجات…','Loading products…')}</p>}{products.error && <div className={styles.warning} role="alert"><NavIcon name="flag"/><span>{products.error}</span><Button type="button"  onClick={()=>void products.reload()}>{t('إعادة المحاولة','Retry')}</Button></div>}
       {!products.loading && !products.error && !products.data.length && <p>{t('لا توجد منتجات مطابقة.', 'No matching products.')}</p>}
       {product && <form className="stack" key={product.id} onChange={clearQuote} onSubmit={preview}>
         <CheckoutSelection product={product} packageId={packageId} onPackage={setPackageId} />
-        <button className="btn btn-primary" disabled={busy}><NavIcon name="eye"/>{busy?t('جارٍ الحساب…','Calculating…'):t('معاينة عرض السعر', 'Preview quote')}</button>
+        <Button variant="primary" disabled={busy}><NavIcon name="eye"/>{busy?t('جارٍ الحساب…','Calculating…'):t('معاينة عرض السعر', 'Preview quote')}</Button>
       </form>}
       {error && <p role="alert">{error}</p>}
       {quote && <section className={styles.quoteResult}><h3><NavIcon name="circleCheck"/>{t('تفاصيل عرض السعر','Quote details')}</h3>
@@ -118,7 +118,7 @@ export function InboxQuoteDialog({ conversationId, customer, close, insert, inte
         <label>{t('مسودة الرسالة', 'Message draft')}<textarea rows={7} value={draft} readOnly /></label>
         {!insert && <p>{t('الرد المباشر غير متاح حاليًا. في واتساب، استخدم قالبًا معتمدًا عند انتهاء نافذة الرد.', 'Direct reply is unavailable. For WhatsApp, use an approved template after the reply window ends.')}</p>}
         <div className="form-actions">
-          {interactive && selection && <button type="button" className="btn btn-primary" disabled={busy}
+          {interactive && selection && <Button type="button" variant="primary" disabled={busy}
             onClick={async () => {
               if (lock.current || !window.confirm(t('إرسال العرض مع زرَي التأكيد والرفض؟', 'Send the quote with confirm and decline buttons?'))) return;
               lock.current = true;
@@ -131,16 +131,16 @@ export function InboxQuoteDialog({ conversationId, customer, close, insert, inte
               finally { lock.current = false; setBusy(false); }
             }}>
             {t('إرسال عرض تفاعلي', 'Send interactive quote')}
-          </button>}
-          {insert && <button type="button" className="btn btn-primary" onClick={() => insert(draft)}><NavIcon name="chat"/>{t('إضافة إلى مسودة الرد', 'Add to reply draft')}</button>}
-          <button type="button" className="btn" onClick={async () => {
+          </Button>}
+          {insert && <Button type="button" variant="primary" onClick={() => insert(draft)}><NavIcon name="chat"/>{t('إضافة إلى مسودة الرد', 'Add to reply draft')}</Button>}
+          <Button type="button"  onClick={async () => {
             try {
               await navigator.clipboard.writeText(draft);
               setCopied(true);
             } catch {
               setError(t('تعذر النسخ. يمكنك تحديد نص المسودة ونسخه.', 'Copy failed. Select the draft text to copy it.'));
             }
-          }}><NavIcon name={copied?'check':'copy'}/>{copied ? t('تم النسخ', 'Copied') : t('نسخ المسودة', 'Copy draft')}</button>
+          }}><NavIcon name={copied?'check':'copy'}/>{copied ? t('تم النسخ', 'Copied') : t('نسخ المسودة', 'Copy draft')}</Button>
         </div>
       </section>}
     </div>
