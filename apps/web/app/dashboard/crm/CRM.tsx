@@ -14,7 +14,7 @@ import { NavIcon } from '../../../components/product/NavIcon';
 import SubscriberProfile from '../../../components/business/SubscriberProfile';
 import styles from '../../../components/business/subscribers.module.css';
 import { useChannelContext } from '../../../components/product/useChannelContext';
-import { Dialog } from '../../../components/product/ProductUI';
+import { Button, Dialog } from '../../../components/product/ProductUI';
 import { statusLabel } from '../../../components/product/status';
 import { CrmJobs } from '../../../components/business/CrmJobs';
 import { ContactLifecycle } from '../../../components/business/ContactLifecycle';
@@ -495,9 +495,9 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
       {selected && (
         <section className={product.record} data-crm-record aria-label={t('ملف العميل', 'Customer profile')}>
           <header>
-            <button className="btn" type="button" onClick={closeRecord}>
+            <Button  type="button" onClick={closeRecord}>
               {t('العودة للعملاء', 'Back to customers')}
-            </button>
+            </Button>
           </header>
           <SubscriberProfile
             key={selected.id + recordSection}
@@ -540,8 +540,8 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                 {t('مهامي', 'My tasks')}
               </Link>
             )}
-            <button
-              className="btn btn-primary"
+            <Button
+              variant="primary"
               onClick={() => {
                 setEdit(null);
                 setContactDraft(null);
@@ -551,10 +551,10 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
             >
               <NavIcon name="plus" />
               {t('إضافة عميل', 'Add customer')}
-            </button>
+            </Button>
             <div className={styles.dropdown} data-subscriber-menu>
-              <button
-                className="btn"
+              <Button
+                
                 type="button"
                 aria-expanded={headMenu === 'manage'}
                 onClick={() => setHeadMenu(headMenu === 'manage' ? null : 'manage')}
@@ -562,7 +562,7 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                 <NavIcon name="settings" />
                 {t('إدارة', 'Manage')}
                 <NavIcon name="chevron" />
-              </button>
+              </Button>
               {headMenu === 'manage' && (
                 <div className={styles.dropdownMenu}>
                   <button
@@ -617,9 +617,9 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
         </header>
         {tab !== 'contacts' && (
           <nav className={styles.navigation}>
-            <button className="btn" onClick={() => setTab('contacts')}>
+            <Button  onClick={() => setTab('contacts')}>
               {t('العودة للعملاء', 'Back to customers')}
-            </button>
+            </Button>
             <span>{t(...(tabs.find(([key]) => key === tab)?.slice(1) as [string, string]))}</span>
           </nav>
         )}
@@ -647,12 +647,12 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
               ))}
             </fieldset>
             {exportError && <p role="alert">{exportError}</p>}
-            <button type="submit" className="btn" disabled={exporting || !exportFields.length}>
+            <Button type="submit"  disabled={exporting || !exportFields.length}>
               {exporting ? t('جارٍ التصدير…', 'Exporting…') : t('تنزيل CSV', 'Download CSV')}
-            </button>
+            </Button>
             {canManage&&<section className="stack">
               <p className="muted">{t('للنتائج الكبيرة حتى 50,000 عميل: أنشئ لقطة ثابتة بالفلتر الحالي. يتضمن الملف الأساسي وJSON بيانات الهوية والوسوم والحقول المخصصة وتاريخ الأرشفة؛ لا يطبق اختيار أعمدة CSV أعلاه.','For large results up to 50,000 contacts: freeze a snapshot using the current filter. The standard file and JSON include identity, tags, custom fields and archive data; the CSV column selection above does not apply.')}</p>
-              <button type="button" className="btn" disabled={exporting} onClick={()=>void queueLargeExport()}>{t('تصدير بالخلفية','Background export')}</button>
+              <Button type="button"  disabled={exporting} onClick={()=>void queueLargeExport()}>{t('تصدير بالخلفية','Background export')}</Button>
             </section>}
           </form>
         </Dialog>
@@ -692,8 +692,8 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
           <div className={design.customerToast}>
             <NavIcon name="circleCheck" />
             <span role="status">{message}</span>
-            <button className="btn" type="button" aria-label={t('إغلاق الإشعار', 'Dismiss notification')}
-              onClick={() => setMessage('')}><NavIcon name="close" /></button>
+            <Button  type="button" aria-label={t('إغلاق الإشعار', 'Dismiss notification')}
+              onClick={() => setMessage('')}><NavIcon name="close" /></Button>
           </div>
         )}
         {tab === 'contacts' &&
@@ -702,8 +702,8 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
           ) && (
             <p className="notice" role="status">
               {t('فلاتر نشطة', 'Active filters')}{' '}
-              <button
-                className="btn"
+              <Button
+                
                 onClick={() => {
                   setRouteFilters({});
                   setQuickFilter('');
@@ -711,13 +711,13 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                 }}
               >
                 {t('مسح فلاتر العرض', 'Clear view filters')}
-              </button>
+              </Button>
             </p>
           )}
         {tab === 'contacts' && (
           <>
             <section className={design.customerStats} aria-label={t('مؤشرات قاعدة العملاء ضمن صلاحياتك','Customer database metrics in your scope')}>
-              {overview.error&&<p className="notice error" role="alert">{overview.error} <button className="btn" onClick={()=>void overview.reload()}>{t('إعادة المحاولة','Retry')}</button></p>}
+              {overview.error&&<p className="notice error" role="alert">{overview.error} <Button  onClick={()=>void overview.reload()}>{t('إعادة المحاولة','Retry')}</Button></p>}
               <div className={design.metricStrip}>
                 {([
                   ['total',t('إجمالي العملاء','Total customers'),'crm',''],
@@ -813,15 +813,15 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                 </select>
               </section>
               <div className={styles.filterActions}>
-                <button className="btn" type="button" onClick={() => setToolsOpen(true)}>
+                <Button  type="button" onClick={() => setToolsOpen(true)}>
                   {t('إضافة فلتر', 'Add Filter')}
-                </button>
+                </Button>
                 <span>
                   {contacts.data.total} {t('نتيجة', 'customers')}
                 </span>
-                <button
+                <Button
                   type="button"
-                  className="btn"
+                  
                   onClick={() => {
                     applySearch('');
                     setRouteFilters({});
@@ -838,7 +838,7 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                   }}
                 >
                   {t('مسح التصفية', 'Clear All')}
-                </button>
+                </Button>
               </div>
             </div>
             <Dialog
@@ -896,24 +896,24 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                   <option value="oldest">{t('الأقدم', 'Oldest')}</option>
                   <option value="name">{t('الاسم', 'Name')}</option>
                 </select>
-                <button
-                  className="btn"
+                <Button
+                  
                   type="button"
                   aria-pressed={viewMode === 'list'}
                   onClick={() => setViewMode('list')}
                 >
                   <span className={design.viewLabel}>{t('عرض القائمة', 'List view')}</span>
                   <NavIcon name="list" />
-                </button>
-                <button
-                  className="btn"
+                </Button>
+                <Button
+                  
                   type="button"
                   aria-pressed={viewMode === 'grid'}
                   onClick={() => setViewMode('grid')}
                 >
                   <span className={design.viewLabel}>{t('عرض البطاقات', 'Card view')}</span>
                   <NavIcon name="grid" />
-                </button>
+                </Button>
               </div>
               <details className="col-picker">
                 <DisclosureSummary className="btn">{t('الأعمدة', 'Columns')}</DisclosureSummary>
@@ -1057,12 +1057,12 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                       </label>
                     ))}
                   </fieldset>
-                  <button className="btn btn-primary" disabled={busy || !bulkIds.length}>
+                  <Button variant="primary" disabled={busy || !bulkIds.length}>
                     {t('تطبيق على المحددين', 'Apply to selected')}
-                  </button>
-                  <button type="button" className="btn" onClick={() => setBulkIds([])}>
+                  </Button>
+                  <Button type="button"  onClick={() => setBulkIds([])}>
                     {t('مسح التحديد', 'Clear selection')}
-                  </button>
+                  </Button>
                 </form>
               )}
             </Dialog>
@@ -1089,19 +1089,19 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                     setBulkIds([]);
                   }}
                 />
-                <button
+                <Button
                   type="button"
-                  className="btn"
+                  
                   aria-expanded={filtersOpen}
                   aria-controls="customer-filters"
                   onClick={() => setFiltersOpen(!filtersOpen)}
                 >
                   <NavIcon name="filter" />
                   {t('التصفية', 'Filters')}
-                </button>
+                </Button>
               </div>
             )}
-<button className="btn" type="button" onClick={refresh}><NavIcon name="refresh"/>{t('تحديث','Refresh')}</button></div>
+<Button  type="button" onClick={refresh}><NavIcon name="refresh"/>{t('تحديث','Refresh')}</Button></div>
                 <div className={`${styles.listToolbar} ${design.customerToolbar}`}>
                   <label>
                     <input
@@ -1122,15 +1122,15 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                     {bulkIds.length > 0 ? `${bulkIds.length} ${t('محدد', 'selected')}` : ''}
                   </span>
                   {canManage && bulkIds.length > 0 && (
-                    <button className="btn" onClick={() => setToolsOpen(true)}>
+                    <Button  onClick={() => setToolsOpen(true)}>
                       {t('إجراءات جماعية', 'Bulk Actions')}
                       <NavIcon name="chevron" />
-                    </button>
+                    </Button>
                   )}
-                  <button className="btn" onClick={() => setToolsOpen(true)}>
+                  <Button  onClick={() => setToolsOpen(true)}>
                     {t('خيارات', 'Options')}
                     <NavIcon name="chevron" />
-                  </button>
+                  </Button>
                   <div
                     className={design.quickFilters}
                     role="group"
@@ -1143,10 +1143,10 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                       ['unassigned', t('دون مسؤول', 'Unassigned'), 'userClock'],
                       ['withoutFollowup', t('دون متابعة مفتوحة', 'No open follow-up'), 'calendar'],
                     ].map(([value, label, icon]) => (
-                      <button
+                      <Button
                         type="button"
                         key={value}
-                        className="btn"
+                        
                         aria-pressed={archiveFilter === 'active' && quickFilter === value && !stage}
                         onClick={() => {
                           setArchiveFilter('active');
@@ -1154,11 +1154,11 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                         }}
                       >
                         <NavIcon name={icon} />{label}
-                      </button>
+                      </Button>
                     ))}
-                    <button
+                    <Button
                       type="button"
-                      className="btn"
+                      
                       aria-pressed={archiveFilter === 'archived'}
                       onClick={() => {
                         chooseQuickFilter('');
@@ -1166,7 +1166,7 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                       }}
                     >
                       <NavIcon name="archive" />{t('الأرشيف', 'Archived')}
-                    </button>
+                    </Button>
                   </div>
                 </div>
                 <div className={styles.tableScroll}>
@@ -1280,9 +1280,9 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                           <td><time dateTime={c.updated_at}>{new Date(c.updated_at).toLocaleDateString()}</time></td>
                           <td>
                             <div className={styles.rowActions} data-customer-actions>
-                              <button
+                              <Button
                                 type="button"
-                                className="btn"
+                                
                                 aria-label={t('فتح ملف ', 'Open profile for ') + c.name}
                                 title={t('فتح الملف', 'Open profile')}
                                 onClick={() => {
@@ -1291,22 +1291,22 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                               >
                                 <NavIcon name="user" />
                                 <span>{t('فتح الملف', 'Open profile')}</span>
-                              </button>
+                              </Button>
                               <details data-action-menu className={design.contactActions}><DisclosureSummary className="btn"><NavIcon name="moreVertical"/>{t('المزيد','More')}</DisclosureSummary><div>
-                              <button
+                              <Button
                                 type="button"
-                                className="btn"
+                                
                                 aria-label={t('تعديل: ', 'Edit: ') + c.name}
                                 title={t('تعديل', 'Edit')}
                                 onClick={() => editContact(c)}
                               >
                                 <NavIcon name="edit" />
                                 <span>{t('تعديل', 'Edit')}</span>
-                              </button>
+                              </Button>
                               {(!c.archived_at ? canManage : workspace.data.role === 'owner') && (
-                                <button
+                                <Button
                                   type="button"
-                                  className="btn"
+                                  
                                   data-customer-remove
                                   data-permanent={Boolean(c.archived_at)}
                                   aria-label={c.archived_at ? t('حذف نهائي', 'Delete permanently') : t('أرشفة', 'Archive')}
@@ -1316,7 +1316,7 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                                 >
                                   <NavIcon name={c.archived_at ? 'trash' : 'archive'} />
                                   <span>{c.archived_at ? t('حذف نهائي', 'Delete permanently') : t('أرشفة', 'Archive')}</span>
-                                </button>
+                                </Button>
                               )}
                               </div></details>
                             </div>
@@ -1353,23 +1353,23 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                       ))}
                     </select>
                   </label>
-                  <button
-                    className="btn"
+                  <Button
+                    
                     type="button"
                     disabled={page <= 1}
                     onClick={() => setPage(page - 1)}
                   >
                     {t('السابق', 'Previous')}
-                  </button>
+                  </Button>
                   <span>{page}</span>
-                  <button
-                    className="btn"
+                  <Button
+                    
                     type="button"
                     disabled={page * pageSize >= contacts.data.total}
                     onClick={() => setPage(page + 1)}
                   >
                     {t('التالي', 'Next')}
-                  </button>
+                  </Button>
                 </footer>
               </section>
             </div>
@@ -1415,12 +1415,12 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                 )}
               </p>
               <div className="form-actions">
-                <button className="btn btn-primary" onClick={() => setConfirmClose(false)}>
+                <Button variant="primary" onClick={() => setConfirmClose(false)}>
                   {t('متابعة التعديل', 'Keep editing')}
-                </button>
-                <button className="btn" onClick={discardContact}>
+                </Button>
+                <Button  onClick={discardContact}>
                   {t('تجاهل التغييرات', 'Discard changes')}
-                </button>
+                </Button>
               </div>
             </Dialog>
           </>
@@ -1478,9 +1478,9 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                         'Also transfer open deals owned by the previous pipeline owner (includes unassigned deals if the pipeline was unassigned)',
                       )}
                     </label>
-                    <button className="btn" disabled={busy}>
+                    <Button  disabled={busy}>
                       {t('حفظ المسؤول', 'Save ownership')}
-                    </button>
+                    </Button>
                   </form>
                   <form
                     className="mt-4 space-y-3"
@@ -1516,9 +1516,9 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                       original={pipeline.stages}
                     />
                     <div className="flex flex-wrap gap-2">
-                      <button className="btn btn-primary" disabled={busy}>
+                      <Button variant="primary" disabled={busy}>
                         {t('حفظ المراحل', 'Save stages')}
-                      </button>
+                      </Button>
                       <button
                         type="button"
                         className="btn btn-secondary"
@@ -1563,9 +1563,9 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                   <input name="name" maxLength={100} required />
                 </label>
                 <PipelineStages />
-                <button className="btn btn-primary" disabled={busy}>
+                <Button variant="primary" disabled={busy}>
                   {t('إنشاء خط مبيعات', 'Create pipeline')}
-                </button>
+                </Button>
               </form>
             )}
           </>
@@ -1573,9 +1573,9 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
         {tab === 'config' && (
           <>
             <div className="form-actions">
-              {canManage && <button className="btn" onClick={() => setTab('pipeline-settings')}>
+              {canManage && <Button  onClick={() => setTab('pipeline-settings')}>
                 {t('إعداد خطوط المبيعات', 'Configure pipelines')}
-              </button>}
+              </Button>}
               <Link className="btn" href="/dashboard/automations">
                 {t('إدارة الأتمتة', 'Manage automations')}
               </Link>
@@ -1601,7 +1601,7 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
               </>
             )}
             </div><section hidden={configTab!=='fields'} className="card">
-                <div className="workbench-toolbar"><h2><NavIcon name="list"/>{t('الحقول المخصصة', 'Custom fields')}</h2>{canManage&&<button type="button" className="btn btn-primary" onClick={()=>setFieldOpen(true)}><NavIcon name="plus"/>{t('إضافة حقل','Add field')}</button>}</div>
+                <div className="workbench-toolbar"><h2><NavIcon name="list"/>{t('الحقول المخصصة', 'Custom fields')}</h2>{canManage&&<Button type="button" variant="primary" onClick={()=>setFieldOpen(true)}><NavIcon name="plus"/>{t('إضافة حقل','Add field')}</Button>}</div>
                 {fields.data.map((x) => (
                   <p className="muted" key={x.id}>
                     {x.label} ·{' '}
@@ -1638,15 +1638,15 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                     >
                       {x.name} ↗
                     </button>
-                    <button
-                      className="btn btn-danger"
+                    <Button
+                      variant="danger"
                       onClick={() =>
                         confirm(t('حذف الشريحة؟', 'Delete segment?')) &&
                         act('/crm/segments/' + x.id, undefined, 'DELETE').catch(() => {})
                       }
                     >
                       {t('حذف', 'Delete')}
-                    </button>
+                    </Button>
                   </div>
                 ))}
               </section>
@@ -1724,7 +1724,7 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
               }
             />
             </div><section hidden={configTab!=='duplicates'} className="card">
-              <div className="workbench-toolbar"><h2><NavIcon name="copy"/>{t('السجلات المكررة','Duplicate records')}</h2>{canManage&&<button type="button" className="btn" onClick={()=>setDuplicateOpen(true)}><NavIcon name="copy"/>{t('مراجعة ودمج','Review and merge')}</button>}</div>
+              <div className="workbench-toolbar"><h2><NavIcon name="copy"/>{t('السجلات المكررة','Duplicate records')}</h2>{canManage&&<Button type="button"  onClick={()=>setDuplicateOpen(true)}><NavIcon name="copy"/>{t('مراجعة ودمج','Review and merge')}</Button>}</div>
               {duplicates.data.map((x) => (
                 <p className="muted" key={x.kind + x.value}>
                   {x.kind}: {x.value} · {x.count}
@@ -1891,9 +1891,9 @@ function CustomFieldForm({
           {error}
         </p>
       )}
-      <button className="btn btn-primary" disabled={busy}>
+      <Button variant="primary" disabled={busy}>
         {busy ? t('جارٍ الحفظ…', 'Saving…') : t('حفظ الحقل', 'Save field')}
-      </button>
+      </Button>
     </form>
   );
 }
