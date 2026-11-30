@@ -245,6 +245,8 @@ export class TemplatesController {
       state: ready ? 'ready' : 'account_required',
       mediaUpload: ready && /^\d+$/.test(env.META_APP_ID || ''),
       lastAutomaticSyncAt: channel.template_sync_completed_at ?? null,
+      lastManualSyncAt: channel.settings?.lastManualTemplateSyncAt ?? null,
+      nextAutomaticSyncAt: ready && channel.status === 'active' ? channel.template_sync_due_at ?? null : null,
       automaticSyncRetryAt: ready && channel.status === 'active' && channel.template_sync_failed_at
         ? channel.template_sync_due_at
         : null,
@@ -550,7 +552,19 @@ export class TemplatesController {
     if (!creds.wabaId)
       throw new BadRequestException('Reconnect this channel with its WhatsApp Business Account ID');
     const initialCursor = parse(z.string().min(1).max(4096).optional(), cursor);
-    return syncWhatsAppTemplates(this.db, r.user.tenantId, id, creds, initialCursor);
+    const result = await syncWhatsAppTemplates(this.db, r.user.tenantId, id, creds, initialCursor);
+    // Only a successfully completed provider sync advances the durable manual timestamp.
+    // Partial pages and failed requests must not appear as a complete synchronization.
+    if (result.moreAvailable) return { ...result, lastManualSyncAt: null };
+    const updated = await this.db.withTenant(r.user.tenantId, c => c.query(
+      `UPDATE channels SET settings=jsonb_set(COALESCE(settings,'{}'::jsonb),'{lastManualTemplateSyncAt}',to_jsonb(clock_timestamp()),true)
+       WHERE id=$1 AND tenant_id=$2 AND type='whatsapp' AND credentials_enc IS NOT DISTINCT FROM $3
+       RETURNING settings->>'lastManualTemplateSyncAt' AS synced_at`,
+      [id,r.user.tenantId,ch.credentials_enc],
+    ));
+    if (!updated.rowCount) throw new ConflictException('WhatsApp channel changed during synchronization');
+    return { ...result, lastManualSyncAt: updated.rows[0].synced_at };
+
   }
   @Post(':id/submit') async submit(
     @Req() r: AuthedRequest,
