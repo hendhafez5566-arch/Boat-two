@@ -5,7 +5,7 @@ import { api } from '../../../../lib/api';
 import { useData } from '../../../../components/business/useData';
 import { useLocale } from '../../../../components/product/locale';
 import { NavIcon } from '../../../../components/product/NavIcon';
-import { Button, Dialog, EmptyState, Feedback } from '../../../../components/product/ProductUI';
+import { LoadingState, SearchInput, Button, Dialog, EmptyState, Feedback } from '../../../../components/product/ProductUI';
 import styles from './lists.module.css';
 
 type Member = { id: string; name: string; email: string | null; phone: string | null };
@@ -120,14 +120,14 @@ export default function ContactLists() {
       <header className="page-heading">
         <div>
           <h1>{t('قوائم العملاء', 'Customer lists')}</h1><p>{t('أنشئ مجموعات ثابتة ونظّم أعضاء كل قائمة','Create fixed audiences and manage their members')}</p>
-        </div><button type="button" className="btn btn-primary" onClick={()=>{setError('');setCreateOpen(true);}}><NavIcon name="plus"/>{t('قائمة جديدة','New list')}</button>
+        </div><Button type="button" variant="primary" onClick={()=>{setError('');setCreateOpen(true);}}><NavIcon name="plus"/>{t('قائمة جديدة','New list')}</Button>
       </header>
 
       {(error || lists.error) && <Feedback error>{error || lists.error}</Feedback>}
       {message && <Feedback>{message}</Feedback>}
 
       <div className={styles.workspace}>
-        <aside className={`card ${styles.listIndex}`}><h2><NavIcon name="list"/>{t('القوائم','Lists')} · {lists.data.length}</h2><input type="search" value={listQuery} onChange={e=>setListQuery(e.target.value)} placeholder={t('بحث عن قائمة','Search lists')} aria-label={t('بحث القوائم','Search lists')}/>{lists.loading&&<p role="status">{t('جارٍ التحميل…','Loading…')}</p>}{lists.data.filter(l=>l.name.toLowerCase().includes(listQuery.toLowerCase().trim())).map(l=><button key={l.id} type="button" aria-pressed={selected===l.id} disabled={busy} onClick={()=>{setBusy(true);setMessage('');setError('');setSearchText('');setCandidates([]);setContactId('');setMemberQuery('');++searchRequest.current;void load(l.id).catch(e=>setError(e.message)).finally(()=>setBusy(false));}}><NavIcon name="list"/><strong>{l.name}</strong><small>{l.members}</small></button>)}</aside>
+        <aside className={`card ${styles.listIndex}`}><h2><NavIcon name="list"/>{t('القوائم','Lists')} · {lists.data.length}</h2><SearchInput value={listQuery} onChange={e=>setListQuery(e.target.value)} placeholder={t('بحث عن قائمة','Search lists')} aria-label={t('بحث القوائم','Search lists')}/>{lists.loading&&<LoadingState>{t('جارٍ التحميل…','Loading…')}</LoadingState>}{lists.data.filter(l=>l.name.toLowerCase().includes(listQuery.toLowerCase().trim())).map(l=><button key={l.id} type="button" aria-pressed={selected===l.id} disabled={busy} onClick={()=>{setBusy(true);setMessage('');setError('');setSearchText('');setCandidates([]);setContactId('');setMemberQuery('');++searchRequest.current;void load(l.id).catch(e=>setError(e.message)).finally(()=>setBusy(false));}}><NavIcon name="list"/><strong>{l.name}</strong><small>{l.members}</small></button>)}</aside>
         <Dialog open={createOpen} onClose={()=>{if(!busy)setCreateOpen(false);}} title={t('قائمة جديدة','New list')}><section className={styles.createCard} aria-labelledby="new-list-heading">
           <div className={styles.sectionHeading}>
             <div>
@@ -206,8 +206,7 @@ export default function ContactLists() {
                     <h3>{t('إضافة عميل', 'Add a customer')}</h3>
                     <label className="field">
                       {t('ابحث بالاسم أو بيانات التواصل', 'Search by name or contact details')}
-                      <input
-                        type="search"
+                      <SearchInput
                         value={searchText}
                         placeholder={t('ابدأ كتابة اسم العميل', 'Start typing a customer name')}
                         onChange={(e) => {
@@ -237,7 +236,7 @@ export default function ContactLists() {
                     </Button>
                   </div>
                   <div className={styles.memberHeading}>
-                    <h3><NavIcon name="team"/>{t('الأعضاء الحاليون', 'Current members')}</h3><input type="search" value={memberQuery} onChange={e=>setMemberQuery(e.target.value)} aria-label={t('بحث الأعضاء المحملين','Search loaded members')} placeholder={t('بحث بين الأعضاء','Search members')}/>
+                    <h3><NavIcon name="team"/>{t('الأعضاء الحاليون', 'Current members')}</h3><SearchInput value={memberQuery} onChange={e=>setMemberQuery(e.target.value)} aria-label={t('بحث الأعضاء المحملين','Search loaded members')} placeholder={t('بحث بين الأعضاء','Search members')}/>
                     <span>{t('يُعرض أحدث 500 عضو', 'Up to 500 recent members shown')}</span>
                   </div>
                   {members.length === 0 ? (
