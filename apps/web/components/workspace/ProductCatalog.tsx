@@ -831,8 +831,8 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
               <div className={styles.catalogResults} ref={listStart} tabIndex={-1}
                 aria-label={t('قائمة المنتجات', 'Product list')}>
                 {catalogView === 'table' ? (
-                  <div className={styles.tableViewport} tabIndex={0} role="region" aria-label={t('جدول المنتجات', 'Products table')}>
-                    <table className={styles.catalogTable}>
+                  <div className={`${styles.tableViewport} product-table-region`} tabIndex={0} role="region" aria-label={t('جدول المنتجات', 'Products table')}>
+                    <table className={`${styles.catalogTable} product-data-table`}>
                       <thead><tr>
                         <th scope="col">{t('المنتج', 'Product')}</th>
                         <th scope="col">{t('القسم', 'Category')}</th>
