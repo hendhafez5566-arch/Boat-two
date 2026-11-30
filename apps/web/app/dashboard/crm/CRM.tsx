@@ -1168,7 +1168,7 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                     </Button>
                   </div>
                 </div>
-                <div className={styles.tableScroll}>
+                <div className={`${styles.tableScroll} product-table-region`} tabIndex={0} role="region" aria-label={t('جدول العملاء','Customers table')}>
                   <table className={`product-table ${design.contactTable}`}>
                     <thead>
                       <tr>
