@@ -552,6 +552,9 @@ export default function Templates({
             )}
             <div className={styles.cardActions}>
               {x.status !== 'ARCHIVED' && x.category !== 'AUTHENTICATION' && /\{\{\d+\}\}/.test(x.body) && <Button type="button"  onClick={()=>setParameterTemplate(x)}>{t('إعداد المتغيرات','Variable settings')}</Button>}
+              <details className="product-action-menu" data-action-menu>
+                <summary className="btn"><NavIcon name="moreVertical"/>{t('المزيد','More actions')}</summary>
+                <div className="product-action-menu-items">
               <Button type="button"  onClick={() => setReferenceTemplate(x)}>
                 {t('أماكن الاستخدام', 'Where used')}
               </Button>
@@ -608,7 +611,7 @@ export default function Templates({
               <Button
                 type="button"
                 
-                disabled={busy}
+                variant="danger" disabled={busy}
                 onClick={() => {
                   setError('');
                   setConfirmation({ row: x, action: 'archive' });
@@ -617,6 +620,8 @@ export default function Templates({
                 <NavIcon name="trash"/>{t('نقل إلى السلة', 'Move to trash')}
               </Button>
             )}
+                </div>
+              </details>
             {x.status === 'ARCHIVED' && (
               <Button
                 type="button"
