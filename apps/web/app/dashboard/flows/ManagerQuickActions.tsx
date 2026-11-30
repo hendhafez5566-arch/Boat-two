@@ -6,7 +6,7 @@ import { channelHref } from '../../../lib/channel-context';
 import { useData } from '../../../components/business/useData';
 import { useLocale } from '../../../components/product/locale';
 import { NavIcon } from '../../../components/product/NavIcon';
-import { Dialog } from '../../../components/product/ProductUI';
+import { Button, Dialog } from '../../../components/product/ProductUI';
 import SystemActionsPanel from '../../../components/workspace/SystemActionsPanel';
 import { managerError } from './manager-feedback';
 import styles from './manager.module.css';
@@ -124,14 +124,14 @@ export default function ManagerQuickActions({
             )}
           </p>
         </div>
-        <button type="button" className="btn" disabled={!channelId||config.loading||!!busy||!!config.error} onClick={() => setAdvanced(true)}>
+        <Button type="button"  disabled={!channelId||config.loading||!!busy||!!config.error} onClick={() => setAdvanced(true)}>
           <NavIcon name="settings" />
           {t('إعداد الإجراءات', 'Configure Actions')}
-        </button>
+        </Button>
       </header>
       {(error || config.error) && (
         <p className="notice error" role="alert">
-          {error || config.error} {config.error&&<button type="button" className="btn" disabled={config.loading} onClick={()=>void config.reload()}>{t("إعادة المحاولة","Retry")}</button>}
+          {error || config.error} {config.error&&<Button type="button"  disabled={config.loading} onClick={()=>void config.reload()}>{t("إعادة المحاولة","Retry")}</Button>}
         </p>
       )}
       {config.loading ? (
@@ -202,9 +202,9 @@ export default function ManagerQuickActions({
       >
         {advanced && <SystemActionsPanel channelId={channelId} />}
         <div className={styles.dialogFooter}>
-          <button className="btn" type="button" onClick={close}>
+          <Button  type="button" onClick={close}>
             {t('إغلاق', 'Close')}
-          </button>
+          </Button>
         </div>
       </Dialog>
     </section>
