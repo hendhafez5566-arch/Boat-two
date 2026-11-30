@@ -7,7 +7,7 @@ import { useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { TemplateParameters, TemplatePreview, validTemplateValue, type ApprovedTemplate, type TemplateValue } from '../business/TemplateParameters';
 import { useData } from '../business/useData';
-import { Button, Dialog } from '../product/ProductUI';
+import { SearchInput, Button, Dialog } from '../product/ProductUI';
 import { useLocale } from '../product/locale';
 
 type ReplyTemplate = ApprovedTemplate & { id: string; category: string; parameter_settings?: {label:string;source:string}[] | null };
@@ -118,7 +118,7 @@ export function InboxTemplateDialog({
         )}
         {!!options.data.templates.length && (
           <>
-            {options.data.templates.length>5&&<label className="field">{t('بحث القوالب','Search templates')}<input type="search" value={search} onChange={e=>setSearch(e.target.value)} placeholder={t('اسم القالب أو محتواه…','Template name or content…')} disabled={busy}/></label>}
+            {options.data.templates.length>5&&<label className="field">{t('بحث القوالب','Search templates')}<SearchInput value={search} onChange={e=>setSearch(e.target.value)} placeholder={t('اسم القالب أو محتواه…','Template name or content…')} disabled={busy}/></label>}
             <label className="field">
               {t('اختيار القالب', 'Choose template')}
               <select
