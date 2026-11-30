@@ -1,7 +1,7 @@
 'use client';
 import { AutomationTemplateAction } from '../business/AutomationTemplateAction';
 import type { TemplateValue } from '../business/TemplateParameters';
-import { WorkspaceHeading } from '../product/ProductUI';
+import { Button, WorkspaceHeading } from '../product/ProductUI';
 import { AUTOMATION_EVENTS, eventLabel } from '../../lib/business-events';
 import { statusLabel } from '../product/status';
 import { SavedAutomationEditor } from '../business/SavedAutomationEditor';
@@ -134,19 +134,19 @@ export default function Automations() {
         title={t('أتمتة الأعمال', 'Automations')}
         description={t('نفّذ إجراءً تلقائيًا عند وقوع حدث يطابق شروطك، مثل إضافة وسم لعميل جديد.', 'Run an action when an event matches your conditions, such as tagging a new contact.')}
         actions={
-          <button
+          <Button
             type="button"
-            className="btn" disabled={busy||list.loading||history.loading}
+             disabled={busy||list.loading||history.loading}
             onClick={() => {
               list.reload();
               history.reload();
             }}
           >
             {t('تحديث', 'Refresh')}
-          </button>
+          </Button>
         }
       />
-      {(error || list.error||history.error) && <p className="notice error" role="alert">{error || list.error||history.error} {(list.error||history.error)&&<button className="btn" onClick={()=>void Promise.all([list.reload(),history.reload()])}>{t("إعادة المحاولة","Retry")}</button>}</p>}
+      {(error || list.error||history.error) && <p className="notice error" role="alert">{error || list.error||history.error} {(list.error||history.error)&&<Button  onClick={()=>void Promise.all([list.reload(),history.reload()])}>{t("إعادة المحاولة","Retry")}</Button>}</p>}
       {notice&&<p className="notice" role="status">{notice}</p>}
       <div className="auto-stats">
         <div>
@@ -190,22 +190,22 @@ export default function Automations() {
       {tab === 'rules' && (
         <section className="stack">
           <div className="workbench-toolbar"><input type="search" value={ruleQuery} maxLength={100} onChange={e=>{setRuleQuery(e.target.value);setPage(1);}} placeholder={t('بحث عن قاعدة','Search rules')} aria-label={t('بحث القواعد','Search rules')}/><select value={ruleStatus} onChange={e=>{setRuleStatus(e.target.value);setPage(1);}} aria-label={t('حالة القاعدة','Rule status')}><option value="all">{t('الكل','All')}</option><option value="active">{t('مفعلة','Enabled')}</option><option value="inactive">{t('معطلة','Disabled')}</option></select></div>
-          <div className="form-actions"><button className="btn" disabled={!ruleQuery&&ruleStatus==='all'} onClick={()=>{setRuleQuery('');setRuleStatus('all');}}>{t('مسح الفلاتر','Clear filters')}</button><small>{t('بحث في كل القواعد','Search all rules')}</small></div>
+          <div className="form-actions"><Button  disabled={!ruleQuery&&ruleStatus==='all'} onClick={()=>{setRuleQuery('');setRuleStatus('all');}}>{t('مسح الفلاتر','Clear filters')}</Button><small>{t('بحث في كل القواعد','Search all rules')}</small></div>
           {!ready&&!list.error&&<p role="status">{t('جارٍ التحميل…','Loading…')}</p>}
           {ready&&filtered.map((r) => (
             <article className={`auto-card ${r.enabled ? 'is-on' : ''}`} key={r.id}>
               <div className="auto-card-main">
                 <div>
-                  <button
+                  <Button
                     type="button"
-                    className="btn"
+                    
                     onClick={() => {
                       setEditId(r.id);
                       setTab('saved');
                     }}
                   >
                     {r.name} · {t('تحرير ومراجعة', 'Edit and review')}
-                  </button>
+                  </Button>
                   <p className="muted">{eventLabel(r.trigger, t)}</p>
                   <div className="auto-chips">
                     {r.actions.slice(0, 6).map((a, i) => (
@@ -285,7 +285,7 @@ export default function Automations() {
                   <label className="field">
                     {t('العميل', 'Contact')}
                     <input type="search" aria-label={t("بحث العملاء","Search contacts")} value={contactQuery} maxLength={100} onChange={e=>setContactQuery(e.target.value)}/>
-                    {contacts.error&&<span role="alert">{contacts.error} <button type="button" className="btn" onClick={()=>void contacts.reload()}>{t("إعادة المحاولة","Retry")}</button></span>}
+                    {contacts.error&&<span role="alert">{contacts.error} <Button type="button"  onClick={()=>void contacts.reload()}>{t("إعادة المحاولة","Retry")}</Button></span>}
                     <select name="contactId" required disabled={busy||contacts.loading||!!contacts.error||contacts.loadedPath!==contactPath}>
                       <option value="">{t("اختر العميل","Choose contact")}</option>
                       {contacts.data.items.map((c) => (
@@ -298,7 +298,7 @@ export default function Automations() {
                   <label className="field">
                     {t('الموعد بتوقيت الشركة', 'Schedule in company timezone')} · <bdi>{timezone}</bdi>
                     <input name="at" type="datetime-local" required disabled={clock.loading||!!clock.error}/>
-                    {clock.error&&<button type="button" className="btn" onClick={()=>void clock.reload()}>{t('إعادة المحاولة','Retry')}</button>}
+                    {clock.error&&<Button type="button"  onClick={()=>void clock.reload()}>{t('إعادة المحاولة','Retry')}</Button>}
                   </label>
                   <button className="btn self-end" disabled={busy||clock.loading||!!clock.error}>
                     {t('جدولة تنفيذ', 'Schedule execution')}
@@ -307,14 +307,14 @@ export default function Automations() {
               )}
             </article>
           ))}
-          {ready&&list.data.total>0&&<div className="form-actions"><span>{list.data.total} · {page}/{pages}</span><button className="btn" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>{t('السابق','Previous')}</button><button className="btn" disabled={page>=pages} onClick={()=>setPage(p=>p+1)}>{t('التالي','Next')}</button></div>}
+          {ready&&list.data.total>0&&<div className="form-actions"><span>{list.data.total} · {page}/{pages}</span><Button  disabled={page<=1} onClick={()=>setPage(p=>p-1)}>{t('السابق','Previous')}</Button><Button  disabled={page>=pages} onClick={()=>setPage(p=>p+1)}>{t('التالي','Next')}</Button></div>}
           {ready&&list.data.totals.total>0&&!filtered.length&&<p className="empty">{t('لا توجد قواعد مطابقة','No matching rules')}</p>}
           {ready&&!list.data.totals.total && (
             <div className="card empty">
               <p>{t('لا توجد قواعد بعد.', 'No rules yet.')}</p>
-              <button type="button" className="btn btn-primary" onClick={() => setTab('create')}>
+              <Button type="button" variant="primary" onClick={() => setTab('create')}>
                 {t('أنشئ أول قاعدة', 'Create your first rule')}
-              </button>
+              </Button>
             </div>
           )}
         </section>
@@ -545,17 +545,17 @@ export default function Automations() {
                 </div>
               ))}
               <div className="form-actions">
-                <button
+                <Button
                   type="button"
                   disabled={actions.length >= 10}
-                  className="btn"
+                  
                   onClick={() => setActions((xs) => [...xs, { type: 'tag', tag: '' }])}
                 >
                   {t('إضافة إجراء', 'Add action')}
-                </button>
-                <button disabled={busy} className="btn btn-primary">
+                </Button>
+                <Button disabled={busy} variant="primary">
                   {t('حفظ القاعدة معطلة للمراجعة', 'Save disabled rule for review')}
-                </button>
+                </Button>
               </div>
               </fieldset>
             </form>
@@ -572,8 +572,8 @@ export default function Automations() {
             <select aria-label={t('حالة التنفيذ','Run status')} value={runStatus} onChange={e=>{setRunStatus(e.target.value);setRunPage(1);}}>
               <option value="all">{t('كل الحالات','All statuses')}</option><option value="completed">{t('مكتمل','Completed')}</option><option value="skipped">{t('تم التخطي','Skipped')}</option>
             </select>
-            <button className="btn" type="button" disabled={!runQuery&&runStatus==='all'} onClick={()=>{setRunQuery('');setRunStatus('all');setRunPage(1);}}>{t('مسح فلاتر السجل','Clear history filters')}</button>
-            <button type="button" className="btn" onClick={()=>{setEditId('');changeTab('saved');}}>{t('مراجعة الأخطاء','Review failures')}</button>
+            <Button  type="button" disabled={!runQuery&&runStatus==='all'} onClick={()=>{setRunQuery('');setRunStatus('all');setRunPage(1);}}>{t('مسح فلاتر السجل','Clear history filters')}</Button>
+            <Button type="button"  onClick={()=>{setEditId('');changeTab('saved');}}>{t('مراجعة الأخطاء','Review failures')}</Button>
           </div>
           <table className="product-table">
             <thead>
@@ -598,8 +598,8 @@ export default function Automations() {
           {history.loading&&<p role="status">{t('جارٍ التحميل…','Loading…')}</p>}
           {historyReady&&history.data.total>0&&<div className="form-actions">
             <span>{t('إجمالي النتائج','Total results')}: {history.data.total} · {t('صفحة','Page')} {runPage}/{runPages}</span>
-            <button type="button" className="btn" disabled={runPage<=1} onClick={()=>setRunPage(p=>p-1)}>{t('السابق','Previous')}</button>
-            <button type="button" className="btn" disabled={runPage>=runPages} onClick={()=>setRunPage(p=>p+1)}>{t('التالي','Next')}</button>
+            <Button type="button"  disabled={runPage<=1} onClick={()=>setRunPage(p=>p-1)}>{t('السابق','Previous')}</Button>
+            <Button type="button"  disabled={runPage>=runPages} onClick={()=>setRunPage(p=>p+1)}>{t('التالي','Next')}</Button>
           </div>}
           {historyReady&&!history.data.items.length && (
             <p className="empty">
