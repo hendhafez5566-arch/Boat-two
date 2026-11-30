@@ -1,4 +1,5 @@
 'use client';
+import { Button } from '../product/ProductUI';
 import { useLocale } from '../product/locale';
 import { useEffect, useState } from 'react';
 import type { TemplateRow } from './TemplateDraftForm';
@@ -205,9 +206,9 @@ export function TemplateParameters({
                   <option value="boolean">{t('نعم / لا', 'Yes / No')}</option>
                 </select>
               </label>
-              <button type="button" className="btn" disabled={!newFieldLabel.trim() || creatingField} onClick={() => void addCustomField()}>
+              <Button type="button"  disabled={!newFieldLabel.trim() || creatingField} onClick={() => void addCustomField()}>
                 {creatingField ? t('جارٍ الإنشاء…', 'Creating…') : t('إضافة الحقل', 'Add field')}
-              </button>
+              </Button>
               <small className="muted">{t('بعد إنشاء الحقل، أدخل قيمته في ملفات العملاء من CRM.', 'After creation, set its value on each CRM contact.')}</small>
             </div>
           </details>
@@ -255,7 +256,7 @@ export function TemplateParameters({
                   placeholder={t('لا توجد قيمة لهذا العميل', 'No value for this contact')} />}
               {!authentication && <small className="muted" dir="auto">{definition.body.split(/\{\{\d+\}\}/)[index]?.trim().slice(-70)} { '{{' + (index + 1) + '}}' } {definition.body.split(/\{\{\d+\}\}/)[index+1]?.trim().slice(0,70)}</small>}
             </label>
-            {currentBinding && conversationFields && <button type="button" className="btn" onClick={() => update(conversationFields[currentBinding.slice(2,-2)] ?? '')}>{t('تعديل القيمة يدويًا','Edit value manually')}</button>}
+            {currentBinding && conversationFields && <Button type="button"  onClick={() => update(conversationFields[currentBinding.slice(2,-2)] ?? '')}>{t('تعديل القيمة يدويًا','Edit value manually')}</Button>}
             {bindings && (
               <details>
                 <summary>{t('ربط تلقائي بالبيانات', 'Automatic data binding')}</summary>
@@ -388,20 +389,20 @@ export function TemplateParameters({
                 <textarea dir="ltr" rows={3} maxLength={6050} value={section.retailerIds.join('\n')}
                   onChange={e => updateSection(index, { retailerIds: e.target.value.split('\n') })} />
               </label>
-              <button type="button" className="btn" disabled={products.sections.length === 1}
+              <Button type="button"  disabled={products.sections.length === 1}
                 onClick={() => onChange({ ...value, products: {
                   ...products, sections: products.sections.filter((_, i) => i !== index),
                 } })}>
                 {t('حذف القسم', 'Remove section')}
-              </button>
+              </Button>
             </div>
           ))}
-          <button type="button" className="btn" disabled={products.sections.length >= 10}
+          <Button type="button"  disabled={products.sections.length >= 10}
             onClick={() => onChange({ ...value, products: {
               ...products, sections: [...products.sections, { title: '', retailerIds: [] }],
             } })}>
             {t('إضافة قسم منتجات', 'Add product section')}
-          </button>
+          </Button>
           <small>{t('حتى ٣٠ منتجًا مختلفًا في ١٠ أقسام.', 'Up to 30 unique products in 10 sections.')}</small>
         </fieldset>
       )}
