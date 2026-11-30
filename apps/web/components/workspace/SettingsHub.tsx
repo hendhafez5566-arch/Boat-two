@@ -1,4 +1,5 @@
 'use client';
+import { Button } from '../product/ProductUI';
 import Link from 'next/link';
 import {useData} from '../business/useData';
 import { useEffect,useRef, useState } from 'react';
@@ -56,7 +57,7 @@ export default function SettingsHub() {
     <main className={styles.page} data-workbench="settings">
       <header className={styles.heading}>
         <div className={styles.heroTitle}><span className={styles.heroIcon}><NavIcon name="settings"/></span><div><h1>{t('الإعدادات والتكاملات', 'Settings & Integration')}</h1><p>{t('إدارة مساحة العمل والأمان والاتصالات الخارجية','Manage your workspace, security and connections')}</p></div></div>
-        {workspace.error&&<p role="alert" className="notice error">{workspace.error} <button className="btn" onClick={()=>void workspace.reload()}>{t('إعادة المحاولة','Retry')}</button></p>}
+        {workspace.error&&<p role="alert" className="notice error">{workspace.error} <Button  onClick={()=>void workspace.reload()}>{t('إعادة المحاولة','Retry')}</Button></p>}
         {canManageFiles&&<Link className="btn" href="/dashboard/settings/attachments"><NavIcon name="folder"/>{t('إدارة المرفقات','Attachment management')}</Link>}
       </header>
       <div className={styles.layout}>
