@@ -2,7 +2,7 @@
 import { CheckoutEditor, checkoutEnabled, defaultCheckout, type CheckoutConfig } from './CheckoutEditor';
 import { DisclosureSummary } from '../product/DisclosureSummary';
 import { NavIcon } from '../product/NavIcon';
-import { Dialog } from '../product/ProductUI';
+import { Button, Dialog } from '../product/ProductUI';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '../../lib/api';
 import { productDecimal, productMinorUnits, productPrice } from '../../lib/product-money';
@@ -529,9 +529,9 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
     ? <small className={styles.optionCount}>{product.options.length} {t('خيارات إضافية', 'priced options')}</small>
     : null;
   const productActions = (product: CatalogProduct) => <div className={styles.tileActions}>
-    <button type="button" className="btn" data-action="edit" onClick={() => openEditor(product)}><NavIcon name="edit"/>{t('تعديل', 'Edit')}</button>
-    <button type="button" className="btn" data-action="preview" onClick={() => void previewSaved(product)}><NavIcon name="eye"/>{t('معاينة', 'Preview')}</button>
-    <button type="button" className="btn btn-danger" data-action="delete" title={t('حذف المنتج','Delete product')} aria-label={t('حذف المنتج','Delete product')} onClick={() => requestProductDelete(product)}><NavIcon name="trash"/></button>
+    <Button type="button"  data-action="edit" onClick={() => openEditor(product)}><NavIcon name="edit"/>{t('تعديل', 'Edit')}</Button>
+    <Button type="button"  data-action="preview" onClick={() => void previewSaved(product)}><NavIcon name="eye"/>{t('معاينة', 'Preview')}</Button>
+    <Button type="button" variant="danger" data-action="delete" title={t('حذف المنتج','Delete product')} aria-label={t('حذف المنتج','Delete product')} onClick={() => requestProductDelete(product)}><NavIcon name="trash"/></Button>
   </div>;
 
   return (
@@ -558,9 +558,9 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
             (error && editing === undefined && !categoriesOpen && !deleteCategory && !preview)) && (
             <p className="notice error" role="alert">
               {productError || error}
-              <button type="button" className="btn" onClick={() => void reloadProducts()}>
+              <Button type="button"  onClick={() => void reloadProducts()}>
                 {t('إعادة المحاولة', 'Retry')}
-              </button>
+              </Button>
             </p>
           )}
           {categories.error && <p role="alert">{categories.error}</p>}
@@ -619,9 +619,9 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                   )}
                 </label>
                 <div className="form-actions">
-                  <button
+                  <Button
                     type="button"
-                    className="btn"
+                    
                     disabled={busy}
                     onClick={() => {
                       setDeleteCategory(null);
@@ -630,10 +630,10 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                     }}
                   >
                     {t('إلغاء', 'Cancel')}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
-                    className="btn btn-danger"
+                    variant="danger"
                     disabled={busy || !categoryDeleteConfirmed || categoryDeletionBlocked}
                     onClick={async () => {
                       if (!deleteCategory || lock.current) return;
@@ -659,7 +659,7 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                     }}
                   >
                     {busy ? t('جارٍ الحذف…', 'Deleting…') : t('حذف نهائيًا', 'Delete permanently')}
-                  </button>
+                  </Button>
                 </div>
               </div>
             )}
@@ -724,11 +724,11 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                   </select>
                 </label>
               )}
-              <button type="submit" className="btn btn-primary" disabled={busy}>
+              <Button type="submit" variant="primary" disabled={busy}>
                 {copyingCategory
                   ? t('إنشاء النسخة', 'Create copy')
                   : t('حفظ القسم', 'Save category')}
-              </button>
+              </Button>
             </form>
           </Dialog>
           <div className={styles.catalogControls}>
@@ -738,12 +738,12 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
               {!productsLoading && !productError && <small role="status">{t(`${resultCount} منتج`, `Products: ${resultCount}`)}</small>}
             </div>
             <div className={styles.headerActions}>
-              <button type="button" className="btn btn-primary" onClick={() => openEditor(null)}>
+              <Button type="button" variant="primary" onClick={() => openEditor(null)}>
                 <NavIcon name="plus"/>{t('إضافة منتج', 'Add product')}
-              </button>
-              <button type="button" className="btn" onClick={() => openCategory()}>
+              </Button>
+              <Button type="button"  onClick={() => openCategory()}>
                 {t('إضافة قسم', 'Add category')}
-              </button>
+              </Button>
             </div>
           </header>
           <div className={styles.catalogToolbar}>
@@ -780,39 +780,39 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                 </select>
               </label>
             <div className={styles.viewSwitcher} role="group" aria-label={t('طريقة عرض المنتجات', 'Product view')}>
-              <button className="btn" type="button" aria-pressed={catalogView === 'grid'} onClick={() => setCatalogView('grid')}>
+              <Button  type="button" aria-pressed={catalogView === 'grid'} onClick={() => setCatalogView('grid')}>
                 <NavIcon name="grid"/> {t('شبكة', 'Grid')}
-              </button>
-              <button className="btn" type="button" aria-pressed={catalogView === 'table'} onClick={() => setCatalogView('table')}>
+              </Button>
+              <Button  type="button" aria-pressed={catalogView === 'table'} onClick={() => setCatalogView('table')}>
                 <NavIcon name="list"/> {t('جدول', 'Table')}
-              </button>
+              </Button>
             </div>
           </div>
               <div className={styles.categoryActions}>
                 {selectedCategory && (
                   <>
-                    <button
+                    <Button
                       type="button"
-                      className="btn"
+                      
                       onClick={() => openCategory(selectedCategory.id)}
                     >
                       {categoryTreeEnabled ? t('تعديل القسم', 'Edit category') : t('تعديل الاسم', 'Rename')}
-                    </button>
+                    </Button>
                     {categoryTreeEnabled && (
-                      <button type="button" className="btn" onClick={() => openCategory('', false, selectedCategory.id)}>
+                      <Button type="button"  onClick={() => openCategory('', false, selectedCategory.id)}>
                         {t('إضافة قسم فرعي', 'Add subcategory')}
-                      </button>
+                      </Button>
                     )}
-                    <button
+                    <Button
                       type="button"
-                      className="btn"
+                      
                       onClick={() => openCategory(selectedCategory.id, true)}
                     >
                       {t('نسخ القسم', 'Duplicate')}
-                    </button>
-                    <button
+                    </Button>
+                    <Button
                       type="button"
-                      className="btn btn-danger"
+                      variant="danger"
                       onClick={() => {
                         setError('');
                         setCategoryDeleteConfirmed(false);
@@ -820,7 +820,7 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                       }}
                     >
                       {t('حذف القسم', 'Delete category')}
-                    </button>
+                    </Button>
                   </>
                 )}
               </div>
@@ -929,9 +929,9 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                     )}
               </p>
               {!!productCount && (
-                <button type="button" className="btn" onClick={resetFilters}>
+                <Button type="button"  onClick={resetFilters}>
                   {t('مسح الفلاتر', 'Clear filters')}
-                </button>
+                </Button>
               )}
             </div>
           )}
@@ -988,8 +988,8 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                 </div>
               )}
               <nav className={styles.editorTabs} aria-label={t('أقسام محرر المنتج', 'Product editor sections')}>
-                {editorTabs.map((tab) => <button key={tab.id} type="button" className="btn"
-                  aria-pressed={editorTab === tab.id} onClick={() => setEditorTab(tab.id)}>{tab.label}</button>)}
+                {editorTabs.map((tab) => <Button key={tab.id} type="button" 
+                  aria-pressed={editorTab === tab.id} onClick={() => setEditorTab(tab.id)}>{tab.label}</Button>)}
               </nav>
               <fieldset className={styles.editorBlock} data-editor-tab="basic">
                 <legend>{t('المعلومات الأساسية', 'Basic information')}</legend>
@@ -1064,16 +1064,16 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                       dir="ltr"
                     />
                   </label>
-                  <button
+                  <Button
                     type="button"
-                    className="btn"
+                    
                     onClick={() => {
                       setSkuDraft(`SKU-${crypto.randomUUID().slice(0, 8).toUpperCase()}`);
                       setEditorDirty(true);
                     }}
                   >
                     {t('توليد كود', 'Generate code')}
-                  </button>
+                  </Button>
                 </div>
                 <label className="field">
                   {t('وصف المنتج (اختياري)', 'Description (optional)')}
@@ -1158,9 +1158,9 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                               }
                             />
                           </label>
-                          <button
+                          <Button
                             type="button"
-                            className="btn"
+                            
                             aria-label={t('إزالة السطر', 'Remove row')}
                             onClick={() => {
                               setEditorDirty(true);
@@ -1168,12 +1168,12 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                             }}
                           >
                             {t('إزالة', 'Remove')}
-                          </button>
+                          </Button>
                         </div>
                       ))}
-                    <button
+                    <Button
                       type="button"
-                      className="btn"
+                      
                       disabled={details.filter((row) => row.kind === kind).length >= 100}
                       onClick={() => {
                         const id = nextDetail.current++;
@@ -1184,7 +1184,7 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                       {kind === 'specification'
                         ? t('+ إضافة مواصفة', '+ Add specification')
                         : t('+ إضافة خيار بسعر', '+ Add priced option')}
-                    </button>
+                    </Button>
                   </div>
                 </details>
               ))}
@@ -1291,12 +1291,12 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
               </label>
             </div>
             <div className="form-actions">
-              <button className="btn btn-primary" disabled={busy}>
+              <Button variant="primary" disabled={busy}>
                 {busy ? t('جارٍ الحفظ…', 'Saving…') : t('حفظ المنتج', 'Save product')}
-              </button>
-              <button type="button" className="btn" disabled={busy} onClick={closeEditor}>
+              </Button>
+              <Button type="button"  disabled={busy} onClick={closeEditor}>
                 {t('إلغاء', 'Cancel')}
-              </button>
+              </Button>
             </div>
           </form>
         </Dialog>
@@ -1339,9 +1339,9 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
               {t('راجعت اسم المنتج وأؤكد الإجراء', 'I reviewed the product and confirm the action')}
             </label>
             <div className={styles.deleteActions}>
-              <button
+              <Button
                 type="button"
-                className="btn"
+                
                 disabled={busy}
                 onClick={() => {
                   setDeleteProduct(null);
@@ -1350,25 +1350,25 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                 }}
               >
                 {t('إلغاء', 'Cancel')}
-              </button>
+              </Button>
               {!deleteProduct.archived && (
-                <button
+                <Button
                   type="button"
-                  className="btn"
+                  
                   disabled={busy || !productDeleteConfirmed}
                   onClick={() => void removeOrArchiveProduct('archive')}
                 >
                   {t('أرشفة المنتج', 'Archive product')}
-                </button>
+                </Button>
               )}
-              <button
+              <Button
                 type="button"
-                className="btn btn-danger"
+                variant="danger"
                 disabled={busy || !productDeleteConfirmed}
                 onClick={() => void removeOrArchiveProduct('delete')}
               >
                 {busy ? t('جارٍ التنفيذ…', 'Working…') : t('حذف نهائيًا', 'Delete permanently')}
-              </button>
+              </Button>
             </div>
           </div>
         )}
@@ -1456,12 +1456,12 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
               )}
             </p>
             <div className="form-actions">
-              <button type="button" className="btn" onClick={closePreview}>
+              <Button type="button"  onClick={closePreview}>
                 {t('إغلاق', 'Close')}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className="btn btn-primary"
+                variant="primary"
                 onClick={() => {
                   const selected = preview;
                   closePreview();
@@ -1469,7 +1469,7 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                 }}
               >
                 {t('تعديل المنتج', 'Edit product')}
-              </button>
+              </Button>
             </div>
           </div>
         )}
