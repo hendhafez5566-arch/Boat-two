@@ -2,7 +2,7 @@
 import { statusTone } from '../product/status';
 import { OrderWorkflowProgress, OrderWorkflowSettings, WorkflowWorkspace } from './OrderWorkflow';
 import { QuoteDetails } from '../inbox/InboxQuoteDialog';
-import { SearchInput, Button, Dialog } from '../product/ProductUI';
+import { FieldInput, FieldSelect, LoadingState, SearchInput, Button, Dialog } from '../product/ProductUI';
 import { useEffect, useRef, useState } from 'react';
 import { NavIcon } from '../product/NavIcon';
 import { useTransientNotice } from '../product/useTransientNotice';
@@ -320,7 +320,7 @@ export default function CommerceOrders({ origin, orderId }: { origin?: Origin; o
         <header className={styles.detailHero}>
           <div><div className={styles.detailEyebrow}>{t('طلب','Order')} <bdi>#{o.id.slice(0,8)}</bdi></div><h2>{o.snapshot.name}</h2><p><Link href={'/dashboard/crm?contact='+o.contact_id}>{o.contact_name}</Link> · <time dateTime={o.created_at}>{new Date(o.created_at).toLocaleString()}</time></p></div>
           <div className={styles.heroActions}><span className="product-status" data-tone={statusTone(o.status)}>{statusLabels[o.status] ?? o.status}</span>
-          {!closed && transitions[o.status] && <label>{t('تحديث الحالة','Update status')}<select value={o.status} disabled={busy} onChange={e=>{const status=e.target.value;if(status!=='cancelled'||window.confirm(t('إلغاء الطلب؟','Cancel this order?'))) void changeStatus(o.id,status);}}><option value={o.status}>{statusLabels[o.status]}</option>{transitions[o.status].map(status=><option value={status} key={status}>{statusLabels[status]}</option>)}</select></label>}</div>
+          {!closed && transitions[o.status] && <label>{t('تحديث الحالة','Update status')}<FieldSelect value={o.status} disabled={busy} onChange={e=>{const status=e.target.value;if(status!=='cancelled'||window.confirm(t('إلغاء الطلب؟','Cancel this order?'))) void changeStatus(o.id,status);}}><option value={o.status}>{statusLabels[o.status]}</option>{transitions[o.status].map(status=><option value={status} key={status}>{statusLabels[status]}</option>)}</FieldSelect></label>}</div>
         </header>
         <div className={styles.statusStrip} aria-label={t('حالات الطلب المتاحة، وليست مراحل إلزامية','Available order statuses, not mandatory stages')}>
           {statuses.filter(status=>status!=='cancelled'||o.status==='cancelled').map(status=><span key={status} data-status={status} data-current={o.status===status} aria-current={o.status===status?'true':undefined}><NavIcon name={status==='completed'?'circleCheck':status==='cancelled'?'circleClose':status==='documents_required'?'list':status==='review'?'eye':status==='processing'?'settings':status==='confirmed'?'check':'plus'}/>{statusLabels[status]}</span>)}
@@ -349,7 +349,7 @@ export default function CommerceOrders({ origin, orderId }: { origin?: Origin; o
                   {o.snapshot.customerName&&<div><dt>{t('اسم الحاجز','Booker name')}</dt><dd>{o.snapshot.customerName}</dd></div>}
                   {!!o.snapshot.travelers&&<div><dt>{t('عدد المسافرين','Travelers')}</dt><dd>{o.snapshot.travelers}</dd></div>}
                 </dl>
-                {canAssign&&!closed&&assignmentId===o.id&&<div className={styles.assignPanel}><label>{t('إسناد الطلب','Assign order')}<select value={o.assignee_name?o.assigned_to??'':''} disabled={busy||members.loading} onChange={e=>void assignOrder(o.id,e.target.value||null)}><option value="">{t('غير معيّن','Unassigned')}</option>{members.data.members.map(m=><option key={m.user_id} value={m.user_id}>{m.full_name}</option>)}</select></label>{members.error&&<p role="alert">{members.error}</p>}</div>}
+                {canAssign&&!closed&&assignmentId===o.id&&<div className={styles.assignPanel}><label>{t('إسناد الطلب','Assign order')}<FieldSelect value={o.assignee_name?o.assigned_to??'':''} disabled={busy||members.loading} onChange={e=>void assignOrder(o.id,e.target.value||null)}><option value="">{t('غير معيّن','Unassigned')}</option>{members.data.members.map(m=><option key={m.user_id} value={m.user_id}>{m.full_name}</option>)}</FieldSelect></label>{members.error&&<p role="alert">{members.error}</p>}</div>}
                 {!!o.snapshot.questions?.length&&<section><h3>{t('الإجابات','Answers')}</h3><dl className={styles.infoGrid}>{o.snapshot.questions.map(q=>{const value=o.snapshot.answers?.find(a=>a.id===q.id)?.value;return value?<div key={q.id}><dt>{q.label}</dt><dd>{value}</dd></div>:null;})}</dl></section>}
                 {!!o.snapshot.options?.length&&<section><h3>{t('الإضافات','Add-ons')}</h3><ul className={styles.addons}>{o.snapshot.options.map((opt,i)=><li key={i}><span>{opt.name}</span><bdi>{productPrice(String(opt.priceCents),o.snapshot.currency)}</bdi></li>)}</ul></section>}
               </>}
@@ -358,10 +358,10 @@ export default function CommerceOrders({ origin, orderId }: { origin?: Origin; o
                 <p className={styles.detailHint}>{t('أنشئ مهمة متابعة مرتبطة بالعميل والطلب. تابع المهام المحفوظة في CRM.','Create a follow-up task for the customer and order. Track saved tasks in CRM.')}</p>
                 <Link className="btn" href="/dashboard/crm/tasks">{t('فتح مهام CRM','Open CRM tasks')}</Link>
                 <Button type="button" variant="primary" onClick={()=>setFollowup(followup?.id===o.id?null:o)}>{followup?.id===o.id?t('إلغاء','Cancel'):t('إنشاء متابعة','Create follow-up')}</Button>
-                {followup?.id===o.id&&<form className={styles.followupForm} onSubmit={e=>{e.preventDefault();void createFollowup(o,e.currentTarget);}}><label>{t('موعد المتابعة','Follow-up date')}<input type="datetime-local" name="due" required/></label><label>{t('المسؤول','Assignee')}<select name="assignee" defaultValue={o.assigned_to??''} disabled={members.loading}><option value="">{t('غير معيّن','Unassigned')}</option>{members.data.members.map(m=><option key={m.user_id} value={m.user_id}>{m.full_name}</option>)}</select></label>{members.error&&<p role="alert">{members.error}</p>}<Button variant="primary" disabled={busy||members.loading||!!members.error}>{t('حفظ المتابعة','Save follow-up')}</Button></form>}
+                {followup?.id===o.id&&<form className={styles.followupForm} onSubmit={e=>{e.preventDefault();void createFollowup(o,e.currentTarget);}}><label>{t('موعد المتابعة','Follow-up date')}<FieldInput type="datetime-local" name="due" required/></label><label>{t('المسؤول','Assignee')}<FieldSelect name="assignee" defaultValue={o.assigned_to??''} disabled={members.loading}><option value="">{t('غير معيّن','Unassigned')}</option>{members.data.members.map(m=><option key={m.user_id} value={m.user_id}>{m.full_name}</option>)}</FieldSelect></label>{members.error&&<p role="alert">{members.error}</p>}<Button variant="primary" disabled={busy||members.loading||!!members.error}>{t('حفظ المتابعة','Save follow-up')}</Button></form>}
               </>}
               {detailTab==='workflow'&&<><h3>{t('دورة تنفيذ الطلب','Order workflow')}</h3><OrderWorkflowProgress key={o.id} id={o.id} closed={closed}/>{o.origin&&<><h3>{t('سير عمل المحادثة المرتبطة','Linked conversation workflow')}</h3><OrderWorkflowProgress key={o.origin.conversationId} id={o.origin.conversationId} source="conversation"/></>}</>}
-              {detailTab==='activity'&&<><h3>{t('سجل تغييرات الحالة','Status history')}</h3>{history.loading?<p role="status">{t('جارٍ التحميل…','Loading…')}</p>:history.error?<p role="alert">{history.error}</p>:history.loadedPath==='/commerce/orders/'+o.id+'/history'&&<ol className={styles.timeline}>{[...history.data].sort((a,b)=>+new Date(b.created_at)-+new Date(a.created_at)).map((event,i)=><li key={i}><span className={styles.timelineDot}/><div><strong>{statusLabels[event.status]??event.status}</strong><time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString()}</time></div></li>)}</ol>}</>}
+              {detailTab==='activity'&&<><h3>{t('سجل تغييرات الحالة','Status history')}</h3>{history.loading?<LoadingState>{t('جارٍ التحميل…','Loading…')}</LoadingState>:history.error?<p role="alert">{history.error}</p>:history.loadedPath==='/commerce/orders/'+o.id+'/history'&&<ol className={styles.timeline}>{[...history.data].sort((a,b)=>+new Date(b.created_at)-+new Date(a.created_at)).map((event,i)=><li key={i}><span className={styles.timelineDot}/><div><strong>{statusLabels[event.status]??event.status}</strong><time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString()}</time></div></li>)}</ol>}</>}
             </div>
           </main>
           <aside className={styles.detailAside}>
@@ -396,10 +396,10 @@ export default function CommerceOrders({ origin, orderId }: { origin?: Origin; o
         <SearchInput value={orderQuery} maxLength={120} placeholder={t('العميل أو المنتج أو رقم الطلب', 'Customer, product or order ID')}
           onChange={(e) => { setOrderQuery(e.target.value); setSelectedId(null); setPage(1); }}/>
       </label>
-      <label>{t('الحالة', 'Status')} <select value={orderStatus} onChange={(e) => { setOrderStatus(e.target.value); setSelectedId(null); setPage(1); }}>
+      <label>{t('الحالة', 'Status')} <FieldSelect value={orderStatus} onChange={(e) => { setOrderStatus(e.target.value); setSelectedId(null); setPage(1); }}>
         <option value="">{t('كل الحالات', 'All statuses')}</option>
         {Object.entries(statusLabels).map(([status, label]) => <option key={status} value={status}>{label}</option>)}
-      </select></label>
+      </FieldSelect></label>
       {(orderQuery || orderStatus) && <Button type="button" 
         onClick={() => { setOrderQuery(''); setOrderStatus(''); setOwnership('all'); setSelectedId(null); setPage(1); }}>
         {t('مسح البحث والتصفية', 'Clear search and filters')}
@@ -413,9 +413,9 @@ export default function CommerceOrders({ origin, orderId }: { origin?: Origin; o
       </p>}
       {origin && customer.error && <p role="alert">{customer.error}</p>}
       <div className={styles.productPick}><label>{t('بحث بالمنتج أو SKU', 'Find product by name or SKU')}
-        <input value={search} maxLength={120} onChange={(e) => setSearch(e.target.value)}/></label>
+        <FieldInput value={search} maxLength={120} onChange={(e) => setSearch(e.target.value)}/></label>
       <label>{t('المنتج', 'Product')}
-        <select value={picked?.id ?? ''} disabled={busy || products.loading}
+        <FieldSelect value={picked?.id ?? ''} disabled={busy || products.loading}
           onChange={(e) => {
             setPicked(products.data.rows.find((p) => p.id === e.target.value) ?? null);
             setPackageId('');
@@ -424,9 +424,9 @@ export default function CommerceOrders({ origin, orderId }: { origin?: Origin; o
           <option value="">{t('اختر المنتج', 'Choose product')}</option>
           {picked && !products.data.rows.some((p) => p.id === picked.id) && <option value={picked.id}>{picked.name}</option>}
           {products.data.rows.filter((p) => !p.archived).map((p) => <option value={p.id} key={p.id}>{p.name}</option>)}
-        </select>
+        </FieldSelect>
       </label></div>
-      {products.loading&&<p role="status">{t('جارٍ تحميل المنتجات…','Loading products…')}</p>}
+      {products.loading&&<LoadingState>{t('جارٍ تحميل المنتجات…','Loading products…')}</LoadingState>}
       {!products.loading&&!products.error&&!products.data.rows.some(p=>!p.archived)&&<p>{t('لا توجد منتجات نشطة مطابقة.','No matching active products.')}</p>}
       {picked && <form key={picked.id} className="stack" onChange={() => {
         selectionRevision.current++;
@@ -449,7 +449,7 @@ export default function CommerceOrders({ origin, orderId }: { origin?: Origin; o
     </div>
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
-    {orders.loading && <p role="status">{t('جارٍ تحميل الطلبات', 'Loading orders')}</p>}
+    {orders.loading && <LoadingState>{t('جارٍ تحميل الطلبات', 'Loading orders')}</LoadingState>}
     {orders.error && <p role="alert">{orders.error}</p>}
     {matches && orders.data.length === 0 && <p>{orderQuery || orderStatus
       ? t('لا توجد طلبات مطابقة للبحث أو الحالة.', 'No orders match this search or status.')
@@ -459,11 +459,11 @@ export default function CommerceOrders({ origin, orderId }: { origin?: Origin; o
         <div className={styles.queueFilters}>
           <strong>{t('الطلبات', 'Orders')} <span className={styles.queueCount}>{visibleRows.length}</span></strong>
           <label className={styles.ownershipLabel}>{t('المسؤول في الصفحة الحالية', 'Assignee on this page')}
-            <select value={ownership} onChange={e => setOwnership(e.target.value as typeof ownership)}>
+            <FieldSelect value={ownership} onChange={e => setOwnership(e.target.value as typeof ownership)}>
               <option value="all">{t('الكل', 'All')}</option>
               <option value="unassigned">{t('بدون مسؤول', 'Unassigned')}</option>
               <option value="mine" disabled={!identity.data?.user?.id}>{t('طلباتي', 'My orders')}</option>
-            </select>
+            </FieldSelect>
           </label>
         </div>
         <div className={styles.viewToggle} role="group" aria-label={t('طريقة العرض', 'View mode')}>
