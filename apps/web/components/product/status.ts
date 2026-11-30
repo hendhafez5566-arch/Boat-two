@@ -64,3 +64,14 @@ export function statusLabel(
   const pair = status ? labels[status] : null;
   return pair ? t(...pair) : status || '—';
 }
+
+
+/** Semantic tones are presentation only; domain state labels remain unchanged. */
+export function statusTone(status: string | null | undefined): 'success' | 'warning' | 'info' | 'danger' | 'neutral' {
+  const key = status?.toLowerCase() ?? '';
+  if (['active','approved','confirmed','completed','done','delivered','read','sent','accepted','ready','verified','enabled','published','won','opted_in','paid','settled'].includes(key)) return 'success';
+  if (['pending','scheduled','queued','reserved','past_due','unpaid','documents_required','uncertain','ambiguous','paused','trialing'].includes(key)) return 'warning';
+  if (['running','processing','indexing','uploading','started','in_progress','preparing','shipped'].includes(key)) return 'info';
+  if (['failed','rejected','blocked','bounced','lost','cancelled','canceled','expired'].includes(key)) return 'danger';
+  return 'neutral';
+}
