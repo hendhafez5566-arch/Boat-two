@@ -16,6 +16,7 @@ import {
   TemplateValue,
   ApprovedTemplate,
   validTemplateValue,
+  defaultTemplateBodyParams,
 } from './TemplateParameters';
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
@@ -448,7 +449,7 @@ export function CampaignComposer({
                   setTemplateValue({
                     name: next?.name ?? '',
                     language: next?.language ?? '',
-                    bodyParams: [],
+                    bodyParams: defaultTemplateBodyParams(next),
                   });
                 }}
               >
