@@ -2,7 +2,7 @@
 import { CheckoutEditor, checkoutEnabled, defaultCheckout, type CheckoutConfig } from './CheckoutEditor';
 import { DisclosureSummary } from '../product/DisclosureSummary';
 import { NavIcon } from '../product/NavIcon';
-import { SearchInput, Button, Dialog } from '../product/ProductUI';
+import { FieldInput, FieldSelect, LoadingState, SearchInput, Button, Dialog } from '../product/ProductUI';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '../../lib/api';
 import { productDecimal, productMinorUnits, productPrice } from '../../lib/product-money';
@@ -700,7 +700,7 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
               )}
               <label className="field">
                 {t('اسم القسم', 'Category name')}
-                <input
+                <FieldInput
                   name="categoryName"
                   required
                   maxLength={120}
@@ -716,12 +716,12 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
               {categoryTreeEnabled && !copyingCategory && (
                 <label className="field">
                   {t('القسم الرئيسي', 'Parent category')}
-                  <select name="parent" defaultValue={categoryParent}>
+                  <FieldSelect name="parent" defaultValue={categoryParent}>
                     <option value="">{t('بدون قسم رئيسي', 'No parent category')}</option>
                     {parentOptions.map((item) => (
                       <option key={item.id} value={item.id}>{item.label}</option>
                     ))}
-                  </select>
+                  </FieldSelect>
                 </label>
               )}
               <Button type="submit" variant="primary" disabled={busy}>
@@ -761,7 +761,7 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
             </label>
               <label className={styles.categorySelect}>
                 <span>{t('القسم', 'Category')}</span>
-                <select
+                <FieldSelect
                   aria-label={t('اختر قسم المنتجات', 'Choose product category')}
                   value={category}
                   onChange={(event) => changeCategory(event.target.value)}
@@ -776,7 +776,7 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                         {item.label} ({categoryCounts.get(item.id) ?? 0})
                       </option>
                     ))}
-                </select>
+                </FieldSelect>
               </label>
             <div className={styles.viewSwitcher} role="group" aria-label={t('طريقة عرض المنتجات', 'Product view')}>
               <Button  type="button" aria-pressed={catalogView === 'grid'} onClick={() => setCatalogView('grid')}>
@@ -825,7 +825,7 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
               </div>
           </div>
           {productsLoading ? (
-            <p role="status">{t('جارٍ تحميل المنتجات…', 'Loading products…')}</p>
+            <LoadingState>{t('جارٍ تحميل المنتجات…', 'Loading products…')}</LoadingState>
           ) : productError && !visibleRows.length ? null : visibleRows.length ? (
             <>
               <div className={styles.catalogResults} ref={listStart} tabIndex={-1}
@@ -995,7 +995,7 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                 <div className={styles.editorTwoColumns}>
                   <label className="field">
                     {t('اسم المنتج *', 'Product name *')}
-                    <input
+                    <FieldInput
                       autoFocus
                       name="name"
                       required
@@ -1006,7 +1006,7 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                   </label>
                   <label className="field">
                     {t('القسم', 'Category')}
-                    <select
+                    <FieldSelect
                       aria-label={t('قسم المنتج', 'Product category')}
                       name="category"
                       defaultValue={
@@ -1019,11 +1019,11 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                           {c.label}
                         </option>
                       ))}
-                    </select>
+                    </FieldSelect>
                   </label>
                   <label className="field">
                     {t('السعر *', 'Price *')}
-                    <input
+                    <FieldInput
                       name="price"
                       onChange={(event) => {
                         try { setPreviewPrice(productMinorUnits(event.target.value)); }
@@ -1039,7 +1039,7 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                   </label>
                   <label className="field">
                     {t('العملة *', 'Currency *')}
-                    <input
+                    <FieldInput
                       name="currency"
                       onChange={(event) => setPreviewCurrency(event.target.value)}
                       pattern="[A-Z]{3}"
@@ -1054,7 +1054,7 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                 <div className={styles.editorSkuRow}>
                   <label className="field">
                     {t('كود المنتج SKU *', 'Product code (SKU) *')}
-                    <input
+                    <FieldInput
                       name="sku"
                       required
                       maxLength={80}
@@ -1123,7 +1123,7 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                             {kind === 'specification'
                               ? t('اسم المواصفة', 'Specification name')
                               : t('اسم الخيار', 'Option name')}
-                            <input
+                            <FieldInput
                               required
                               maxLength={kind === 'specification' ? 80 : 120}
                               value={item.name}
@@ -1140,7 +1140,7 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                             {kind === 'specification'
                               ? t('القيمة', 'Value')
                               : t('السعر بعملة المنتج', 'Price in product currency')}
-                            <input
+                            <FieldInput
                               required
                               maxLength={kind === 'specification' ? 200 : 16}
                               inputMode={kind === 'option' ? 'decimal' : 'text'}
@@ -1204,7 +1204,7 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                 <div className={styles.editorDisclosureBody}>
                   <label className="field">
                     {t('رابط الصورة', 'Image URL')}
-                    <input
+                    <FieldInput
                       name="image"
                       type="url"
                       onChange={(e) => setDraftImage(e.target.value || null)}
@@ -1220,7 +1220,7 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                   </p>
                   <label className="field">
                     {t('رابط المنتج', 'Product URL')}
-                    <input
+                    <FieldInput
                       name="link"
                       type="url"
                       defaultValue={editing?.link_url ?? ''}
@@ -1263,11 +1263,11 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                   <div className="form-grid">
                     <label className="field">
                       Catalog ID
-                      <input name="catalog" defaultValue={editing?.catalog_id ?? ''} />
+                      <FieldInput name="catalog" defaultValue={editing?.catalog_id ?? ''} />
                     </label>
                     <label className="field">
                       Retailer ID
-                      <input name="retailer" defaultValue={editing?.retailer_id ?? ''} />
+                      <FieldInput name="retailer" defaultValue={editing?.retailer_id ?? ''} />
                     </label>
                   </div>
                 </div>
@@ -1437,7 +1437,7 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                 </ul>
               </section>
             )}
-            {previewLoading && <p role="status">{t('جارٍ تجهيز المعاينة…', 'Loading preview…')}</p>}
+            {previewLoading && <LoadingState>{t('جارٍ تجهيز المعاينة…', 'Loading preview…')}</LoadingState>}
             {error && (
               <p role="alert" className="notice error">
                 {error}
