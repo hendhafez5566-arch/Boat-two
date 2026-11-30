@@ -3,7 +3,7 @@ import { statusTone } from '../product/status';
 import { useTransientNotice } from '../product/useTransientNotice';
 import { NavIcon } from '../product/NavIcon';
 import { useRef, useState } from 'react';
-import { SearchInput, Button, Dialog } from '../product/ProductUI';
+import { FieldInput, FieldSelect, Feedback, LoadingState, SearchInput, Button, Dialog } from '../product/ProductUI';
 import { TemplateHistoryDialog } from './TemplateHistoryDialog';
 import { TemplateReferencesDialog } from './TemplateReferencesDialog';
 import { TemplateUsageDialog } from './TemplateUsageDialog';
@@ -385,7 +385,7 @@ export default function Templates({
           </Button>
         </div>
       )}
-      {data.loading && <p role="status">{t('جارٍ تحميل القوالب…', 'Loading templates…')}</p>}
+      {data.loading && <LoadingState>{t('جارٍ تحميل القوالب…', 'Loading templates…')}</LoadingState>}
       {(error || data.error) && (
         <p className="notice error" role="alert">
           {error || data.error}
@@ -405,7 +405,7 @@ export default function Templates({
         </label>
         <label className="field">
           {t('الحالة', 'Status')}
-          <select
+          <FieldSelect
             value={filter}
             onChange={(event) => {
               setFilter(event.target.value);
@@ -428,33 +428,33 @@ export default function Templates({
                 {label(value)}
               </option>
             ))}
-          </select>
+          </FieldSelect>
         </label>
         <label className="field">{t('المجلد', 'Folder')}
-          <select value={folder} onChange={e => { setFolder(e.target.value); setPage(1); }}>
+          <FieldSelect value={folder} onChange={e => { setFolder(e.target.value); setPage(1); }}>
             <option value="">{t('كل المجلدات', 'All folders')}</option>
             {folder && !folders.includes(folder) && <option value={folder}>{folder}</option>}
             {folders.map(name => <option key={name}>{name}</option>)}
-          </select>
+          </FieldSelect>
         </label>
         <Button type="button"  aria-pressed={favoritesOnly}
           onClick={() => { setFavoritesOnly(!favoritesOnly); setPage(1); }}>
           {t('المفضلة فقط', 'Favorites only')}
         </Button>
-        <label className="field">{t('التصنيف','Category')}<select value={categoryFilter} onChange={e=>{setCategoryFilter(e.target.value);setPage(1)}}><option value="all">{t('كل التصنيفات','All categories')}</option><option value="UTILITY">{t('خدمي','Utility')}</option><option value="MARKETING">{t('تسويقي','Marketing')}</option><option value="AUTHENTICATION">{t('مصادقة','Authentication')}</option></select></label>
+        <label className="field">{t('التصنيف','Category')}<FieldSelect value={categoryFilter} onChange={e=>{setCategoryFilter(e.target.value);setPage(1)}}><option value="all">{t('كل التصنيفات','All categories')}</option><option value="UTILITY">{t('خدمي','Utility')}</option><option value="MARKETING">{t('تسويقي','Marketing')}</option><option value="AUTHENTICATION">{t('مصادقة','Authentication')}</option></FieldSelect></label>
         <label className="field">
           {t('اللغة', 'Language')}
-          <select value={languageFilter} onChange={event => { setLanguageFilter(event.target.value); setPage(1); }}>
+          <FieldSelect value={languageFilter} onChange={event => { setLanguageFilter(event.target.value); setPage(1); }}>
             <option value="">{t('كل اللغات', 'All languages')}</option>
             {languageFilter && !languages.includes(languageFilter) && (
               <option value={languageFilter}>{languageLabel(languageFilter)}</option>
             )}
             {languages.map(code => <option key={code} value={code}>{languageLabel(code)} · {code}</option>)}
-          </select>
+          </FieldSelect>
         </label>
         <label className="field">
           {t('الترتيب', 'Sort')}
-          <select
+          <FieldSelect
             value={order}
             onChange={(event) => {
               setOrder(event.target.value);
@@ -463,7 +463,7 @@ export default function Templates({
           >
             <option value="recent">{t('الأحدث أولًا', 'Newest first')}</option>
             <option value="name">{t('حسب الاسم', 'By name')}</option>
-          </select>
+          </FieldSelect>
         </label>
         <Button type="button" icon="filter" disabled={!search&&!folder&&!favoritesOnly&&filter==='all'&&categoryFilter==='all'&&!languageFilter&&order==='recent'} onClick={()=>{setSearch('');setFolder('');setFavoritesOnly(false);setFilter('all');setCategoryFilter('all');setLanguageFilter('');setOrder('recent');setPage(1);}}>{t('مسح الفلاتر','Clear filters')}</Button>
       </div>
@@ -737,13 +737,13 @@ export default function Templates({
           }, 'PATCH', 'organization', () => setOrganization(undefined));
         }}>
           <bdi>{organization.row.name}</bdi>
-          {error && <p className="notice error" role="alert">{error}</p>}
+          {error && <Feedback error>{error}</Feedback>}
           <label className="field">{t('المجلد', 'Folder')}
-            <input dir="auto" maxLength={60} value={organization.folder}
+            <FieldInput dir="auto" maxLength={60} value={organization.folder}
               onChange={e => setOrganization({ ...organization, folder: e.target.value })} />
           </label>
           <label className="field">{t('الوسوم مفصولة بفواصل', 'Comma-separated tags')}
-            <input dir="auto" maxLength={430} value={organization.tags}
+            <FieldInput dir="auto" maxLength={430} value={organization.tags}
               onChange={e => setOrganization({ ...organization, tags: e.target.value })} />
           </label>
           <label><input type="checkbox" checked={organization.favorite}
@@ -833,7 +833,7 @@ function SharedParameterDialog({template,path,close}:{template:TemplateRow;path:
   return <Dialog open title={t('إعداد متغيرات القالب','Template variable settings')} onClose={()=>{if(!busy)close();}}>
     <div className="stack">
       <bdi>{template.name}</bdi>
-      {config.loading && <p role="status">{t('جارٍ التحميل…','Loading…')}</p>}
+      {config.loading && <LoadingState>{t('جارٍ التحميل…','Loading…')}</LoadingState>}
       {config.error && <p role="alert">{config.error} <Button type="button"  onClick={()=>void config.reload()}>{t('إعادة المحاولة','Retry')}</Button></p>}
       {!config.loading&&!config.error&&config.loadedPath===path&&<SharedParameterForm template={template} path={path} initial={config.data.parameters??[]} customFields={custom.data} fieldsError={custom.error} fieldsLoading={custom.loading} busy={busy} setBusy={setBusy} close={close}/>}
     </div>
@@ -874,16 +874,16 @@ function SharedParameterForm({template,path,initial,customFields,fieldsError,fie
     <p>{t('اضبط الأسماء والمصادر مرة واحدة لكل موظفي الشركة. إذا لم تتوفر قيمة للعميل، سيطلبها محرر الإرسال يدويًا. لا يتم حفظ قيم العملاء هنا أو تغيير محتوى القالب المعتمد.','Set labels and sources once for all company staff. Missing recipient data is entered manually at send time. This does not store customer values or modify approved template content.')}</p>
     <p className="notice whitespace-pre-wrap" dir="auto">{template.body}</p>
     {fieldsLoading&&<small>{t('جارٍ تحميل الحقول المخصصة…','Loading custom fields…')}</small>}
-    {fieldsError&&<p role="status">{t('تعذر تحميل بعض الحقول المخصصة.','Some custom fields could not be loaded.')}</p>}
+    {fieldsError&&<LoadingState>{t('تعذر تحميل بعض الحقول المخصصة.','Some custom fields could not be loaded.')}</LoadingState>}
     {tokens.map((token,index)=><div key={token} className="stack card">
       <label className="field">{t('اسم المتغير','Variable label')} <bdi>{token}</bdi>
-        <input maxLength={80} dir="auto" disabled={busy} value={parameters[index].label} placeholder={t('مثال: تاريخ الموعد','Example: appointment date')} onChange={e=>update(index,{label:e.target.value})}/>
+        <FieldInput maxLength={80} dir="auto" disabled={busy} value={parameters[index].label} placeholder={t('مثال: تاريخ الموعد','Example: appointment date')} onChange={e=>update(index,{label:e.target.value})}/>
       </label>
       <label className="field">{t('مصدر القيمة','Value source')}
-        <select disabled={busy} value={parameters[index].source} onChange={e=>update(index,{source:e.target.value})}>
+        <FieldSelect disabled={busy} value={parameters[index].source} onChange={e=>update(index,{source:e.target.value})}>
           {sources.map(([key,label])=><option key={key} value={key}>{label}</option>)}
           {!sources.some(([key])=>key===parameters[index].source)&&<option value={parameters[index].source}>{t('مصدر محفوظ','Saved source')} · {parameters[index].source}</option>}
-        </select>
+        </FieldSelect>
       </label>
     </div>)}
     {error&&<p role="alert">{error}</p>}
