@@ -1,4 +1,5 @@
 'use client';
+import { Button } from '../../../components/product/ProductUI';
 import Link from 'next/link';
 import { CSSProperties, useEffect, useState } from 'react';
 import { useData } from '../../../components/business/useData';
@@ -183,7 +184,7 @@ export default function Onboarding() {
       )}
       {flows.error && <div className="notice error" role="alert">
         {t('تعذّر التحقق من حالة نشر البوت.', 'Could not verify bot publication.')}
-        {' '}<button className="btn" type="button" onClick={() => void flows.reload()}>{t('أعد المحاولة', 'Retry')}</button>
+        {' '}<Button  type="button" onClick={() => void flows.reload()}>{t('أعد المحاولة', 'Retry')}</Button>
       </div>}
       {w && !flows.loading && next && (
         <section className="ob-next">
@@ -251,9 +252,9 @@ export default function Onboarding() {
                 {t('افتح تجربة محادثة الموقع', 'Open website chat demo')}
               </a>
             )}
-            <button className="btn btn-primary" type="button" disabled={message.loading} onClick={() => void message.reload()}>
+            <Button variant="primary" type="button" disabled={message.loading} onClick={() => void message.reload()}>
               {t('تحقق من الرسالة', 'Check for a message')}
-            </button>
+            </Button>
             {receivedMessage && <Link className="btn" href="/dashboard/inbox">{t('افتح صندوق الوارد', 'Open inbox')}</Link>}
           </div>
           <p role="status">{message.loading
@@ -267,9 +268,9 @@ export default function Onboarding() {
       )}
       <section className="ob-finish">
         <div className="form-actions">
-          <button className="btn btn-primary" disabled={busy || !hasActiveChannel} onClick={finish}>
+          <Button variant="primary" disabled={busy || !hasActiveChannel} onClick={finish}>
             {t('سجّل الإعداد الأولي وافتح اللوحة', 'Save initial setup and open dashboard')}
-          </button>
+          </Button>
           <Link className="btn" href="/dashboard">
             {t('المتابعة لاحقًا', 'Continue later')}
           </Link>
