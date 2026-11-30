@@ -1,5 +1,5 @@
 'use client';
-import { SearchInput, Button, WorkspaceHeading } from '../product/ProductUI';
+import { FieldInput, FieldSelect, LoadingState, SearchInput, Button, WorkspaceHeading } from '../product/ProductUI';
 import Link from 'next/link';
 import styles from './ai-workspace.module.css';
 import { KnowledgeRetention } from '../business/KnowledgeRetention';
@@ -140,7 +140,7 @@ export default function Knowledge() {
           </Button>
         )}
       </div>
-      {canManage&&<details className={styles.guide}><summary>{t('مراجعة النصوص بالكلمات المفتاحية','Local keyword review')}</summary><form className="stack" onSubmit={async e=>{e.preventDefault();if(reviewLock.current||!reviewQuery.trim())return;reviewLock.current=true;setReviewBusy(true);setReviewError('');setReviewResults(null);try{setReviewResults(await api('/ai/knowledge/review-keywords',{method:'POST',body:JSON.stringify({question:reviewQuery.trim()})}));}catch(e){setReviewError((e as Error).message);}finally{reviewLock.current=false;setReviewBusy(false);}}}><p className="muted">{t('بحث في النصوص المحفوظة للمراجعة الإدارية فقط، دون استدعاء مزود ذكاء اصطناعي. ليس اختبارًا للإجابات الدلالية.','Review saved text without calling an AI provider. This is not a semantic answer test.')}</p><label className="field">{t('الكلمات المفتاحية','Keywords')}<input value={reviewQuery} disabled={reviewBusy} maxLength={1000} required onChange={e=>{setReviewQuery(e.target.value);setReviewResults(null);}}/></label><Button  disabled={reviewBusy||!reviewQuery.trim()}>{t('بحث محلي','Search locally')}</Button>{reviewError&&<p role="alert" className="notice error">{reviewError}</p>}{reviewResults&&<div aria-live="polite">{reviewResults.length?reviewResults.map(r=><article key={r.id} className="card"><strong>{r.title}</strong><small> · {r.status}</small><p>{r.excerpt}</p></article>):<p>{t('لا توجد نتائج مطابقة','No matching text')}</p>}</div>}</form></details>}
+      {canManage&&<details className={styles.guide}><summary>{t('مراجعة النصوص بالكلمات المفتاحية','Local keyword review')}</summary><form className="stack" onSubmit={async e=>{e.preventDefault();if(reviewLock.current||!reviewQuery.trim())return;reviewLock.current=true;setReviewBusy(true);setReviewError('');setReviewResults(null);try{setReviewResults(await api('/ai/knowledge/review-keywords',{method:'POST',body:JSON.stringify({question:reviewQuery.trim()})}));}catch(e){setReviewError((e as Error).message);}finally{reviewLock.current=false;setReviewBusy(false);}}}><p className="muted">{t('بحث في النصوص المحفوظة للمراجعة الإدارية فقط، دون استدعاء مزود ذكاء اصطناعي. ليس اختبارًا للإجابات الدلالية.','Review saved text without calling an AI provider. This is not a semantic answer test.')}</p><label className="field">{t('الكلمات المفتاحية','Keywords')}<FieldInput value={reviewQuery} disabled={reviewBusy} maxLength={1000} required onChange={e=>{setReviewQuery(e.target.value);setReviewResults(null);}}/></label><Button  disabled={reviewBusy||!reviewQuery.trim()}>{t('بحث محلي','Search locally')}</Button>{reviewError&&<p role="alert" className="notice error">{reviewError}</p>}{reviewResults&&<div aria-live="polite">{reviewResults.length?reviewResults.map(r=><article key={r.id} className="card"><strong>{r.title}</strong><small> · {r.status}</small><p>{r.excerpt}</p></article>):<p>{t('لا توجد نتائج مطابقة','No matching text')}</p>}</div>}</form></details>}
       <details className={styles.guide} aria-label={t('كيف تعمل قاعدة المعرفة', 'How knowledge works')}><summary>{t('دليل إعداد المعرفة','Knowledge setup guide')}</summary>
         <div className={styles.guideHead}>
           <strong>{t('إزاي المساعد بيتعلم معلومات شركتك؟', 'How your assistant uses company knowledge')}</strong>
@@ -219,7 +219,7 @@ export default function Knowledge() {
               </div>
               <label className="field">
                 {t('2. عنوان واضح للمصدر', '2. Give the source a clear title')}
-                <input name="title" maxLength={200} required={tab === 'text' || tab === 'faq'}
+                <FieldInput name="title" maxLength={200} required={tab === 'text' || tab === 'faq'}
                   placeholder={t('مثال: أسئلة العمرة أو سياسة الحجز', 'e.g. Booking policy or service FAQ')} />
               </label>
               {tab === 'text' && (
@@ -232,7 +232,7 @@ export default function Knowledge() {
               {tab === 'url' && (
                 <label className="field">
                   {t('رابط الصفحة', 'Page URL')}
-                  <input name="url" type="url" maxLength={2000} required dir="ltr"
+                  <FieldInput name="url" type="url" maxLength={2000} required dir="ltr"
                     placeholder="https://example.com/faq" />
                 </label>
               )}
@@ -251,7 +251,7 @@ export default function Knowledge() {
                     <div className="form-grid" key={index}>
                       <label className="field">
                         {t('السؤال', 'Question')}
-                        <input
+                        <FieldInput
                           value={item.question}
                           required
                           maxLength={500}
@@ -320,8 +320,8 @@ export default function Knowledge() {
             aria-label={t('بحث في المصادر', 'Search sources')}
             placeholder={t('ابحث بالعنوان', 'Search by title')}
           />
-          <select value={sourceStatus} onChange={e=>setSourceStatus(e.target.value)} aria-label={t('حالة المصدر','Source status')}><option value="all">{t('كل الحالات','All statuses')}</option><option value="ready">{t('جاهز','Ready')}</option><option value="processing">{t('قيد المعالجة','Processing')}</option><option value="failed">{t('فشل','Failed')}</option></select>
-          <select aria-label={t('نوع المصدر','Source type')} value={sourceType} onChange={e=>setSourceType(e.target.value)}><option value="">{t('كل الأنواع','All types')}</option>{Object.entries(types).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select>
+          <FieldSelect value={sourceStatus} onChange={e=>setSourceStatus(e.target.value)} aria-label={t('حالة المصدر','Source status')}><option value="all">{t('كل الحالات','All statuses')}</option><option value="ready">{t('جاهز','Ready')}</option><option value="processing">{t('قيد المعالجة','Processing')}</option><option value="failed">{t('فشل','Failed')}</option></FieldSelect>
+          <FieldSelect aria-label={t('نوع المصدر','Source type')} value={sourceType} onChange={e=>setSourceType(e.target.value)}><option value="">{t('كل الأنواع','All types')}</option>{Object.entries(types).map(([key,label])=><option key={key} value={key}>{label}</option>)}</FieldSelect>
           <Button  onClick={()=>{setQuery('');setSourceStatus('all');setSourceType('');setShowArchived(false);}}>{t('مسح التصفية','Clear filters')}</Button><Button  disabled={index.loading||busy} onClick={()=>void load()}>{t('تحديث','Refresh')}</Button>
           <label>
             <input
@@ -333,7 +333,7 @@ export default function Knowledge() {
           </label>
         </div>
         {ready&&index.loading&&<small role="status">{t('جارٍ تحديث المصادر…','Refreshing sources…')}</small>}
-        {loading && <p role="status">{t('جارٍ تحميل المصادر…', 'Loading sources…')}</p>}
+        {loading && <LoadingState>{t('جارٍ تحميل المصادر…', 'Loading sources…')}</LoadingState>}
         {ready && !filtered.length && !error && (
           query.trim()||sourceStatus!=='all'||sourceType||showArchived ? <div className={styles.empty}>
             <p>{t('مافيش مصادر مطابقة للبحث.', 'No matching sources.')}</p>
