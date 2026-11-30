@@ -15,3 +15,9 @@
 .preview .bubble {
   overflow-wrap: anywhere;
 }
+
+/* Preview content stays readable on narrow phones and short landscape viewports. */
+.dialog.dialog{width:min(760px,calc(100vw - 20px));max-height:calc(100dvh - 20px)}
+.dialog .preview{min-width:0}
+.dialog .bubble{margin:12px;padding:12px;line-height:1.65}
+@media(max-width:600px){.dialog.dialog{width:calc(100vw - 12px);max-height:calc(100dvh - 12px);border-radius:12px}.dialog :is(input:not([type=checkbox]),select,textarea){font-size:16px!important;min-height:44px!important}.dialog :global(.btn){min-height:44px}.dialog .bubble{margin:8px;padding:10px}}
