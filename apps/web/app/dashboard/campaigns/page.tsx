@@ -531,7 +531,7 @@ export default function Campaigns() {
                   <Button  type="button" disabled={busy||creating||!!editingCampaign||!!scheduling||(!draftSearch&&!campaignStatus&&!campaignSearch)} onClick={()=>{setDraftSearch('');setCampaignSearch('');setCampaignStatus('');}}>{t('مسح الفلاتر','Clear filters')}</Button>
                   <Button  type="button" disabled={busy||list.loading||creating||!!editingCampaign||!!scheduling} onClick={()=>void Promise.all([list.reload(),summary.reload()])}><NavIcon name="refresh"/>{t('تحديث','Refresh')}</Button>
                 </section>
-                <div className={styles.campaignTable} aria-busy={list.loading}>
+                <div className={`${styles.campaignTable} product-table-region`} tabIndex={0} role="region" aria-label={t('جدول الحملات','Campaigns table')} aria-busy={list.loading}>
                   <table className="product-table">
                     <thead>
                       <tr>
