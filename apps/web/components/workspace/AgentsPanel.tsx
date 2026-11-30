@@ -1,5 +1,5 @@
 'use client';
-import { FieldInput, FieldSelect, LoadingState, Button, WorkspaceHeading } from '../product/ProductUI';
+import { FieldTextarea, FieldInput, FieldSelect, LoadingState, Button, WorkspaceHeading } from '../product/ProductUI';
 import { statusLabel } from '../product/status';
 import { GenerationBudgetPanel } from '../business/GenerationBudgetPanel';
 import { ModelCatalog } from '../business/ModelCatalog';
@@ -317,7 +317,7 @@ export default function Agents() {
         </div>
         <label className="field">
           {t('تعليمات المساعد', 'Agent instructions')}
-          <textarea
+          <FieldTextarea
             rows={5}
             maxLength={4000}
             placeholder={t(
