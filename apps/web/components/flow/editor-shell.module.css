@@ -1507,3 +1507,9 @@
 @media (max-height: 520px) and (min-width: 701px) {
   .previewChat { top: 76px; bottom: 8px; }
 }
+
+/* Maximize usable conversation area without obscuring the entire builder on desktop. */
+@media (min-width:1001px){.previewChat{top:clamp(68px,8vh,90px);bottom:12px;inset-inline-end:12px;width:min(560px,calc(100% - 72px));border-radius:16px}}
+@media (min-width:701px) and (max-width:1000px){.previewChat{top:76px;bottom:10px;width:min(520px,calc(100% - 64px))}}
+@media (max-height:520px) and (min-width:701px){.previewChat{top:60px;bottom:6px}}
+.previewChat :global(.tp-chat){overscroll-behavior:contain}
