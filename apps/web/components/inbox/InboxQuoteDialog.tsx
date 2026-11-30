@@ -31,16 +31,18 @@ export function QuoteDetails({ quote }: { quote: QuoteSummary }) {
   </dl>;
 }
 
-export function InboxQuoteDialog({ conversationId, customer, close, insert }: {
+export function InboxQuoteDialog({ conversationId, customer, close, insert, interactive }: {
   conversationId: string;
   customer: string;
   close: () => void;
+  interactive?: boolean;
   insert?: (draft: string) => void;
 }) {
-  const { t } = useLocale();
+  const { t, language } = useLocale();
   const [search, setSearch] = useState('');
   const [product, setProduct] = useState<CheckoutItem | null>(null);
   const [packageId, setPackageId] = useState('');
+  const [selection, setSelection] = useState<ReturnType<typeof checkoutSelection>>();
   const [quote, setQuote] = useState<QuoteSummary | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -48,6 +50,7 @@ export function InboxQuoteDialog({ conversationId, customer, close, insert }: {
   useTransientNotice(copied,()=>setCopied(false));
   const revision = useRef(0);
   const lock = useRef(false);
+  const requestId = useRef('');
   const path = '/conversations/' + conversationId;
   const products = useData<CheckoutItem[]>(path + '/quote-products?q=' + encodeURIComponent(search), []);
   const total = quote?.totalCents == null ? t('يتحدد بعد المراجعة', 'Pending review') : productPrice(quote.totalCents, quote.currency);
@@ -73,10 +76,11 @@ export function InboxQuoteDialog({ conversationId, customer, close, insert }: {
     setError('');
     const version = revision.current;
     try {
+      const selected = checkoutSelection(product, packageId, new FormData(event.currentTarget));
       const result = await api<QuoteSummary>(path + '/quote-preview', {
-        method: 'POST', body: JSON.stringify(checkoutSelection(product, packageId, new FormData(event.currentTarget))),
+        method: 'POST', body: JSON.stringify(selected),
       });
-      if (version === revision.current) setQuote(result);
+      if (version === revision.current) { setQuote(result); setSelection(selected); requestId.current = crypto.randomUUID(); }
     } catch (err) {
       if (version === revision.current) setError((err as Error).message);
     } finally {
@@ -114,6 +118,20 @@ export function InboxQuoteDialog({ conversationId, customer, close, insert }: {
         <label>{t('مسودة الرسالة', 'Message draft')}<textarea rows={7} value={draft} readOnly /></label>
         {!insert && <p>{t('الرد المباشر غير متاح حاليًا. في واتساب، استخدم قالبًا معتمدًا عند انتهاء نافذة الرد.', 'Direct reply is unavailable. For WhatsApp, use an approved template after the reply window ends.')}</p>}
         <div className="form-actions">
+          {interactive && selection && <button type="button" className="btn btn-primary" disabled={busy}
+            onClick={async () => {
+              if (lock.current || !window.confirm(t('إرسال العرض مع زرَي التأكيد والرفض؟', 'Send the quote with confirm and decline buttons?'))) return;
+              lock.current = true;
+              setBusy(true);
+              setError('');
+              try {
+                await api(path + '/quote-send', { method: 'POST', body: JSON.stringify({ selection, language, requestId: requestId.current, terms: { totalCents: quote.totalCents, currency: quote.currency } }) });
+                close();
+              } catch (err) { setError((err as Error).message); }
+              finally { lock.current = false; setBusy(false); }
+            }}>
+            {t('إرسال عرض تفاعلي', 'Send interactive quote')}
+          </button>}
           {insert && <button type="button" className="btn btn-primary" onClick={() => insert(draft)}><NavIcon name="chat"/>{t('إضافة إلى مسودة الرد', 'Add to reply draft')}</button>}
           <button type="button" className="btn" onClick={async () => {
             try {

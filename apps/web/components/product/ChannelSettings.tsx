@@ -1,4 +1,5 @@
 'use client';
+import { MetaCatalogSettings } from './MetaCatalogSettings';
 import { useTransientNotice } from './useTransientNotice';
 import { FormEvent, useId, useState } from 'react';
 import { api } from '../../lib/api';
@@ -131,6 +132,7 @@ export default function ChannelSettings({
       </button>
       {open && (
         <div className="stack mt-4" id={panelId}>
+          {channel.type === 'whatsapp' && <MetaCatalogSettings key={channel.id} channelId={channel.id} />}
           {error && (
             <p role="alert" className="notice error">
               {error}

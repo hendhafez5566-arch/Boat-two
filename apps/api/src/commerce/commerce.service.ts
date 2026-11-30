@@ -12,6 +12,8 @@ import { ExternalEffects } from '../events/external-effect';
 import { OutContent } from '../flows/engine/types';
 import { isIntervalOpen } from '../flows/engine/hours';
 import { productSchema, serviceSchema, bookingSchema, priceText } from './contracts';
+import { OnEvent } from '@nestjs/event-emitter';
+import type { MessageReceivedEvent } from '../messaging/messaging.service';
 import { z } from 'zod';
 @Injectable()
 export class CommerceService {
@@ -280,6 +282,46 @@ export class CommerceService {
       );
       if (!product) throw new NotFoundException('Product unavailable');
       return calculateCheckout(product, input, true);
+    });
+  }
+
+  @OnEvent('message.received', { suppressErrors: false })
+  async onQuoteReply(event: MessageReceivedEvent) {
+    const reply = /^quote:(accept|decline):([0-9a-f-]{36})$/.exec(event.content.reply?.id ?? '');
+    if (!reply || !z.uuid().safeParse(reply[2]).success || event.channelType !== 'whatsapp') return;
+    const [ , action, id ] = reply;
+    await this.db.withTenant(event.tenantId, async c => {
+      const quote = (await c.query(
+        `SELECT q.selection,q.terms FROM catalog_quotes q
+          JOIN messages m ON m.id=q.outbound_id
+          WHERE q.id=$1 AND q.conversation_id=$2 AND m.channel_id=$3 AND q.status='pending'
+            AND m.status IN ('sent','delivered','read') AND q.created_at > now()-interval '24 hours'
+          FOR UPDATE OF q`, [id, event.conversationId, event.channelId],
+      )).rows[0];
+      if (!quote) return;
+      if (action === 'decline') {
+        await c.query("UPDATE catalog_quotes SET status='declined' WHERE id=$1", [id]);
+        return;
+      }
+      await c.query('SAVEPOINT quote_checkout');
+      try {
+        const order = await this.createOrder(event.tenantId, null, {
+          ...quote.selection, requestId: id, contactId: event.contactId,
+        }, { conversationId: event.conversationId, channelId: event.channelId }, {
+          terms: quote.terms, followup: true,
+        });
+        await c.query("UPDATE catalog_quotes SET status='accepted',order_id=$2 WHERE id=$1", [id, order.id]);
+      } catch (error) {
+        await c.query('ROLLBACK TO SAVEPOINT quote_checkout');
+        if (!(error instanceof BadRequestException || error instanceof ConflictException || error instanceof NotFoundException))
+          throw error;
+        await c.query("UPDATE catalog_quotes SET status='review' WHERE id=$1", [id]);
+        await c.query(
+          `INSERT INTO crm_tasks(tenant_id,contact_id,title,due_at)
+           VALUES($1,$2,$3,now())`,
+          [event.tenantId, event.contactId, 'Review accepted catalog quote / مراجعة عرض سعر مقبول ' + id],
+        );
+      }
     });
   }
 

@@ -1234,7 +1234,7 @@ export default function Inbox() {
                       <NavIcon name="audit"/>{t('ملاحظة', 'Note')}
                     </button>
                   </div>
-                  {process.env.NEXT_PUBLIC_COMMERCE_CHECKOUT === 'true' && !internal && selId && (
+                  {!internal && selId && (
                     <button type="button" className="btn" onClick={() => setQuoteConversation(selId)}>
                       <NavIcon name="commerce" />{t('عرض سعر من الكتالوج', 'Catalog quote')}
                     </button>
@@ -1242,6 +1242,7 @@ export default function Inbox() {
                   {quoteConversation && quoteConversation === selId && (
                     <InboxQuoteDialog key={quoteConversation} conversationId={quoteConversation} customer={title(detail)}
                       close={() => setQuoteConversation(null)}
+                      interactive={!replyUnavailable && detail.channel_type === 'whatsapp'}
                       insert={replyUnavailable ? undefined : draft => {
                         setInternal(false);
                         setText(current => current.trim() ? current + '\n\n' + draft : draft);

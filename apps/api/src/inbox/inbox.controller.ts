@@ -437,6 +437,61 @@ export class InboxController {
     });
   }
 
+  @Post('conversations/:id/quote-send')
+  sendQuote(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+    const { selection, language, requestId, terms } = parse(z.object({
+      selection: selectionSchema, language: z.enum(['ar', 'en']), requestId: z.uuid(),
+      terms: z.object({ totalCents: z.string().regex(/^\d{1,20}$/).nullable(), currency: z.string().regex(/^[A-Z]{3}$/) }),
+    }).strict(), body);
+    const { tenantId, userId } = req.user;
+    return this.db.conversation(tenantId, id, () => this.db.withTenant(tenantId, async c => {
+      await this.assertConversationOwner(req, id, true);
+      const existing = (await c.query(
+        'SELECT conversation_id,selection=$2::jsonb AND terms=$3::jsonb AS matches FROM catalog_quotes WHERE id=$1',
+        [requestId, JSON.stringify(selection), JSON.stringify(terms)],
+      )).rows[0];
+      if (existing) {
+        if (existing.conversation_id !== id || !existing.matches) throw new ConflictException('Quote request already used');
+        return { id: requestId };
+      }
+      const product = (await c.query(
+        `SELECT p.image_url FROM catalog_products p JOIN conversations cv ON cv.tenant_id=p.tenant_id
+         JOIN channels ch ON ch.id=cv.channel_id WHERE p.id=$1 AND cv.id=$2 AND ch.type='whatsapp'`,
+        [selection.productId, id],
+      )).rows[0];
+      if (!product) throw new BadRequestException('Select an internal product and a WhatsApp conversation');
+      const quote = await this.commerce.quote(tenantId, selection);
+      if (quote.totalCents !== terms.totalCents || quote.currency !== terms.currency)
+        throw new ConflictException('Quote price changed. Preview it again before sending.');
+      const { rows: [offer] } = await c.query(
+        'INSERT INTO catalog_quotes(id,tenant_id,conversation_id,selection,terms) VALUES($1,$2,$3,$4,$5) RETURNING id',
+        [requestId, tenantId, id, JSON.stringify(selection), JSON.stringify(terms)],
+      );
+      const ar = language === 'ar';
+      const amount = quote.totalCents === null ? (ar ? 'بعد المراجعة' : 'Pending review') :
+        new Intl.NumberFormat(language, { style: 'currency', currency: quote.currency }).format(Number(quote.totalCents) / 100);
+      const text = [
+        (ar ? 'عرض سعر' : 'Catalog quote') + ' · ' + quote.name,
+        quote.package?.name,
+        (ar ? 'الكمية' : 'Quantity') + ' · ' + quote.quantity,
+        quote.options.length ? quote.options.map(option => option.name).join(', ').slice(0, 500) : undefined,
+        (ar ? 'الإجمالي' : 'Total') + ' · ' + amount,
+      ].filter(Boolean).join('\n');
+      const image = /^https:\/\//i.test(product.image_url ?? '') ? product.image_url : undefined;
+      const message = await this.messaging.sendOutbound({
+        tenantId, conversationId: id, senderType: 'agent', senderUserId: userId,
+        content: { text, ...(image ? { header: { type: 'image', url: image } } : {}),
+          buttons: [
+            { id: 'quote:accept:' + offer.id, title: ar ? 'تأكيد' : 'Confirm' },
+            { id: 'quote:decline:' + offer.id, title: ar ? 'رفض' : 'Decline' },
+          ],
+        },
+      });
+      await c.query('UPDATE catalog_quotes SET outbound_id=$2 WHERE id=$1', [offer.id, message.id]);
+      return { id: offer.id };
+    }));
+  }
+
   private async inboxTemplateDelivery(c: PoolClient, id: string) {
     const conversation = (await c.query(
       `SELECT ch.id AS channel_id, EXISTS (
