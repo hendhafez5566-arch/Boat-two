@@ -203,3 +203,15 @@
   border-radius: 8px;
   padding: 8px 10px;
 }
+
+
+/* Embedded templates already have their workspace title and account selector. */
+.page[data-embedded=true] .heading{padding:8px 10px;gap:8px;background:var(--surface);border-color:var(--line);border-radius:10px}
+.page[data-embedded=true] .title h1{font-size:16px;line-height:1.5}
+.page[data-embedded=true] .title p{font-size:12px;margin:2px 0 0;line-height:1.5}
+.page[data-embedded=true] .title>span{width:32px;height:32px;flex-basis:32px;border-radius:8px}
+.page[data-embedded=true] .title>span svg{width:21px;height:21px}
+.page[data-embedded=true] .actions{gap:6px}
+.page[data-embedded=true] .actions>button{min-height:36px}
+.syncStamp{margin:0;padding:4px 2px;color:var(--muted);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
+@media(max-width:600px){.page[data-embedded=true] .actions{width:100%}.page[data-embedded=true] .actions>button{flex:1 1 auto;min-height:44px}.page[data-embedded=true] .heading{align-items:flex-start}}
