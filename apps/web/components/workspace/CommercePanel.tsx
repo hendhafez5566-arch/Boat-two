@@ -1,6 +1,6 @@
 'use client';
 import { statusTone } from '../product/status';
-import { FieldInput, FieldSelect, LoadingState, Button } from '../product/ProductUI';
+import { FieldInput, FieldSelect, LoadingState, Button, ConfirmDialog } from '../product/ProductUI';
 import { NavIcon } from '../product/NavIcon';
 import { useTransientNotice } from '../product/useTransientNotice';
 import ProductCatalog from './ProductCatalog';
@@ -69,6 +69,7 @@ export default function Commerce({
       [],
     );
   const actionLock = useRef(false);
+  const [bookingConfirmation,setBookingConfirmation]=useState<{booking:Booking;action:'cancel'|'calendar'}|null>(null);
   async function act(fn: () => Promise<unknown>, success?: string) {
     if (actionLock.current) return;
     actionLock.current = true;
@@ -284,11 +285,8 @@ export default function Commerce({
                   <Button
                     
                     disabled={busy || b.status !== 'confirmed'}
-                    onClick={() => {
-                      if(confirm(t('إلغاء هذا الحجز المحلي؟','Cancel this local booking?')))void act(() =>
-                        api(`/commerce/appointments/${b.id}/cancel`, { method: 'POST' }),
-                      );
-                    }}
+                    variant="danger" type="button"
+                    onClick={()=>setBookingConfirmation({booking:b,action:'cancel'})}
                   >
                     <NavIcon name="circleClose"/>{t('إلغاء الحجز المحلي', 'Cancel local booking')}
                   </Button>
@@ -296,22 +294,7 @@ export default function Commerce({
                     <Button
                       
                       disabled={busy || b.status !== 'confirmed'}
-                      onClick={() => {
-                        if (
-                          confirm(
-                            t(
-                              'تفويض إنشاء حدث Calendar خارجي لهذا الحجز دون دعوات بريدية؟',
-                              'Authorize creating an external Calendar event without email invitations?',
-                            ),
-                          )
-                        )
-                          void act(() =>
-                            api(`/commerce/appointments/${b.id}/calendar`, {
-                              method: 'POST',
-                              body: JSON.stringify({ confirm: true }),
-                            }),
-                          );
-                      }}
+                      type="button" onClick={()=>setBookingConfirmation({booking:b,action:'calendar'})}
                     >
                       {t('مزامنة Calendar بإذن صريح', 'Explicitly authorize Calendar sync')}
                     </Button>
@@ -322,6 +305,16 @@ export default function Commerce({
           </section>
         </div>
       )}
+      {bookingConfirmation && <ConfirmDialog open title={bookingConfirmation.action==='cancel'?t('إلغاء الحجز المحلي','Cancel local booking'):t('تفويض مزامنة Calendar','Authorize Calendar sync')} danger={bookingConfirmation.action==='cancel'} confirmLabel={bookingConfirmation.action==='cancel'?t('تأكيد الإلغاء','Confirm cancellation'):t('تفويض المزامنة','Authorize sync')} onClose={()=>setBookingConfirmation(null)} onConfirm={()=>{
+        if(actionLock.current)return;
+        const {booking,action}=bookingConfirmation;
+        setBookingConfirmation(null);
+        void act(()=>action==='cancel'?api('/commerce/appointments/'+booking.id+'/cancel',{method:'POST'}):api('/commerce/appointments/'+booking.id+'/calendar',{method:'POST',body:JSON.stringify({confirm:true})}));
+      }}>
+        <strong>{bookingConfirmation.booking.contact_name} · {bookingConfirmation.booking.service_name}</strong>
+        <p><time dateTime={bookingConfirmation.booking.starts_at}>{new Date(bookingConfirmation.booking.starts_at).toLocaleString()}</time></p>
+        <p>{bookingConfirmation.action==='cancel'?t('سيتم إلغاء هذا الحجز المحلي.','This local booking will be cancelled.'):t('سيتم إنشاء حدث Calendar خارجي دون إرسال دعوات بريدية.','An external Calendar event will be created without email invitations.')}</p>
+      </ConfirmDialog>}
       {result && (
         <p role="status" className={catalogStyles.bookingResult}><NavIcon name="circleCheck"/>{result}<Button type="button"  onClick={()=>setResult('')}>{t('إغلاق','Dismiss')}</Button></p>
       )}
