@@ -2,7 +2,7 @@
 import { CheckoutEditor, checkoutEnabled, defaultCheckout, type CheckoutConfig } from './CheckoutEditor';
 import { DisclosureSummary } from '../product/DisclosureSummary';
 import { NavIcon } from '../product/NavIcon';
-import { Button, Dialog } from '../product/ProductUI';
+import { SearchInput, Button, Dialog } from '../product/ProductUI';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '../../lib/api';
 import { productDecimal, productMinorUnits, productPrice } from '../../lib/product-money';
@@ -749,8 +749,7 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
           <div className={styles.catalogToolbar}>
             <label className="field">
               {t('البحث في المنتجات', 'Search products')}
-              <input
-                type="search"
+              <SearchInput
                 value={productSearch}
                 maxLength={120}
                 onChange={(event) => {
