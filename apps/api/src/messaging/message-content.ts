@@ -31,6 +31,11 @@ export const productCarouselSchema = z.object({
   retailerIds: z.array(retailerId).min(2).max(10),
 }).strict().refine(value => new Set(value.retailerIds).size === value.retailerIds.length, 'Use unique carousel product IDs');
 
+export const mediaCarouselSchema = z.object({
+  format: z.enum(['IMAGE', 'VIDEO']),
+  urls: z.array(httpUrl).min(2).max(10),
+}).strict();
+
 export const contentSchema = z
   .object({
     typingSeconds:z.number().int().min(0).max(5).optional(),
@@ -61,6 +66,7 @@ export const contentSchema = z
           .optional(),
         products: templateProductsSchema.optional(),
         productCarousel: productCarouselSchema.optional(),
+        mediaCarousel: mediaCarouselSchema.optional(),
         buttonParams: z
           .array(
             z

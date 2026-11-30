@@ -294,3 +294,43 @@ test('product carousels use paired SPM cards at creation and ordered catalog pro
     })),
   }]);
 });
+
+test('media carousels require matched formats and send one public URL per approved card', async (t) => {
+  const { parseTemplateDraft } = await import('./template-draft');
+  const cards = ['one', 'two'].map(id => ({
+    handle: 'provider-handle-' + id, body: 'Offer ' + id, label: 'View offer',
+    url: 'https://example.org/offers/' + id,
+  }));
+  const input = {
+    name: 'image_cards', language: 'en', category: 'MARKETING', body: 'Our offers.',
+    mediaCarousel: { format: 'IMAGE', cards },
+  };
+  const draft = parseTemplateDraft(input);
+  assert.throws(() => parseTemplateDraft({ ...input, mediaCarousel: { ...input.mediaCarousel, cards: [cards[0]] } }));
+  assert.throws(() => parseTemplateDraft({ ...input, mediaCarousel: {
+    ...input.mediaCarousel, cards: [cards[0], { ...cards[1], url: 'https://example.org/{{1}}' }],
+  } }));
+  const urls = ['https://example.org/one.png', 'https://example.org/two.png'];
+  const template = contentSchema.parse({
+    template: { name: input.name, language: input.language, mediaCarousel: { format: 'IMAGE', urls } },
+  }).template!;
+  validateTemplateParameters(draft, template);
+  for (const mediaCarousel of [
+    { format: 'VIDEO' as const, urls },
+    { format: 'IMAGE' as const, urls: [urls[0]] },
+    { format: 'IMAGE' as const, urls: [urls[0], 'https://127.0.0.1/image'] },
+  ]) assert.throws(() => validateTemplateParameters(draft, { ...template, mediaCarousel }));
+  let components: unknown;
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    components = JSON.parse(String(init.body)).template.components;
+    return Response.json({ messages: [{ id: 'local-media-carousel' }] });
+  });
+  await new WhatsAppAdapter().send({ accessToken: 'local', phoneNumberId: 'local' }, '123', { template });
+  assert.deepEqual(components, [{
+    type: 'carousel',
+    cards: urls.map((link, index) => ({
+      card_index: index,
+      components: [{ type: 'header', parameters: [{ type: 'image', image: { link } }] }],
+    })),
+  }]);
+});

@@ -19,6 +19,19 @@ type DraftButton = {
   phone_number?: string;
   example?: string[];
 };
+type DraftComponent = {
+  type: string;
+  format?: string;
+  text?: string;
+  example?: Header['example'] & { body_text?: string[][] };
+  buttons?: DraftButton[];
+  cards?: { components: DraftComponent[] }[];
+  add_security_recommendation?: boolean;
+  code_expiration_minutes?: number;
+};
+type MediaCard = { handle: string; body: string; label: string; url: string };
+const blankCard = (): MediaCard => ({ handle: '', body: '', label: '', url: '' });
+
 export type TemplateRow = {
   id: string;
   name: string;
@@ -26,15 +39,7 @@ export type TemplateRow = {
   category: string;
   body: string;
   examples: string[];
-  components: {
-    type: string;
-    format?: string;
-    text?: string;
-    example?: Header['example'] & { body_text?: string[][] };
-    buttons?: DraftButton[];
-    add_security_recommendation?: boolean;
-    code_expiration_minutes?: number;
-  }[];
+  components: DraftComponent[];
   status: string;
   quality_score?: 'GREEN' | 'YELLOW' | 'RED' | 'UNKNOWN' | null;
   supported: boolean;
@@ -74,8 +79,28 @@ export function TemplateDraftForm({
   const [language, setLanguage] = useState(initial?.language || 'ar');
   const [category, setCategory] = useState(initial?.category || 'UTILITY');
   const authentication = category === 'AUTHENTICATION';
-  const [carouselEnabled, setCarouselEnabled] = useState(initial?.components.some(c => c.type === 'CAROUSEL') ?? false);
-  const productCarousel = category === 'MARKETING' && carouselEnabled;
+  const initialCards = initial?.components.find(component => component.type === 'CAROUSEL')?.cards;
+  const initialCarouselFormat = initialCards?.[0]?.components.find(component => component.type === 'HEADER')?.format;
+  const [carouselType, setCarouselType] = useState(initialCarouselFormat ?? 'NONE');
+  const productCarousel = category === 'MARKETING' && carouselType === 'PRODUCT';
+  const mediaFormat = category === 'MARKETING' && (carouselType === 'IMAGE' || carouselType === 'VIDEO')
+    ? carouselType : undefined;
+  const isCarousel = productCarousel || !!mediaFormat;
+  const [cards, setCards] = useState<MediaCard[]>(() => {
+    if (initialCarouselFormat !== 'IMAGE' && initialCarouselFormat !== 'VIDEO') return [blankCard(), blankCard()];
+    return initialCards?.map(card => {
+      const button = card.components.find(component => component.type === 'BUTTONS')?.buttons?.[0];
+      return {
+        handle: card.components.find(component => component.type === 'HEADER')?.example?.header_handle?.[0] ?? '',
+        body: card.components.find(component => component.type === 'BODY')?.text ?? '',
+        label: button?.text ?? '',
+        url: button?.url ?? '',
+      };
+    }) ?? [blankCard(), blankCard()];
+  });
+  function patchCard(index: number, patch: Partial<MediaCard>) {
+    setCards(current => current.map((card, i) => i === index ? { ...card, ...patch } : card));
+  }
   const [securityRecommendation, setSecurityRecommendation] = useState(
     initial?.components.find(c => c.type === 'BODY')?.add_security_recommendation ?? true,
   );
@@ -105,7 +130,7 @@ export function TemplateDraftForm({
   const [buttons, setButtons] = useState<DraftButton[]>(
     initial?.components.find((c) => c.type === 'BUTTONS')?.buttons || [],
   );
-  const fingerprint=JSON.stringify({name,language,category,body,examples,format,headerText,headerSample,footer,buttons,securityRecommendation,expiration,carouselEnabled});
+  const fingerprint=JSON.stringify({name,language,category,body,examples,format,headerText,headerSample,footer,buttons,securityRecommendation,expiration,carouselType,cards});
   const original=useRef(fingerprint);
   const dirty=fingerprint!==original.current;
   useEffect(()=>{onDirtyChange?.(dirty);},[dirty,onDirtyChange]);
@@ -143,6 +168,20 @@ export function TemplateDraftForm({
     if(!numbered)return t('رتّب المتغيرات بدءًا من {{1}} دون تخطي رقم.','Use consecutive variables starting at {{1}}.');
     if(tokens.some((_,i)=>!samples[i]?.trim()))return t('أدخل مثالًا لكل متغير.','Enter one example for every variable.');
     if(productCarousel) return '';
+    if (mediaFormat) {
+      for (const card of cards) {
+        if (!card.handle || !card.body.trim() || !card.label.trim() || /\{\{|\}\}/.test(card.body))
+          return t('أضف عينة ووسم زر ونصًا ثابتًا لكل بطاقة.', 'Add a sample, button label and fixed text to each card.');
+        try {
+          const url = new URL(card.url);
+          if (url.protocol !== 'https:' || url.username || url.password || /[{}]/.test(card.url))
+            throw new Error();
+        } catch {
+          return t('أدخل رابط HTTPS ثابتًا لكل بطاقة.', 'Enter a fixed HTTPS URL for each card.');
+        }
+      }
+      return '';
+    }
     if(format==='TEXT'&&(!headerText.trim()||/\{\{|\}\}/.test(headerText.replace(/\{\{1\}\}/g,''))||(headerText.includes('{{1}}')&&!headerSample.trim())))return t('الترويسة النصية تحتاج نصًا صالحًا ومثالًا للمتغير {{1}} إن وجد.','Enter valid header text and a sample for variable {{1}} if used.');
     if(format!=='NONE'&&format!=='TEXT'&&!headerSample.trim())return t('ارفع عينة الترويسة أولًا.','Upload a header sample first.');
     if(footer&&(!footer.trim()||/\{\{|\}\}/.test(footer)))return t('التذييل نص ثابت بدون متغيرات.','Footer must be fixed text without variables.');
@@ -222,7 +261,8 @@ export function TemplateDraftForm({
               setName(item.name);
               setLanguage(starterLanguage);
               setCategory(item.category);
-              setCarouselEnabled(false);
+              setCarouselType('NONE');
+              setCards([blankCard(), blankCard()]);
               setBody(text);
               setExamples(starterLanguage === 'ar' ? item.examples : item.examplesEn);
               setFormat('NONE');
@@ -277,9 +317,19 @@ export function TemplateDraftForm({
           <option value="AUTHENTICATION">{t('مصادقة', 'Authentication')}</option>
         </select>
       </label>
-      {category === 'MARKETING' && <label className="row">
-        <input type="checkbox" checked={carouselEnabled} onChange={event => setCarouselEnabled(event.target.checked)} />
-        {t('شرائح منتجات الكتالوج', 'Catalog product carousel')}
+      {category === 'MARKETING' && <label className="field">
+        {t('نوع الشرائح', 'Carousel type')}
+        <select value={carouselType} onChange={event => {
+          setCarouselType(event.target.value);
+          setUploadError('');
+          if (event.target.value === 'IMAGE' || event.target.value === 'VIDEO')
+            setCards(current => current.map(card => ({ ...card, handle: '' })));
+        }}>
+          <option value="NONE">{t('بدون شرائح', 'No carousel')}</option>
+          <option value="PRODUCT">{t('شرائح منتجات الكتالوج', 'Catalog product carousel')}</option>
+          <option value="IMAGE">{t('شرائح صور', 'Image carousel')}</option>
+          <option value="VIDEO">{t('شرائح فيديو', 'Video carousel')}</option>
+        </select>
       </label>}
     </div>
   );
@@ -539,6 +589,50 @@ export function TemplateDraftForm({
       </fieldset>
     </>
   );
+  const mediaCards = mediaFormat && <fieldset className="stack">
+    <legend>{t('بطاقات الشرائح', 'Carousel cards')}</legend>
+    {cards.map((card, index) => <div key={index} className="card stack">
+      <strong>{t('بطاقة', 'Card')} {index + 1}</strong>
+      <label className="field">
+        {t('عينة البطاقة لمراجعة Meta', 'Card sample for Meta review')}
+        <input type="file" disabled={!uploadMedia} accept={mediaFormat === 'IMAGE' ? 'image/jpeg,image/png' : 'video/mp4'}
+          onChange={async event => {
+            const input = event.currentTarget;
+            const file = input.files?.[0];
+            if (!file || !uploadMedia) return;
+            setUploading(true);
+            setUploadError('');
+            try {
+              patchCard(index, { handle: await uploadMedia(file, mediaFormat) });
+            } catch {
+              input.value = '';
+              setUploadError(t('تعذّر رفع عينة البطاقة.', 'Could not upload the card sample.'));
+            } finally {
+              setUploading(false);
+            }
+          }} />
+      </label>
+      {card.handle && <small role="status">{t('العينة جاهزة.', 'Sample ready.')}</small>}
+      <label className="field">{t('نص البطاقة', 'Card text')}
+        <input required maxLength={160} value={card.body} onChange={event => patchCard(index, { body: event.target.value })} />
+      </label>
+      <label className="field">{t('عنوان زر البطاقة', 'Card button label')}
+        <input required maxLength={25} value={card.label} onChange={event => patchCard(index, { label: event.target.value })} />
+      </label>
+      <label className="field">{t('رابط زر البطاقة', 'Card button URL')}
+        <input dir="ltr" type="url" required maxLength={2000} value={card.url} onChange={event => patchCard(index, { url: event.target.value })} />
+      </label>
+      <button type="button" className="btn" disabled={cards.length <= 2}
+        onClick={() => setCards(current => current.filter((_, i) => i !== index))}>
+        {t('حذف البطاقة', 'Remove card')}
+      </button>
+    </div>)}
+    <button type="button" className="btn" disabled={cards.length >= 10}
+      onClick={() => setCards(current => [...current, blankCard()])}>{t('إضافة بطاقة', 'Add card')}</button>
+    {!uploadMedia && <p className="notice">{t('ربط Meta مطلوب لرفع عينات جديدة.', 'A Meta connection is required to upload new samples.')}</p>}
+    {uploading && <p role="status">{t('جارٍ رفع العينة…', 'Uploading sample…')}</p>}
+    {uploadError && <p role="alert">{uploadError}</p>}
+  </fieldset>;
   const preview = (expanded: boolean) => (
     <section className={studio.chatPreview} aria-label={t('معاينة القالب', 'Template preview')}>
       <header className={studio.previewHeading}>
@@ -558,10 +652,10 @@ export function TemplateDraftForm({
           {expiration && <p><small>{language === 'ar' ? `تنتهي صلاحية الرمز بعد ${expiration} دقيقة.` : `This code expires in ${expiration} minutes.`}</small></p>}
           <span className={studio.chatButton}><NavIcon name="copy" />{copyCodeText}</span>
         </> : <>
-        {!productCarousel && format === 'TEXT' && (
+        {!isCarousel && format === 'TEXT' && (
           <strong>{headerText.replace('{{1}}', () => headerSample || '{{1}}')}</strong>
         )}
-        {!productCarousel && format !== 'NONE' && format !== 'TEXT' && (
+        {!isCarousel && format !== 'NONE' && format !== 'TEXT' && (
           <div className={studio.mediaTile}>
             {filePreview && format === 'IMAGE' && (
               <img src={filePreview} alt={t('عينة الترويسة', 'Header sample')} />
@@ -582,11 +676,18 @@ export function TemplateDraftForm({
             (token, index) => samples[Number(index) - 1]?.trim() || token,
           ) || t('معاينة النص هتظهر هنا.', 'Your message preview will appear here.')}
         </p>
-        {productCarousel && [1, 2].map(index => <div className={studio.mediaTile} key={index}>
-          {t('بطاقة منتج من الكتالوج', 'Catalog product card')} {index}
-        </div>)}
-        {!productCarousel && footer && <small>{footer}</small>}
-        {!productCarousel && buttons.map((button, i) => (
+        {isCarousel && <div className={studio.carouselPreview} role="group" aria-label={t('بطاقات الشرائح', 'Carousel cards')}>
+          {productCarousel && [1, 2].map(index => <div className={studio.mediaTile} key={index}>
+            {t('بطاقة منتج من الكتالوج', 'Catalog product card')} {index}
+          </div>)}
+          {mediaFormat && cards.map((card, index) => <div className={studio.mediaTile} key={index}>
+            <small>{mediaFormat === 'IMAGE' ? t('صورة', 'Image') : t('فيديو', 'Video')} {index + 1}</small>
+            <p>{card.body}</p>
+            {card.label && <span className={studio.chatButton}>{card.label}</span>}
+          </div>)}
+        </div>}
+        {!isCarousel && footer && <small>{footer}</small>}
+        {!isCarousel && buttons.map((button, i) => (
           <span className={studio.chatButton} key={i}>
             <NavIcon name={button.type==='URL'?'globe':button.type==='PHONE_NUMBER'?'phone':'chat'}/>{button.text || t('زر', 'Button')}
           </span>
@@ -626,11 +727,11 @@ export function TemplateDraftForm({
           });
           return;
         }
-        if (productCarousel) {
+        if (isCarousel) {
           await persist({
             name, language, category, body,
             examples: tokens.map((_, index) => samples[index]?.trim() || ''),
-            productCarousel: true,
+            ...(mediaFormat ? { mediaCarousel: { format: mediaFormat, cards } } : { productCarousel: true }),
           });
           return;
         }
@@ -703,7 +804,8 @@ export function TemplateDraftForm({
                   'يعرض القالب بطاقتين في المعاينة. اختَر منتجات الكتالوج عند الإرسال.',
                   'The draft previews two cards. Set the catalog products when sending.',
                 )}</p>}
-                {!authentication && !productCarousel && <details
+                {mediaCards}
+                {!authentication && !isCarousel && <details
                   className={studio.draftOptions}
                   open={optionsOpen} onToggle={e=>setOptionsOpen(e.currentTarget.open)}
                 >
@@ -717,7 +819,7 @@ export function TemplateDraftForm({
               </>
             )}
             {step === 2 && (
-              <section className={studio.reviewPanel}><h3><NavIcon name="shield"/>{t('مراجعة بيانات القالب','Review template details')}</h3><dl>{[[t('اسم القالب','Template name'),name],[t('اللغة','Language'),language],[t('التصنيف','Category'),authentication ? t('مصادقة','Authentication') : category==='UTILITY'?t('خدمي','Utility'):t('تسويقي','Marketing')],[t('المتغيرات','Variables'),String(authentication ? 1 : tokens.length)],[t('الأزرار','Buttons'),String(authentication ? 1 : productCarousel ? 2 : buttons.length)],[t('الترويسة','Header'),authentication || productCarousel || format==='NONE'?t('بدون','None'):format]].map(([label,value])=><div key={label}><dt>{label}</dt><dd><bdi>{value}</bdi></dd></div>)}</dl><p className={studio.reviewHint}><NavIcon name="circleCheck"/>{t('حفظ المسودة لا يرسل رسالة إلى العملاء. تقديم القالب للموافقة يتطلب تأكيدًا منفصلًا ومراجعة Meta.','Saving a draft does not message customers. Submission requires separate confirmation and Meta review.')}</p><button type="button" className="btn" onClick={()=>setStep(1)}><NavIcon name="edit"/>{t('تعديل الرسالة','Edit message')}</button></section>
+              <section className={studio.reviewPanel}><h3><NavIcon name="shield"/>{t('مراجعة بيانات القالب','Review template details')}</h3><dl>{[[t('اسم القالب','Template name'),name],[t('اللغة','Language'),language],[t('التصنيف','Category'),authentication ? t('مصادقة','Authentication') : category==='UTILITY'?t('خدمي','Utility'):t('تسويقي','Marketing')],[t('المتغيرات','Variables'),String(authentication ? 1 : tokens.length)],[t('الأزرار','Buttons'),String(authentication ? 1 : productCarousel ? 2 : mediaFormat ? cards.length : buttons.length)],[t('الترويسة','Header'),mediaFormat || (authentication || productCarousel || format==='NONE'?t('بدون','None'):format)]].map(([label,value])=><div key={label}><dt>{label}</dt><dd><bdi>{value}</bdi></dd></div>)}</dl><p className={studio.reviewHint}><NavIcon name="circleCheck"/>{t('حفظ المسودة لا يرسل رسالة إلى العملاء. تقديم القالب للموافقة يتطلب تأكيدًا منفصلًا ومراجعة Meta.','Saving a draft does not message customers. Submission requires separate confirmation and Meta review.')}</p><button type="button" className="btn" onClick={()=>setStep(1)}><NavIcon name="edit"/>{t('تعديل الرسالة','Edit message')}</button></section>
             )}
           </div>
           <aside className={studio.draftPreview}>{preview(false)}</aside>

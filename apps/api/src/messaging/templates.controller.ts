@@ -1,3 +1,4 @@
+import { carouselFormat, TemplateComponent } from './template-contract';
 import { parseTemplateDraft } from './template-draft';
 import { canManageWhatsAppTemplates, syncWhatsAppTemplates } from './whatsapp-template-sync';
 import {
@@ -30,6 +31,8 @@ import { ChannelsService } from './channels.service';
 import { GRAPH, graphPost } from './adapters/adapter';
 function portableDraft(input: unknown) {
   const draft = parseTemplateDraft(input);
+  if ('mediaCarousel' in draft && draft.mediaCarousel)
+    throw new BadRequestException('Portable drafts cannot contain media carousel samples');
   if (draft.header && draft.header.format !== 'TEXT')
     throw new BadRequestException('Portable drafts require a text header or no header');
   return draft;
@@ -349,13 +352,16 @@ export class TemplatesController {
       portableDraft(draft);
       return { format: 'bot-two-whatsapp-draft', version: 1, draft };
     }
+    const carousel = row.components.find((c: TemplateComponent) => c.type === 'CAROUSEL');
+    if (carousel && carouselFormat(carousel) !== 'PRODUCT')
+      throw new BadRequestException('Portable drafts cannot contain media carousel samples');
     const header = row.components.find((c: { type: string }) => c.type === 'HEADER');
     const footer = row.components.find((c: { type: string }) => c.type === 'FOOTER')?.text;
     const buttons = row.components.find((c: { type: string }) => c.type === 'BUTTONS')?.buttons;
     const { components: _components, ...draft } = portableDraft({
       name: row.name, language: row.language, category: row.category,
       body: row.body, examples: row.examples, header, footer, buttons,
-      ...(row.components.some((c: { type: string }) => c.type === 'CAROUSEL') ? { productCarousel: true } : {}),
+      ...(carousel ? { productCarousel: true } : {}),
     });
     return { format: 'bot-two-whatsapp-draft', version: 1, draft };
   }

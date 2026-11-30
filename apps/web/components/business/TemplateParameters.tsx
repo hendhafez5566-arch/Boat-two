@@ -1,6 +1,7 @@
 'use client';
 import { useLocale } from '../product/locale';
 import { useEffect, useState } from 'react';
+import type { TemplateRow } from './TemplateDraftForm';
 import { api } from '../../lib/api';
 type CustomContactField = { id: string; key: string; label: string; type: 'text' | 'number' | 'date' | 'boolean' };
 type TemplateProducts = {
@@ -18,6 +19,7 @@ export type TemplateValue = {
     | { type: 'image' | 'video' | 'document'; url: string; filename?: string };
   products?: TemplateProducts;
   productCarousel?: { catalogId: string; retailerIds: string[] };
+  mediaCarousel?: { format: 'IMAGE' | 'VIDEO'; urls: string[] };
   buttonParams?: { index: number; type: 'quick_reply' | 'url' | 'catalog'; value: string }[];
 };
 export type ApprovedTemplate = {
@@ -27,13 +29,14 @@ export type ApprovedTemplate = {
   category?: string;
   status: string;
   supported: boolean;
-  components?: {
-    type: string;
-    format?: string;
-    text?: string;
-    buttons?: { type: string; text: string; url?: string; phone_number?: string }[];
-  }[];
+  components?: TemplateRow['components'];
 };
+function carouselCards(definition?: ApprovedTemplate) {
+  return definition?.components?.find(c => c.type === 'CAROUSEL')?.cards ?? [];
+}
+function carouselFormat(cards: ReturnType<typeof carouselCards>) {
+  return cards[0]?.components.find(c => c.type === 'HEADER')?.format;
+}
 function count(text = '') {
   return new Set(text.match(/\{\{\d+\}\}/g) ?? []).size;
 }
@@ -42,7 +45,7 @@ export function validTemplateValue(def: ApprovedTemplate, value: TemplateValue) 
     return false;
   if (def.category === 'AUTHENTICATION')
     return value.bodyParams.length === 1 && /^[a-zA-Z0-9]{1,15}$/.test(value.bodyParams[0]) &&
-      !value.header && !value.products && !value.productCarousel && !value.buttonParams?.length;
+      !value.header && !value.products && !value.productCarousel && !value.mediaCarousel && !value.buttonParams?.length;
   if (value.bodyParams.some((v) => /\{\{|\}\}/.test(v) && !/^\{\{\s*(?:(?:contact|company|channel)\.name|order\.(?:id|status|total|currency)|contact\.field:[a-z][a-z0-9_]{0,99})\s*\}\}$/.test(v.trim())))
     return false;
   if (count(def.body) !== value.bodyParams.length || value.bodyParams.some((v) => !v.trim()))
@@ -60,13 +63,19 @@ export function validTemplateValue(def: ApprovedTemplate, value: TemplateValue) 
     (!value.header || value.header.type === 'text' || value.header.type !== h.format?.toLowerCase() || !/^https:\/\//.test(value.header.url))
   )
     return false;
-  if (def.components?.some(component => component.type === 'CAROUSEL')) {
+  const cards = carouselCards(def);
+  const format = carouselFormat(cards);
+  if (format === 'PRODUCT') {
     const carousel = value.productCarousel;
     const ids = carousel?.retailerIds.map(id => id.trim()) ?? [];
     if (!/^\d{1,30}$/.test(carousel?.catalogId.trim() ?? '') || ids.length < 2 || ids.length > 10 ||
         new Set(ids).size !== ids.length || ids.some(id => !id || id.length > 200 || /[\x00-\x1f\x7f]/.test(id)))
       return false;
   } else if (value.productCarousel) return false;
+  if (format === 'IMAGE' || format === 'VIDEO') {
+    if (value.mediaCarousel?.format !== format || value.mediaCarousel.urls.length !== cards.length ||
+        value.mediaCarousel.urls.some(link => !/^https:\/\//i.test(link))) return false;
+  } else if (value.mediaCarousel) return false;
   const buttons = def.components?.find(c => c.type === 'BUTTONS')?.buttons ?? [];
   if (buttons.some(button => button.type === 'MPM')) {
     const products = value.products;
@@ -108,6 +117,8 @@ export function TemplateParameters({
   const buttons = definition.components?.find((c) => c.type === 'BUTTONS')?.buttons ?? [];
   const products = value.products ?? emptyProducts;
   const carousel = value.productCarousel ?? { catalogId: '', retailerIds: [] };
+  const cards = carouselCards(definition);
+  const cardFormat = carouselFormat(cards);
   function updateSection(index: number, patch: Partial<TemplateProducts['sections'][number]>) {
     onChange({ ...value, products: {
       ...products, sections: products.sections.map((section, i) => i === index ? { ...section, ...patch } : section),
@@ -297,7 +308,27 @@ export function TemplateParameters({
           )}
         </>
       )}
-      {definition.components?.some(component => component.type === 'CAROUSEL') && (
+      {(cardFormat === 'IMAGE' || cardFormat === 'VIDEO') && (
+        <fieldset className="stack">
+          <legend>{t('وسائط بطاقات الشرائح', 'Carousel card media')} · {cardFormat}</legend>
+          {cards.map((card, index) => (
+            <label key={index} className="field">
+              {t('رابط وسائط البطاقة', 'Card media URL')} {index + 1}
+              <input dir="ltr" type="url" maxLength={2048} placeholder="https://"
+                value={value.mediaCarousel?.urls[index] ?? ''}
+                onChange={e => {
+                  const link = e.target.value;
+                  onChange({ ...value, mediaCarousel: {
+                    format: cardFormat,
+                    urls: cards.map((_, i) => i === index ? link : value.mediaCarousel?.urls[i] ?? ''),
+                  } });
+                }} />
+              <small dir="auto">{card.components.find(c => c.type === 'BODY')?.text}</small>
+            </label>
+          ))}
+        </fieldset>
+      )}
+      {cardFormat === 'PRODUCT' && (
         <fieldset className="stack">
           <legend>{t('شرائح منتجات الكتالوج', 'Catalog product carousel')}</legend>
           <label className="field">
@@ -437,6 +468,13 @@ export function TemplatePreview({
         <p key={index} className="badge">
           <bdi>{section.title}</bdi> · {section.retailerIds.filter(id => id.trim()).length} {t('منتج', 'products')}
         </p>
+      ))}
+      {value.mediaCarousel && carouselCards(definition).map((card, index) => (
+        <div className="card stack" key={index}>
+          <strong>{t('بطاقة', 'Card')} {index + 1}</strong>
+          <p dir="auto">{card.components.find(c => c.type === 'BODY')?.text}</p>
+          <bdi>{value.mediaCarousel?.urls[index]}</bdi>
+        </div>
       ))}
       {value.productCarousel?.retailerIds.filter(id => id.trim()).map((id, index) => (
         <p key={index} className="badge">{t('بطاقة منتج', 'Product card')} {index + 1} · <bdi>{id}</bdi></p>

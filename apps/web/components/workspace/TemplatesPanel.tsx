@@ -593,7 +593,11 @@ export default function Templates({
                   <NavIcon name="copy"/>{t('نسخ إلى مسودة', 'Copy to draft')}
                 </button>
               )}
-              {x.status === 'DRAFT' && !x.components.some(c => c.type === 'HEADER' && c.format !== 'TEXT') && (
+              {x.status === 'DRAFT' && !x.components.some(c =>
+                (c.type === 'HEADER' && c.format !== 'TEXT') ||
+                (c.type === 'CAROUSEL' && c.cards?.[0]?.components.some(item =>
+                  item.type === 'HEADER' && item.format !== 'PRODUCT'))
+              ) && (
                 <button type="button" className="btn" disabled={busy} onClick={() => void exportDraft(x)}>
                   <NavIcon name="download"/>{t('تصدير المسودة', 'Export draft')}
                 </button>

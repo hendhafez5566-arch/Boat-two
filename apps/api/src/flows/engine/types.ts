@@ -99,6 +99,7 @@ export interface OutContent {
     header?:
       | { type: 'text'; text: string }
       | { type: 'image' | 'video' | 'document'; url: string; filename?: string };
+    mediaCarousel?: NonNullable<MessageContent['template']>['mediaCarousel'];
     productCarousel?: NonNullable<MessageContent['template']>['productCarousel'];
     products?: NonNullable<MessageContent['template']>['products'];
     buttonParams?: { index: number; type: 'quick_reply' | 'url' | 'catalog'; value: string }[];

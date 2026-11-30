@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { MessageContent, productCarouselSchema, templateProductsSchema } from './message-content';
+import { MessageContent, mediaCarouselSchema, productCarouselSchema, templateProductsSchema } from './message-content';
 import { isIP } from 'node:net';
 import { isBlockedIp } from '../flows/http-safe';
 
@@ -32,6 +32,21 @@ export function publicTemplateMedia(url: string) {
   )
     throw new BadRequestException('Template media requires a public HTTPS URL without credentials');
 }
+function validButtonUrl(value?: string) {
+  const count = variableCount(value);
+  if (!value || count < 0 || count > 1 || (count === 1 && !value.endsWith('{{1}}')))
+    return false;
+  try {
+    const url = new URL(value.replace('{{1}}', 'value'));
+    return url.protocol === 'https:' && !url.username && !url.password && !new URL(value).hostname.includes('{{');
+  } catch {
+    return false;
+  }
+}
+export function carouselFormat(carousel?: TemplateComponent) {
+  return carousel?.cards?.[0]?.components?.find(component => component.type === 'HEADER')?.format;
+}
+
 export function supportedTemplate(category: string, components: TemplateComponent[]) {
   if (category === 'AUTHENTICATION') {
     if (!Array.isArray(components)) return false;
@@ -56,16 +71,30 @@ export function supportedTemplate(category: string, components: TemplateComponen
   const carousel = components.find(c => c.type === 'CAROUSEL');
   if (carousel) {
     const body = components.find(c => c.type === 'BODY')?.text;
-    return category === 'MARKETING' && types.length === 2 && !!body &&
-      variableCount(body) >= 0 && variableCount(body) <= 20 &&
-      Array.isArray(carousel.cards) && carousel.cards.length === 2 &&
-      carousel.cards.every(card => {
+    const cards = carousel.cards;
+    if (category !== 'MARKETING' || types.length !== 2 || !body ||
+        variableCount(body) < 0 || variableCount(body) > 20 ||
+        !Array.isArray(cards) || cards.length < 2 || cards.length > 10) return false;
+    const format = carouselFormat(carousel);
+    if (format === 'PRODUCT') {
+      return cards.length === 2 && cards.every(card => {
         const items = card.components;
-        const buttons = items?.find(item => item.type.toUpperCase() === 'BUTTONS')?.buttons;
-        return items?.length === 2 && items.some(item =>
-          item.type.toUpperCase() === 'HEADER' && item.format?.toUpperCase() === 'PRODUCT') &&
-          buttons?.length === 1 && buttons[0].type.toUpperCase() === 'SPM';
+        const buttons = items?.find(item => item.type === 'BUTTONS')?.buttons;
+        return items?.length === 2 && items.some(item => item.type === 'HEADER' && item.format === format) &&
+          buttons?.length === 1 && buttons[0].type === 'SPM';
       });
+    }
+    if (format !== 'IMAGE' && format !== 'VIDEO') return false;
+    return cards.every(card => {
+      const items = card.components;
+      const cardBody = items?.find(item => item.type === 'BODY')?.text;
+      const buttons = items?.find(item => item.type === 'BUTTONS')?.buttons;
+      return items?.length === 3 && items.some(item => item.type === 'HEADER' && item.format === format) &&
+        !!cardBody && cardBody.length <= 160 && variableCount(cardBody) === 0 &&
+        buttons?.length === 1 && buttons[0].type === 'URL' &&
+        !!buttons[0].text && buttons[0].text.length <= 25 &&
+        variableCount(buttons[0].url) === 0 && validButtonUrl(buttons[0].url);
+    });
   }
   const buttons = components.find(c => c.type === 'BUTTONS')?.buttons ?? [];
   if (buttons.some(button => button.type === 'CATALOG') &&
@@ -91,26 +120,7 @@ export function supportedTemplate(category: string, components: TemplateComponen
           if (!b.text || b.text.length > 25) return false;
           if (b.type === 'QUICK_REPLY' || b.type === 'CATALOG' || b.type === 'MPM') return true;
           if (b.type === 'PHONE_NUMBER') return /^\+?[0-9]{6,20}$/.test(b.phone_number ?? '');
-          if (b.type === 'URL') {
-            if (
-              !b.url ||
-              variableCount(b.url) < 0 ||
-              variableCount(b.url) > 1 ||
-              (variableCount(b.url) === 1 && !b.url.endsWith('{{1}}'))
-            )
-              return false;
-            try {
-              const u = new URL(b.url.replace('{{1}}', 'value'));
-              return (
-                u.protocol === 'https:' &&
-                !u.username &&
-                !u.password &&
-                !new URL(b.url).hostname.includes('{{')
-              );
-            } catch {
-              return false;
-            }
-          }
+          if (b.type === 'URL') return validButtonUrl(b.url);
           return false;
         })
       );
@@ -134,7 +144,7 @@ export function validateTemplateParameters(
     throw new BadRequestException('Template BODY parameter count or order is invalid');
   if (row.category === 'AUTHENTICATION') {
     if (!/^[a-zA-Z0-9]{1,15}$/.test(value.bodyParams[0] ?? '') ||
-        value.header || value.products || value.productCarousel || value.buttonParams?.length)
+        value.header || value.products || value.productCarousel || value.mediaCarousel || value.buttonParams?.length)
       throw new BadRequestException('Authentication templates require one alphanumeric code of up to 15 characters');
     return;
   }
@@ -162,9 +172,19 @@ export function validateTemplateParameters(
       throw new BadRequestException('Only document headers support filenames');
   } else if (value.header)
     throw new BadRequestException('This template does not accept header parameters');
-  const hasCarousel = components.some(c => c.type === 'CAROUSEL');
-  if (hasCarousel ? !productCarouselSchema.safeParse(value.productCarousel).success : !!value.productCarousel)
+  const carousel = components.find(c => c.type === 'CAROUSEL');
+  const format = carouselFormat(carousel);
+  if (format === 'PRODUCT' ? !productCarouselSchema.safeParse(value.productCarousel).success : !!value.productCarousel)
     throw new BadRequestException('Catalog and product IDs must match the approved product carousel');
+
+  if (format === 'IMAGE' || format === 'VIDEO') {
+    const media = mediaCarouselSchema.safeParse(value.mediaCarousel);
+    if (!media.success || media.data.format !== format || media.data.urls.length !== carousel?.cards?.length)
+      throw new BadRequestException('Media URLs must match the approved carousel card count and format');
+    media.data.urls.forEach(publicTemplateMedia);
+  } else if (value.mediaCarousel) {
+    throw new BadRequestException('This template does not accept media carousel parameters');
+  }
 
   const hasProducts = components.find(c => c.type === 'BUTTONS')?.buttons?.some(b => b.type === 'MPM');
   if (hasProducts ? !templateProductsSchema.safeParse(value.products).success : !!value.products)

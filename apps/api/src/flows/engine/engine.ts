@@ -871,6 +871,7 @@ export class FlowEngine {
             name: String(d.name),
             language: String(d.language || 'ar'),
             bodyParams: (d.bodyParams ?? []).map(String),
+            ...(d.mediaCarousel ? { mediaCarousel: d.mediaCarousel } : {}),
             ...(d.productCarousel ? { productCarousel: d.productCarousel } : {}),
             ...(d.products ? { products: d.products } : {}),
             ...(d.buttonParams ? { buttonParams: d.buttonParams } : {}),

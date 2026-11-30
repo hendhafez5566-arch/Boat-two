@@ -69,6 +69,15 @@ const schema = z
     footer: z.string().trim().min(1).max(60).optional(),
     buttons: z.array(button).max(10).default([]),
     productCarousel: z.literal(true).optional(),
+    mediaCarousel: z.object({
+      format: z.enum(['IMAGE', 'VIDEO']),
+      cards: z.array(z.object({
+        handle: z.string().trim().min(1).max(4096),
+        body: z.string().trim().min(1).max(160),
+        label: z.string().trim().min(1).max(25),
+        url: z.string().trim().max(2000),
+      }).strict()).min(2).max(10),
+    }).strict().optional(),
   })
   .strict();
 export function parseTemplateDraft(input: unknown) {
@@ -128,9 +137,12 @@ export function parseTemplateDraft(input: unknown) {
           throw new BadRequestException('URL example must extend the static URL prefix');
       }
     }
-  if (b.productCarousel && (b.header || b.footer || b.buttons.length))
-    throw new BadRequestException('A product carousel uses only a body and product cards');
+  if ((b.productCarousel || b.mediaCarousel) && (b.header || b.footer || b.buttons.length))
+    throw new BadRequestException('A carousel uses only a top-level body and cards');
+  if (b.productCarousel && b.mediaCarousel)
+    throw new BadRequestException('Select one carousel type');
 
+  const { mediaCarousel } = b;
   const components = [
     ...(b.header ? [b.header] : []),
     {
@@ -144,6 +156,16 @@ export function parseTemplateDraft(input: unknown) {
         components: [
           { type: 'HEADER', format: 'PRODUCT' },
           { type: 'BUTTONS', buttons: [{ type: 'SPM', text: b.language === 'ar' ? 'عرض' : 'View' }] },
+        ],
+      })),
+    }] : []),
+    ...(mediaCarousel ? [{
+      type: 'CAROUSEL',
+      cards: mediaCarousel.cards.map(card => ({
+        components: [
+          { type: 'HEADER', format: mediaCarousel.format, example: { header_handle: [card.handle] } },
+          { type: 'BODY', text: card.body },
+          { type: 'BUTTONS', buttons: [{ type: 'URL', text: card.label, url: card.url }] },
         ],
       })),
     }] : []),
