@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { useLocale } from '../product/locale';
-import { Button, Dialog } from '../product/ProductUI';
+import { FieldInput, Button, Dialog } from '../product/ProductUI';
 import styles from './inbox-customer-panel.module.css';
 import dialogStyles from './inbox-dialogs.module.css';
 export function InboxFollowupDialog({
@@ -78,7 +78,7 @@ export function InboxFollowupDialog({
         {followupError && <p role="alert">{followupError}</p>}
         <label>
           {t('التاريخ والوقت', 'Date & Time')} *
-          <input
+          <FieldInput
             required
             type="datetime-local"
             value={dueAt}
@@ -102,7 +102,7 @@ export function InboxFollowupDialog({
         </div>
         <label>
           {t('السبب', 'Reason')} *
-          <input
+          <FieldInput
             required
             maxLength={200}
             value={reason}
