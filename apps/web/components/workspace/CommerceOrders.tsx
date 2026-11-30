@@ -1,4 +1,5 @@
 'use client';
+import { statusTone } from '../product/status';
 import { OrderWorkflowProgress, OrderWorkflowSettings, WorkflowWorkspace } from './OrderWorkflow';
 import { QuoteDetails } from '../inbox/InboxQuoteDialog';
 import { Button, Dialog } from '../product/ProductUI';
@@ -318,7 +319,7 @@ export default function CommerceOrders({ origin, orderId }: { origin?: Origin; o
       {!o ? <div className={styles.detailPanel} role={orders.error ? 'alert' : 'status'}>{orders.error || (orders.loading || !matches ? t('جارٍ تحميل الطلب…','Loading order…') : t('الطلب غير موجود أو غير متاح.','Order not found or unavailable.'))}</div> : <>
         <header className={styles.detailHero}>
           <div><div className={styles.detailEyebrow}>{t('طلب','Order')} <bdi>#{o.id.slice(0,8)}</bdi></div><h2>{o.snapshot.name}</h2><p><Link href={'/dashboard/crm?contact='+o.contact_id}>{o.contact_name}</Link> · <time dateTime={o.created_at}>{new Date(o.created_at).toLocaleString()}</time></p></div>
-          <div className={styles.heroActions}><span className={styles.status} data-status={o.status}>{statusLabels[o.status] ?? o.status}</span>
+          <div className={styles.heroActions}><span className="product-status" data-tone={statusTone(o.status)}>{statusLabels[o.status] ?? o.status}</span>
           {!closed && transitions[o.status] && <label>{t('تحديث الحالة','Update status')}<select value={o.status} disabled={busy} onChange={e=>{const status=e.target.value;if(status!=='cancelled'||window.confirm(t('إلغاء الطلب؟','Cancel this order?'))) void changeStatus(o.id,status);}}><option value={o.status}>{statusLabels[o.status]}</option>{transitions[o.status].map(status=><option value={status} key={status}>{statusLabels[status]}</option>)}</select></label>}</div>
         </header>
         <div className={styles.statusStrip} aria-label={t('حالات الطلب المتاحة، وليست مراحل إلزامية','Available order statuses, not mandatory stages')}>
@@ -486,7 +487,7 @@ export default function CommerceOrders({ origin, orderId }: { origin?: Origin; o
               <small>{o.contact_name} · <bdi title={o.id}>#{o.id.slice(0,8)}</bdi></small>
               <small>{o.snapshot.package?.name ?? ''}{o.snapshot.package ? ' · ' : ''}× {o.snapshot.quantity}</small>
             </td>
-            <td data-label={t('الحالة', 'Status')}><span className={styles.status} data-status={o.status}>{statusLabels[o.status] ?? o.status}</span></td>
+            <td data-label={t('الحالة', 'Status')}><span className="product-status" data-tone={statusTone(o.status)}>{statusLabels[o.status] ?? o.status}</span></td>
             <td data-label={t('الإجمالي', 'Total')}><strong className={styles.money}><bdi>{amount(o.snapshot)}</bdi></strong></td>
             <td data-label={t('المسؤول', 'Assignee')}><span className={!o.assignee_name ? styles.unassigned : undefined}>{o.assignee_name ?? t('غير معيّن', 'Unassigned')}</span></td>
             <td data-label={t('التاريخ', 'Date')}><time dateTime={o.created_at}>{new Date(o.created_at).toLocaleDateString()}</time></td>
