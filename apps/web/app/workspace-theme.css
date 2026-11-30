@@ -259,3 +259,5 @@ body { font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif; f
 .product-dialog .product-confirm-content{overflow-wrap:anywhere;line-height:1.65}
 .product-dialog .product-confirm-actions{display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap}
 @media(max-width:600px){.product-dialog[data-dialog-size=wide],.product-dialog[data-dialog-size=preview]{width:calc(100vw - 12px);max-height:calc(100dvh - 12px)}.product-dialog .field>.product-field-control,.bs-shell .field>.product-field-control{min-height:44px}.product-dialog .product-confirm-actions>.btn{flex:1 1 120px;min-height:44px}}
+
+.product-confirm-list{max-height:min(32dvh,240px);overflow:auto;padding-inline-start:24px;margin:8px 0;color:var(--ink);line-height:1.7;overflow-wrap:anywhere}
