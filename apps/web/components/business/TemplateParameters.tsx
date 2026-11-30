@@ -30,7 +30,15 @@ export type ApprovedTemplate = {
   status: string;
   supported: boolean;
   components?: TemplateRow['components'];
+  parameter_settings?: {label:string;source:string}[] | null;
 };
+export function defaultTemplateBodyParams(definition?: ApprovedTemplate): string[] {
+  if(!definition || definition.category==='AUTHENTICATION') return [];
+  return Array.from({length:count(definition.body)},(_,i)=>{
+    const source=definition.parameter_settings?.[i]?.source??'';
+    return /^\{\{\s*(?:(?:contact|company|channel)\.name|order\.(?:id|status|total|currency)|booking\.(?:id|date|time|service|timezone)|contact\.field:[a-z][a-z0-9_]{0,99})\s*\}\}$/.test(source)?source:'';
+  });
+}
 function carouselCards(definition?: ApprovedTemplate) {
   return definition?.components?.find(c => c.type === 'CAROUSEL')?.cards ?? [];
 }
@@ -218,13 +226,13 @@ export function TemplateParameters({
           ],
           ['{{order.total}}', t('إجمالي الطلب', 'Order total')],
           ['{{order.currency}}', t('عملة الطلب', 'Order currency')],
-          ...(conversationFields ? [
+          ...[
             ['{{booking.id}}', t('رقم الحجز القادم', 'Upcoming booking ID')],
             ['{{booking.date}}', t('تاريخ الحجز القادم', 'Upcoming booking date')],
             ['{{booking.time}}', t('ساعة الحجز القادم', 'Upcoming booking time')],
             ['{{booking.service}}', t('الخدمة المحجوزة', 'Booked service')],
             ['{{booking.timezone}}', t('المنطقة الزمنية للحجز', 'Booking timezone')],
-          ] : []),
+          ],
           ...(conversationCustomFields ?? customFields).filter((f) => /^[a-z][a-z0-9_]{0,99}$/.test(f.key)).map((f) => [
             `{{contact.field:${f.key}}}`,
             f.label,
@@ -240,7 +248,7 @@ export function TemplateParameters({
         return (
           <div className="stack" key={index}>
             <label className="field">
-              {authentication ? t('رمز التحقق', 'Verification code') : (parameterLabels?.[index]?.trim() || (t('قيمة المتغير', 'Variable value') + ' ' + (index + 1)))}
+              {authentication ? t('رمز التحقق', 'Verification code') : (parameterLabels?.[index]?.trim() || definition.parameter_settings?.[index]?.label?.trim() || (t('قيمة المتغير', 'Variable value') + ' ' + (index + 1)))}
               {!currentBinding ? <input value={raw} maxLength={authentication ? 15 : 1024}
                 onChange={event => update(event.target.value)} /> :
                 <input readOnly value={conversationFields ? (conversationFields[currentBinding.slice(2,-2)] ?? '') : (fields.find(([key]) => key === currentBinding)?.[1] ?? '')}
