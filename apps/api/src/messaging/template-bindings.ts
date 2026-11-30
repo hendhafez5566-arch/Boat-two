@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 
-const paths = ['contact.name', 'order.id', 'order.status', 'order.total', 'order.currency'] as const;
+const paths = ['contact.name', 'company.name', 'channel.name', 'order.id', 'order.status', 'order.total', 'order.currency'] as const;
 type StandardBinding = (typeof paths)[number];
 type Binding = StandardBinding | `contact.field:${string}`;
 const TOKEN = /^\{\{\s*([a-z.]+)\s*\}\}$/;
@@ -36,16 +36,25 @@ export async function conversationTemplateFields(
     attributes: Record<string, unknown> | null;
     contact_id: string;
     channel_id: string;
+    company_name: string;
+    channel_name: string;
     tenant_id: string;
   }>(
-    `SELECT ct.name,ct.attributes,ct.id AS contact_id,cv.channel_id,cv.tenant_id FROM conversations cv
+    `SELECT ct.name,ct.attributes,ct.id AS contact_id,cv.channel_id,cv.tenant_id,co.name AS company_name,ch.name AS channel_name
+      FROM conversations cv
       JOIN contacts ct ON ct.id=cv.contact_id AND ct.tenant_id=cv.tenant_id
+      JOIN tenants co ON co.id=cv.tenant_id
+      JOIN channels ch ON ch.id=cv.channel_id AND ch.tenant_id=cv.tenant_id
       WHERE cv.id=$1 AND ct.archived_at IS NULL AND ct.merged_into_id IS NULL`,
     [conversationId],
   );
   const contact = result.rows[0];
   if (!contact) return {};
-  const fields: Partial<Record<Binding, string>> = { 'contact.name': contact.name };
+  const fields: Partial<Record<Binding, string>> = {
+    'contact.name': contact.name,
+    'company.name': contact.company_name,
+    'channel.name': contact.channel_name,
+  };
   const attrs = contact.attributes ?? {};
   for (const key of new Set(customKeys)) {
     const field: Binding = `contact.field:${key}`;

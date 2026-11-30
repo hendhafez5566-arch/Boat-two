@@ -17,6 +17,8 @@ function fixture(orders: { id: string; status: string; total_cents?: string | nu
                   attributes,
                   contact_id: 'contact',
                   channel_id: 'channel',
+                  company_name: 'QA Company',
+                  channel_name: 'QA WhatsApp',
                   tenant_id: 'tenant',
                 },
               ]
@@ -32,12 +34,14 @@ test('template bindings resolve the customer and one unambiguous order in the co
     await resolveTemplateBody(client, 'conversation', [
       'prefix literal',
       '{{contact.name}}',
+      '{{company.name}}',
+      '{{channel.name}}',
       '{{order.id}}',
       '{{order.status}}',
       '{{order.total}}',
       '{{order.currency}}',
     ]),
-    ['prefix literal', 'QA Guest', 'order-qa', 'confirmed', '5.01', 'EGP'],
+    ['prefix literal', 'QA Guest', 'QA Company', 'QA WhatsApp', 'order-qa', 'confirmed', '5.01', 'EGP'],
   );
   assert.deepEqual(queries[1], ['tenant', 'contact', 'conversation', 'channel']);
 });

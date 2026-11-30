@@ -727,8 +727,18 @@ export class FlowsService {
             for (const channel of channels) rows.push(await validateCampaignContent(c, channel, content));
             return rows[0];
           });
+          const bindings = content.template.bodyParams.map(templateBinding);
+          const names = bindings.includes('company.name') || bindings.includes('channel.name')
+            ? await this.db.withTenant(tenantId, async (c) => (await c.query<{ company_name: string; channel_name: string | null }>(
+              `SELECT co.name AS company_name,ch.name AS channel_name FROM tenants co
+               LEFT JOIN channels ch ON ch.tenant_id=co.id AND ch.id=$2 WHERE co.id=$1`,
+              [tenantId, channels.length === 1 ? channels[0] : null],
+            )).rows[0])
+            : undefined;
           const fixture = {
             'contact.name': String(attrs['system.name'] ?? 'Test User'),
+            'company.name': names?.company_name,
+            'channel.name': names?.channel_name,
             'order.id': input.templateOrder?.id,
             'order.status': input.templateOrder?.status,
             'order.total': input.templateOrder?.total,

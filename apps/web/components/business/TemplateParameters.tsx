@@ -31,7 +31,7 @@ function count(text = '') {
 export function validTemplateValue(def: ApprovedTemplate, value: TemplateValue) {
   if (def.status !== 'APPROVED' || !def.supported || def.name !== value.name || def.language !== value.language)
     return false;
-  if (value.bodyParams.some((v) => /\{\{|\}\}/.test(v) && !/^\{\{\s*(?:contact\.name|order\.(?:id|status|total|currency)|contact\.field:[a-z][a-z0-9_]{0,99})\s*\}\}$/.test(v.trim())))
+  if (value.bodyParams.some((v) => /\{\{|\}\}/.test(v) && !/^\{\{\s*(?:(?:contact|company|channel)\.name|order\.(?:id|status|total|currency)|contact\.field:[a-z][a-z0-9_]{0,99})\s*\}\}$/.test(v.trim())))
     return false;
   if (count(def.body) !== value.bodyParams.length || value.bodyParams.some((v) => !v.trim()))
     return false;
@@ -149,6 +149,8 @@ export function TemplateParameters({
         const raw = value.bodyParams[index] ?? '';
         const fields = [
           ['{{contact.name}}', t('اسم العميل', 'Contact name')],
+          ['{{company.name}}', t('اسم الشركة', 'Company name')],
+          ['{{channel.name}}', t('اسم قناة الإرسال', 'Delivery channel name')],
           ['{{order.id}}', t('رقم الطلب المرتبط بالمحادثة', 'Order ID linked to the conversation')],
           [
             '{{order.status}}',
@@ -307,6 +309,8 @@ export function TemplatePreview({
             (
               ({
                 '{{contact.name}}': t('[اسم العميل]', '[Contact name]'),
+                '{{company.name}}': t('[اسم الشركة]', '[Company name]'),
+                '{{channel.name}}': t('[اسم قناة الإرسال]', '[Delivery channel name]'),
                 '{{order.id}}': t('[رقم الطلب]', '[Order ID]'),
                 '{{order.status}}': t('[حالة الطلب]', '[Order status]'),
                 '{{order.total}}': t('[إجمالي الطلب]', '[Order total]'),
