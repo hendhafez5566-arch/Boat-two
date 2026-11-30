@@ -70,7 +70,7 @@ export class TemplatesController {
       async (c) =>
         (
           await c.query(
-            'SELECT * FROM whatsapp_templates WHERE channel_id=$1 ORDER BY updated_at DESC',
+            `SELECT t.*,CASE WHEN t.category<>'AUTHENTICATION' AND ch.settings->'templateParameters'->(t.id::text)->>'body'=t.body THEN ch.settings->'templateParameters'->(t.id::text)->'parameters' ELSE NULL END AS parameter_settings FROM whatsapp_templates t JOIN channels ch ON ch.id=t.channel_id AND ch.tenant_id=t.tenant_id WHERE t.channel_id=$1 ORDER BY t.updated_at DESC`,
             [id],
           )
         ).rows,
