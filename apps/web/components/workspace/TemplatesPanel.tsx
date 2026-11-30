@@ -3,7 +3,7 @@ import { statusTone } from '../product/status';
 import { useTransientNotice } from '../product/useTransientNotice';
 import { NavIcon } from '../product/NavIcon';
 import { useRef, useState } from 'react';
-import { Button, Dialog } from '../product/ProductUI';
+import { SearchInput, Button, Dialog } from '../product/ProductUI';
 import { TemplateHistoryDialog } from './TemplateHistoryDialog';
 import { TemplateReferencesDialog } from './TemplateReferencesDialog';
 import { TemplateUsageDialog } from './TemplateUsageDialog';
@@ -395,8 +395,7 @@ export default function Templates({
       <div className={styles.filters}>
         <label className="field">
           {t('بحث القوالب', 'Search templates')}
-          <input placeholder={t('الاسم أو محتوى الرسالة…','Name or message content…')}
-            type="search"
+          <SearchInput placeholder={t('الاسم أو محتوى الرسالة…','Name or message content…')}
             value={search}
             onChange={(event) => {
               setSearch(event.target.value);
