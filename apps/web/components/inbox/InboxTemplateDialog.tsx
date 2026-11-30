@@ -29,6 +29,7 @@ export function InboxTemplateDialog({
     optInRequired?: boolean;
     marketingPolicyRequired?: boolean;
     fields: Record<string, string | undefined>;
+    customFields?: { key: string; label: string }[];
   }>(path + '/templates', {
     templates: [],
     fields: {},
@@ -47,7 +48,7 @@ export function InboxTemplateDialog({
   const marketingBlocked = selected?.category === 'MARKETING' && options.data.marketingPolicyRequired;
   const fields = options.data.fields ?? {};
   const resolvedBody = value?.bodyParams.map(raw => {
-    const key = /^\{\{\s*([a-z.]+)\s*\}\}$/.exec(raw.trim())?.[1];
+    const key = /^\{\{\s*(contact\.name|order\.(?:id|status)|contact\.field:[a-z][a-z0-9_]{0,99})\s*\}\}$/.exec(raw.trim())?.[1];
     if (key) return fields[key]?.trim() ?? '';
     return /\{\{|\}\}/.test(raw) ? '' : raw.trim();
   }) ?? [];
@@ -141,6 +142,7 @@ export function InboxTemplateDialog({
               <>
                 <fieldset disabled={busy} className={styles.templateFields}>
                   <TemplateParameters definition={selected} value={value} bindings conversationFields={fields}
+                    conversationCustomFields={options.data.customFields}
                     onChange={next => { setValue(next); setReview(false); }} />
                 </fieldset>
                 {resolvedBody.some((text, index) => !text && !!value.bodyParams[index]?.trim()) && (

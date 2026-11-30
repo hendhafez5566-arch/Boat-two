@@ -472,9 +472,16 @@ export class InboxController {
       const globalDelivery = env.EXTERNAL_DELIVERY_ENABLED === 'true';
       const preview = globalDelivery ? null : await this.inboxTemplateDelivery(c, id);
       const templates = result.rows;
+      const customFields = templates.length ? (await c.query<{ key: string; label: string }>(
+        "SELECT key,label FROM crm_fields WHERE tenant_id=$1 AND key ~ '^[a-z][a-z0-9_]{0,99}$' ORDER BY label,key",
+        [req.user.tenantId],
+      )).rows : [];
       return {
         templates,
-        fields: templates.length ? await conversationTemplateFields(c, id, true) : {},
+        customFields,
+        fields: templates.length
+          ? await conversationTemplateFields(c, id, true, customFields.map(field => field.key))
+          : {},
         deliveryEnabled: globalDelivery || !!preview?.allowed,
         marketingPolicyRequired: !!preview?.allowed && !preview.marketing,
         optInRequired: !!preview?.scoped && !preview.allowed,

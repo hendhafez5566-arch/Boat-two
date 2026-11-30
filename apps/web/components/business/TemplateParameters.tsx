@@ -61,12 +61,14 @@ export function TemplateParameters({
   onChange,
   bindings = false,
   conversationFields,
+  conversationCustomFields,
 }: {
   definition: ApprovedTemplate;
   value: TemplateValue;
   onChange: (v: TemplateValue) => void;
   bindings?: boolean;
   conversationFields?: Record<string, string | undefined>;
+  conversationCustomFields?: Pick<CustomContactField, 'key' | 'label'>[];
 }) {
   const { t } = useLocale(),
     h = definition.components?.find((c) => c.type === 'HEADER');
@@ -152,7 +154,7 @@ export function TemplateParameters({
             '{{order.status}}',
             t('حالة الطلب المرتبط بالمحادثة', 'Order status linked to the conversation'),
           ],
-          ...customFields.filter((f) => /^[a-z][a-z0-9_]{0,99}$/.test(f.key)).map((f) => [
+          ...(conversationCustomFields ?? customFields).filter((f) => /^[a-z][a-z0-9_]{0,99}$/.test(f.key)).map((f) => [
             `{{contact.field:${f.key}}}`,
             f.label,
           ]),
