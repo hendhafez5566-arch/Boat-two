@@ -1,7 +1,7 @@
 'use client';
 import { AutomationTemplateAction } from '../business/AutomationTemplateAction';
 import type { TemplateValue } from '../business/TemplateParameters';
-import { Button, WorkspaceHeading } from '../product/ProductUI';
+import { FieldInput, FieldSelect, LoadingState, Button, WorkspaceHeading } from '../product/ProductUI';
 import { AUTOMATION_EVENTS, eventLabel } from '../../lib/business-events';
 import { statusLabel } from '../product/status';
 import { SavedAutomationEditor } from '../business/SavedAutomationEditor';
@@ -189,9 +189,9 @@ export default function Automations() {
       </nav>
       {tab === 'rules' && (
         <section className="stack">
-          <div className="workbench-toolbar"><input type="search" value={ruleQuery} maxLength={100} onChange={e=>{setRuleQuery(e.target.value);setPage(1);}} placeholder={t('بحث عن قاعدة','Search rules')} aria-label={t('بحث القواعد','Search rules')}/><select value={ruleStatus} onChange={e=>{setRuleStatus(e.target.value);setPage(1);}} aria-label={t('حالة القاعدة','Rule status')}><option value="all">{t('الكل','All')}</option><option value="active">{t('مفعلة','Enabled')}</option><option value="inactive">{t('معطلة','Disabled')}</option></select></div>
+          <div className="workbench-toolbar"><FieldInput type="search" value={ruleQuery} maxLength={100} onChange={e=>{setRuleQuery(e.target.value);setPage(1);}} placeholder={t('بحث عن قاعدة','Search rules')} aria-label={t('بحث القواعد','Search rules')}/><FieldSelect value={ruleStatus} onChange={e=>{setRuleStatus(e.target.value);setPage(1);}} aria-label={t('حالة القاعدة','Rule status')}><option value="all">{t('الكل','All')}</option><option value="active">{t('مفعلة','Enabled')}</option><option value="inactive">{t('معطلة','Disabled')}</option></FieldSelect></div>
           <div className="form-actions"><Button  disabled={!ruleQuery&&ruleStatus==='all'} onClick={()=>{setRuleQuery('');setRuleStatus('all');}}>{t('مسح الفلاتر','Clear filters')}</Button><small>{t('بحث في كل القواعد','Search all rules')}</small></div>
-          {!ready&&!list.error&&<p role="status">{t('جارٍ التحميل…','Loading…')}</p>}
+          {!ready&&!list.error&&<LoadingState>{t('جارٍ التحميل…','Loading…')}</LoadingState>}
           {ready&&filtered.map((r) => (
             <article className={`auto-card ${r.enabled ? 'is-on' : ''}`} key={r.id}>
               <div className="auto-card-main">
@@ -284,20 +284,20 @@ export default function Automations() {
                 >
                   <label className="field">
                     {t('العميل', 'Contact')}
-                    <input type="search" aria-label={t("بحث العملاء","Search contacts")} value={contactQuery} maxLength={100} onChange={e=>setContactQuery(e.target.value)}/>
+                    <FieldInput type="search" aria-label={t("بحث العملاء","Search contacts")} value={contactQuery} maxLength={100} onChange={e=>setContactQuery(e.target.value)}/>
                     {contacts.error&&<span role="alert">{contacts.error} <Button type="button"  onClick={()=>void contacts.reload()}>{t("إعادة المحاولة","Retry")}</Button></span>}
-                    <select name="contactId" required disabled={busy||contacts.loading||!!contacts.error||contacts.loadedPath!==contactPath}>
+                    <FieldSelect name="contactId" required disabled={busy||contacts.loading||!!contacts.error||contacts.loadedPath!==contactPath}>
                       <option value="">{t("اختر العميل","Choose contact")}</option>
                       {contacts.data.items.map((c) => (
                         <option key={c.id} value={c.id}>
                           {c.name} · {c.phone||c.id.slice(0,8)}
                         </option>
                       ))}
-                    </select>
+                    </FieldSelect>
                   </label>
                   <label className="field">
                     {t('الموعد بتوقيت الشركة', 'Schedule in company timezone')} · <bdi>{timezone}</bdi>
-                    <input name="at" type="datetime-local" required disabled={clock.loading||!!clock.error}/>
+                    <FieldInput name="at" type="datetime-local" required disabled={clock.loading||!!clock.error}/>
                     {clock.error&&<Button type="button"  onClick={()=>void clock.reload()}>{t('إعادة المحاولة','Retry')}</Button>}
                   </label>
                   <button className="btn self-end" disabled={busy||clock.loading||!!clock.error}>
@@ -367,11 +367,11 @@ export default function Automations() {
               <div className="form-grid">
                 <label className="field">
                   {t('اسم القاعدة', 'Rule name')}
-                  <input required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
+                  <FieldInput required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
                 </label>
                 <label className="field">
                   {t('عندما', 'When')}
-                  <select
+                  <FieldSelect
                     aria-describedby="automation-trigger-help"
                     value={trigger}
                     onChange={(e) => setTrigger(e.target.value)}
@@ -392,7 +392,7 @@ export default function Automations() {
                         ))}
                       </optgroup>
                     ))}
-                  </select>
+                  </FieldSelect>
                   <small id="automation-trigger-help" aria-live="polite">
                     {selectedEvent
                       ? t(selectedEvent.descriptionAr, selectedEvent.descriptionEn)
@@ -404,14 +404,14 @@ export default function Automations() {
                 </label>
                 <label className="field">
                   {t('بشرط مرحلة العميل', 'With contact lifecycle')}
-                  <select value={lifecycle} onChange={(e) => setLifecycle(e.target.value)}>
+                  <FieldSelect value={lifecycle} onChange={(e) => setLifecycle(e.target.value)}>
                     <option value="">{t('أي مرحلة', 'Any lifecycle')}</option>
                     {['lead', 'qualified', 'customer', 'inactive'].map((s) => (
                       <option key={s} value={s}>
                         {statusLabel(s, t)}
                       </option>
                     ))}
-                  </select>
+                  </FieldSelect>
                 </label>
                 <label className="field">
                   {t('وبوجود وسم (اختياري)', 'And tag (optional)')}
@@ -423,7 +423,7 @@ export default function Automations() {
                 <div className="form-grid rounded border p-3" key={i}>
                   <label className="field">
                     {t('الإجراء', 'Action')}
-                    <select
+                    <FieldSelect
                       value={a.type}
                       onChange={(e) =>
                         setActions((xs) =>
@@ -457,7 +457,7 @@ export default function Automations() {
                       </option>
                       <option value="whatsapp_template">{t('إرسال قالب واتساب', 'Send WhatsApp template')}</option>
                       <option value="note">{t('تسجيل ملاحظة', 'Add note')}</option>
-                    </select>
+                    </FieldSelect>
                   </label>
                   {a.type === 'whatsapp_template' ? (
                     <AutomationTemplateAction channelId={a.channelId} template={a.template}
@@ -466,7 +466,7 @@ export default function Automations() {
                   <label className="field">
                     {t('التفاصيل', 'Details')}
                     {a.type === 'lifecycle' ? (
-                      <select
+                      <FieldSelect
                         value={a.value}
                         onChange={(e) =>
                           setActions((xs) =>
@@ -479,7 +479,7 @@ export default function Automations() {
                             {statusLabel(s, t)}
                           </option>
                         ))}
-                      </select>
+                      </FieldSelect>
                     ) : (
                       <input
                         required
@@ -568,10 +568,10 @@ export default function Automations() {
         <section className="card table-wrap">
           <h2>{t('سجل التنفيذ', 'Execution history')}</h2>
           <div className="workbench-toolbar">
-            <input type="search" maxLength={100} aria-label={t('بحث سجل التنفيذ','Search run history')} placeholder={t('ابحث باسم القاعدة أو المعرّف','Search by rule name or ID')} value={runQuery} onChange={e=>{setRunQuery(e.target.value);setRunPage(1);}}/>
-            <select aria-label={t('حالة التنفيذ','Run status')} value={runStatus} onChange={e=>{setRunStatus(e.target.value);setRunPage(1);}}>
+            <FieldInput type="search" maxLength={100} aria-label={t('بحث سجل التنفيذ','Search run history')} placeholder={t('ابحث باسم القاعدة أو المعرّف','Search by rule name or ID')} value={runQuery} onChange={e=>{setRunQuery(e.target.value);setRunPage(1);}}/>
+            <FieldSelect aria-label={t('حالة التنفيذ','Run status')} value={runStatus} onChange={e=>{setRunStatus(e.target.value);setRunPage(1);}}>
               <option value="all">{t('كل الحالات','All statuses')}</option><option value="completed">{t('مكتمل','Completed')}</option><option value="skipped">{t('تم التخطي','Skipped')}</option>
-            </select>
+            </FieldSelect>
             <Button  type="button" disabled={!runQuery&&runStatus==='all'} onClick={()=>{setRunQuery('');setRunStatus('all');setRunPage(1);}}>{t('مسح فلاتر السجل','Clear history filters')}</Button>
             <Button type="button"  onClick={()=>{setEditId('');changeTab('saved');}}>{t('مراجعة الأخطاء','Review failures')}</Button>
           </div>
@@ -595,7 +595,7 @@ export default function Automations() {
               ))}
             </tbody>
           </table>
-          {history.loading&&<p role="status">{t('جارٍ التحميل…','Loading…')}</p>}
+          {history.loading&&<LoadingState>{t('جارٍ التحميل…','Loading…')}</LoadingState>}
           {historyReady&&history.data.total>0&&<div className="form-actions">
             <span>{t('إجمالي النتائج','Total results')}: {history.data.total} · {t('صفحة','Page')} {runPage}/{runPages}</span>
             <Button type="button"  disabled={runPage<=1} onClick={()=>setRunPage(p=>p-1)}>{t('السابق','Previous')}</Button>
