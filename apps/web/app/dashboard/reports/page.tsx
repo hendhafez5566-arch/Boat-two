@@ -114,8 +114,8 @@ export default function Reports() {
           {loading ? t('جارٍ التحميل…', 'Loading…') : t('عرض التقارير', 'View reports')}
         </Button>
         {report && (
-          <button
-            className="btn"
+          <Button
+            
             disabled={stale||loading}
             type="button"
             onClick={() =>
@@ -123,12 +123,12 @@ export default function Reports() {
             }
           >
             <NavIcon name="export" />{t('تصدير كل التقارير', 'Export all reports')} (JSON)
-          </button>
+          </Button>
         )}
       </form>
       {error && (
         <p className="notice error" role="alert">
-          {error} {!timezone && <button type="button" className="btn" onClick={()=>{setError('');setWorkspaceAttempt(n=>n+1);}}>{t('إعادة المحاولة','Retry')}</button>}
+          {error} {!timezone && <Button type="button"  onClick={()=>{setError('');setWorkspaceAttempt(n=>n+1);}}>{t('إعادة المحاولة','Retry')}</Button>}
         </p>
       )}
       {loading && <div className="card" role="status"><span className="spinner" aria-hidden="true" /> {t('جارٍ تحميل بيانات الفترة…','Loading period data…')}</div>}
@@ -176,18 +176,18 @@ export default function Reports() {
                 <div className="workbench-toolbar">
                   <h2>{title}</h2>
                   <label className="field">{t('بحث في النتائج المحملة','Search loaded results')}<input type="search" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}} /></label>
-                  <button
-                    className="btn"
+                  <Button
+                    
                     disabled={!filtered.length||stale||loading}
                     onClick={() => download(key + '.csv', exportCsv(filtered.map(row => Object.fromEntries(headers.map(h => [reportColumn(h,t), format(h,row)]))), headers.map(h=>reportColumn(h,t))))}
                   >
                     <NavIcon name="export" />{t('تصدير CSV', 'Export CSV')}
-                  </button>
+                  </Button>
                 </div>
                 {key==='campaigns' && rows.length>=1000 && <p className="muted">{t('يعرض الخادم أحدث 1000 حملة كحد أقصى؛ ضيّق الفترة لعرض نتائج أدق.','The server returns at most the latest 1,000 campaigns; narrow the range for more specific results.')}</p>}
-                {key==='daily' && rows.length>0 && <><div className="report-chart" aria-label={t('الرسائل اليومية الواردة والصادرة','Daily inbound and outbound messages')}><div className="report-chart-bars">{rows.map(row=><button type="button" key={String(row.day)} aria-pressed={selectedDay===row.day} onClick={()=>{setSelectedDay(selectedDay===row.day?'':String(row.day));setPage(1);}} title={format('day',row)+' · '+format('inbound',row)+' / '+format('outbound',row)} aria-label={format('day',row)+' · '+t('واردة','Inbound')+': '+format('inbound',row)+' · '+t('صادرة','Outbound')+': '+format('outbound',row)}><span style={{height:(Number(row.inbound??0)/peak*100)+'%'}}/><span style={{height:(Number(row.outbound??0)/peak*100)+'%'}}/></button>)}</div><small>{t('أخضر: واردة · أزرق: صادرة · اختر يومًا للتفاصيل','Green: inbound · Blue: outbound · Select a day for details')}</small></div>{selectedDay&&<button className="btn" onClick={()=>{setSelectedDay('');setPage(1);}}>{t('عرض كل الأيام','Show all days')} · {selectedDay}</button>}</>}
+                {key==='daily' && rows.length>0 && <><div className="report-chart" aria-label={t('الرسائل اليومية الواردة والصادرة','Daily inbound and outbound messages')}><div className="report-chart-bars">{rows.map(row=><button type="button" key={String(row.day)} aria-pressed={selectedDay===row.day} onClick={()=>{setSelectedDay(selectedDay===row.day?'':String(row.day));setPage(1);}} title={format('day',row)+' · '+format('inbound',row)+' / '+format('outbound',row)} aria-label={format('day',row)+' · '+t('واردة','Inbound')+': '+format('inbound',row)+' · '+t('صادرة','Outbound')+': '+format('outbound',row)}><span style={{height:(Number(row.inbound??0)/peak*100)+'%'}}/><span style={{height:(Number(row.outbound??0)/peak*100)+'%'}}/></button>)}</div><small>{t('أخضر: واردة · أزرق: صادرة · اختر يومًا للتفاصيل','Green: inbound · Blue: outbound · Select a day for details')}</small></div>{selectedDay&&<Button  onClick={()=>{setSelectedDay('');setPage(1);}}>{t('عرض كل الأيام','Show all days')} · {selectedDay}</Button>}</>}
                 {!filtered.length ? (
-                  <EmptyState icon="reports" title={rows.length?t('لا توجد نتائج مطابقة','No matching results'):t('لا توجد بيانات ضمن الفترة.','No data in this range.')} action={rows.length?<button className="btn" onClick={()=>{setSearch('');setSelectedDay('');setPage(1);}}>{t('مسح البحث','Clear search')}</button>:undefined}/>
+                  <EmptyState icon="reports" title={rows.length?t('لا توجد نتائج مطابقة','No matching results'):t('لا توجد بيانات ضمن الفترة.','No data in this range.')} action={rows.length?<Button  onClick={()=>{setSearch('');setSelectedDay('');setPage(1);}}>{t('مسح البحث','Clear search')}</Button>:undefined}/>
                 ) : (
                   <><div className="table-wrap" tabIndex={0} role="region" aria-label={title}><table className="product-table">
                     <thead>
@@ -206,7 +206,7 @@ export default function Reports() {
                         </tr>
                       ))}
                     </tbody>
-                  </table></div><div className="report-pagination"><small>{fmt((current-1)*pageSize+1)}–{fmt(Math.min(current*pageSize,filtered.length))} / {fmt(filtered.length)}</small><label>{t('صفوف','Rows')} <select value={pageSize} onChange={e=>{setPageSize(Number(e.target.value));setPage(1);}}>{[25,50,100].map(n=><option key={n} value={n}>{n}</option>)}</select></label><button type="button" className="btn" disabled={current===1} onClick={()=>setPage(current-1)}>{t('السابق','Previous')}</button><button type="button" className="btn" disabled={current===pages} onClick={()=>setPage(current+1)}>{t('التالي','Next')}</button></div></>
+                  </table></div><div className="report-pagination"><small>{fmt((current-1)*pageSize+1)}–{fmt(Math.min(current*pageSize,filtered.length))} / {fmt(filtered.length)}</small><label>{t('صفوف','Rows')} <select value={pageSize} onChange={e=>{setPageSize(Number(e.target.value));setPage(1);}}>{[25,50,100].map(n=><option key={n} value={n}>{n}</option>)}</select></label><Button type="button"  disabled={current===1} onClick={()=>setPage(current-1)}>{t('السابق','Previous')}</Button><Button type="button"  disabled={current===pages} onClick={()=>setPage(current+1)}>{t('التالي','Next')}</Button></div></>
                 )}
               </section>
             );
