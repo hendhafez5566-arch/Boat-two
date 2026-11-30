@@ -2,7 +2,7 @@
 import {ExternalDeliveryNotice} from '../../../components/product/ExternalDeliveryNotice';
 import { NavIcon } from '../../../components/product/NavIcon';
 import ConfigurationPanel from '../../../components/flow/ConfigurationPanel';
-import { Dialog } from '../../../components/product/ProductUI';
+import { Button, Dialog } from '../../../components/product/ProductUI';
 import SequencesPanel from '../../../components/workspace/SequencesPanel';
 import styles from '../../../components/business/broadcast.module.css';
 import { useChannelContext } from '../../../components/product/useChannelContext';
@@ -330,9 +330,9 @@ export default function Campaigns() {
           </nav>
           {mode === 'broadcast' && activeChannelId && (
             <>
-              <button className="btn btn-primary" type="button" disabled={busy||creating||!!editingCampaign||!!scheduling} onClick={() => {clearDraftState();setError('');setCreating(true);}}>
+              <Button variant="primary" type="button" disabled={busy||creating||!!editingCampaign||!!scheduling} onClick={() => {clearDraftState();setError('');setCreating(true);}}>
                 + {t('إنشاء حملة', 'Create Campaign')}
-              </button>
+              </Button>
             </>
           )}
         </div>
@@ -381,7 +381,7 @@ export default function Campaigns() {
           )}
           {(error || list.error) && (
             <p className="notice error" role="alert">
-              {error || list.error} {list.error&&<button className="btn" type="button" disabled={list.loading} onClick={()=>void list.reload()}>{t('إعادة المحاولة','Retry')}</button>}
+              {error || list.error} {list.error&&<Button  type="button" disabled={list.loading} onClick={()=>void list.reload()}>{t('إعادة المحاولة','Retry')}</Button>}
             </p>
           )}
           {notice && <p className="notice" role="status">{notice}</p>}
@@ -402,7 +402,7 @@ export default function Campaigns() {
           </p>
           {summary.error && (
             <p role="alert" className="notice error">
-              {summary.error} <button type="button" className="btn" disabled={summary.loading} onClick={()=>void summary.reload()}>{t('إعادة المحاولة','Retry')}</button>
+              {summary.error} <Button type="button"  disabled={summary.loading} onClick={()=>void summary.reload()}>{t('إعادة المحاولة','Retry')}</Button>
             </p>
           )}
           <section className={styles.statistics}>
@@ -529,8 +529,8 @@ export default function Campaigns() {
                       if (e.key === 'Enter') setCampaignSearch(draftSearch);
                     }}
                   />
-                  <button className="btn" type="button" disabled={busy||creating||!!editingCampaign||!!scheduling||(!draftSearch&&!campaignStatus&&!campaignSearch)} onClick={()=>{setDraftSearch('');setCampaignSearch('');setCampaignStatus('');}}>{t('مسح الفلاتر','Clear filters')}</button>
-                  <button className="btn" type="button" disabled={busy||list.loading||creating||!!editingCampaign||!!scheduling} onClick={()=>void Promise.all([list.reload(),summary.reload()])}><NavIcon name="refresh"/>{t('تحديث','Refresh')}</button>
+                  <Button  type="button" disabled={busy||creating||!!editingCampaign||!!scheduling||(!draftSearch&&!campaignStatus&&!campaignSearch)} onClick={()=>{setDraftSearch('');setCampaignSearch('');setCampaignStatus('');}}>{t('مسح الفلاتر','Clear filters')}</Button>
+                  <Button  type="button" disabled={busy||list.loading||creating||!!editingCampaign||!!scheduling} onClick={()=>void Promise.all([list.reload(),summary.reload()])}><NavIcon name="refresh"/>{t('تحديث','Refresh')}</Button>
                 </section>
                 <div className={styles.campaignTable} aria-busy={list.loading}>
                   <table className="product-table">
@@ -610,32 +610,32 @@ export default function Campaigns() {
                           </td>
                           <td>
                             <div className="flex flex-wrap gap-2">
-                              <button className="btn" disabled={busy||creating} onClick={() => view(c.id,1,{search:'',status:'',deliveryStatus:'',jobStatus:''})}>
+                              <Button  disabled={busy||creating} onClick={() => view(c.id,1,{search:'',status:'',deliveryStatus:'',jobStatus:''})}>
                                 {t('النتائج', 'Results')}
-                              </button>
+                              </Button>
                               {c.status === 'draft' && (
-                                <button
+                                <Button
                                   type="button"
-                                  className="btn"
+                                  
                                   disabled={busy||creating} onClick={() => {clearDraftState();setError('');setEditingCampaign(c);}}
                                 >
                                   {t('تعديل', 'Edit')}
-                                </button>
+                                </Button>
                               )}
                               {['draft', 'scheduled'].includes(c.status) && (
-                                <button
+                                <Button
                                   type="button"
-                                  className="btn"
+                                  
                                   disabled={busy||creating} onClick={() => {setError('');setReviews(current=>{const next={...current};delete next[c.id];return next;});setScheduling(c);}}
                                 >
                                   {c.status === 'scheduled'
                                     ? t('إعادة الجدولة', 'Reschedule')
                                     : t('جدولة', 'Schedule')}
-                                </button>
+                                </Button>
                               )}
                               {['draft', 'scheduled', 'running'].includes(c.status) && (
-                                <button
-                                  className="btn btn-danger"
+                                <Button
+                                  variant="danger"
                                   disabled={busy}
                                   onClick={() =>
                                     confirm(
@@ -648,7 +648,7 @@ export default function Campaigns() {
                                   }
                                 >
                                   {t('إلغاء', 'Cancel')}
-                                </button>
+                                </Button>
                               )}
                             </div>
                           </td>
@@ -690,22 +690,22 @@ export default function Campaigns() {
                     {Math.min(campaignPage * campaignLimit, totalCampaigns)} {t('من', 'of')}{' '}
                     {totalCampaigns}
                   </span>
-                  <button
-                    className="btn"
+                  <Button
+                    
                     type="button"
                     disabled={list.loading || campaignPage <= 1}
                     onClick={() => setCampaignPage(campaignPage - 1)}
                   >
                     {t('السابق', 'Previous')}
-                  </button>
-                  <button
-                    className="btn"
+                  </Button>
+                  <Button
+                    
                     type="button"
                     disabled={list.loading || campaignPage * campaignLimit >= totalCampaigns}
                     onClick={() => setCampaignPage(campaignPage + 1)}
                   >
                     {t('التالي', 'Next')}
-                  </button>
+                  </Button>
                 </div>
               </section>
             </>
@@ -773,14 +773,14 @@ export default function Campaigns() {
                       });
                     }}
                   >
-                    <button
+                    <Button
                       type="button"
-                      className="btn"
+                      
                       disabled={busy}
                       onClick={() => reviewAudience(c)}
                     >
                       {t('مراجعة أسباب أهلية الجمهور', 'Review audience eligibility')}
-                    </button>
+                    </Button>
                     {reviews[c.id]?.key === reviewKey(c) && (
                       <AudienceSummary audience={reviews[c.id].audience} />
                     )}
@@ -791,8 +791,8 @@ export default function Campaigns() {
                       name="at"
                       required disabled={clock.loading||!!clock.error}
                     />
-                    <button
-                      className="btn"
+                    <Button
+                      
                       disabled={
                         busy || clock.loading || !!clock.error ||
                         reviews[c.id]?.key !== reviewKey(c) ||
@@ -802,7 +802,7 @@ export default function Campaigns() {
                       {c.status === 'scheduled'
                         ? t('إعادة الجدولة', 'Reschedule')
                         : t('جدولة', 'Schedule')}
-                    </button>
+                    </Button>
                   </form>
                 );
               })()}
@@ -812,7 +812,7 @@ export default function Campaigns() {
               className="card stack"
               aria-label={t('تصفية مستلمي الحملة', 'Campaign recipient filters')}
             >
-              <div className="form-actions"><h2>{t('مستلمو الحملة','Campaign recipients')}</h2><button className="btn" type="button" onClick={()=>{ledgerVersion.current++;setSelected('');setLedger(null);setLedgerLoading(false);}}>{t('إغلاق النتائج','Close results')}</button></div>
+              <div className="form-actions"><h2>{t('مستلمو الحملة','Campaign recipients')}</h2><Button  type="button" onClick={()=>{ledgerVersion.current++;setSelected('');setLedger(null);setLedgerLoading(false);}}>{t('إغلاق النتائج','Close results')}</Button></div>
               <form
                 key={selected+JSON.stringify(filters)}
                 className="form-grid"
@@ -866,10 +866,10 @@ export default function Campaigns() {
                     )}
                   </select>
                 </label>
-                <button className="btn" disabled={ledgerLoading}>
+                <Button  disabled={ledgerLoading}>
                   {t('تطبيق الفلاتر', 'Apply filters')}
-                </button>
-                <button type="button" className="btn" disabled={ledgerLoading} onClick={()=>void view(selected,1,{search:'',status:'',deliveryStatus:'',jobStatus:''})}>{t('مسح فلاتر المستلمين','Clear recipient filters')}</button>
+                </Button>
+                <Button type="button"  disabled={ledgerLoading} onClick={()=>void view(selected,1,{search:'',status:'',deliveryStatus:'',jobStatus:''})}>{t('مسح فلاتر المستلمين','Clear recipient filters')}</Button>
               </form>
               {ledgerLoading && (
                 <p role="status">{t('تحميل سجل المستلمين…', 'Loading recipients…')}</p>
@@ -901,9 +901,9 @@ export default function Campaigns() {
                 <p role="status">
                   {ledger.filteredCount} {t('مستلم مطابق', 'matching recipients')} · {t('صفحة','Page')} {page}
                 </p>
-                <button className="btn" disabled={ledgerLoading||!ledger.items.length} onClick={downloadLedger}>
+                <Button  disabled={ledgerLoading||!ledger.items.length} onClick={downloadLedger}>
                   {t('تنزيل الصفحة المحملة', 'Download loaded page')}
-                </button>
+                </Button>
               </div>
               <table className="product-table">
                 <thead>
@@ -935,8 +935,8 @@ export default function Campaigns() {
                           ...new Set([x.error, x.delivery_error, x.job_error].filter(Boolean)),
                         ].join(' · ')}
                         {x.can_retry && (
-                          <button
-                            className="btn"
+                          <Button
+                            
                             disabled={busy}
                             onClick={() =>
                               run(async () => {
@@ -948,7 +948,7 @@ export default function Campaigns() {
                             }
                           >
                             {t('إعادة المحاولة', 'Retry')}
-                          </button>
+                          </Button>
                         )}
                       </td>
                     </tr>
@@ -961,23 +961,23 @@ export default function Campaigns() {
                 </p>
               )}
               <div className="form-actions">
-                <button
-                  className="btn"
+                <Button
+                  
                   disabled={page === 1}
                   onClick={() => view(selected, page - 1)}
                 >
                   {t('السابق', 'Previous')}
-                </button>
-                <button className="btn" onClick={() => view(selected, page)}>
+                </Button>
+                <Button  onClick={() => view(selected, page)}>
                   {t('تحديث', 'Refresh')}
-                </button>
-                <button
-                  className="btn"
+                </Button>
+                <Button
+                  
                   disabled={page * 25 >= ledger.filteredCount}
                   onClick={() => view(selected, page + 1)}
                 >
                   {t('التالي', 'Next')}
-                </button>
+                </Button>
               </div>
             </section>
           )}
