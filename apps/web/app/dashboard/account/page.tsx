@@ -1,4 +1,5 @@
 'use client';
+import { Button } from '../../../components/product/ProductUI';
 import Link from 'next/link';
 import { useEffect, useRef, useState } from 'react';
 import { useData } from '../../../components/business/useData';
@@ -208,11 +209,11 @@ export default function Account() {
                   <option value="en">English</option>
                 </select>
               </label>
-              <button className="btn" type="submit">
+              <Button  type="submit">
                 {' '}
                 <NavIcon name="edit" />{' '}
                 {busy ? t('جارٍ التحديث…', 'Updating…') : t('تحديث', 'Update')}
-              </button>
+              </Button>
             </fieldset>
             {saved && <p role="status">{t('تم تحديث حسابك.', 'Your account has been updated.')}</p>}
           </form>
