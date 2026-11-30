@@ -535,7 +535,7 @@ export class InboxController {
         templates,
         customFields,
         fields: templates.length
-          ? await conversationTemplateFields(c, id, true, customFields.map(field => field.key))
+          ? await conversationTemplateFields(c, id, true, customFields.map(field => field.key), true)
           : {},
         deliveryEnabled: globalDelivery || !!preview?.allowed,
         marketingPolicyRequired: !!preview?.allowed && !preview.marketing,
