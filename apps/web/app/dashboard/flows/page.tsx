@@ -17,7 +17,7 @@ import {
 } from '../../../lib/account-sections';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useData } from '../../../components/business/useData';
-import { Button, Dialog } from '../../../components/product/ProductUI';
+import { SearchInput, Button, Dialog } from '../../../components/product/ProductUI';
 import { NavIcon } from '../../../components/product/NavIcon';
 import ChannelLogo from '../../../components/product/ChannelLogo';
 import { useLocale } from '../../../components/product/locale';
@@ -329,8 +329,7 @@ export default function BotManager() {
         </header>
         <label className={styles.search}>
           <NavIcon name="search" />
-          <input
-            type="search"
+          <SearchInput
             value={channelSearch}
             onChange={(e) => setChannelSearch(e.target.value)}
             aria-label={t('بحث في الحسابات', 'Search accounts')}
@@ -615,8 +614,7 @@ export default function BotManager() {
                   <select aria-label={t('حالة التدفق','Flow status')} value={statusFilter} onChange={e=>setStatusFilter(e.target.value)}><option value="all">{t('كل الحالات','All statuses')}</option><option value="draft">{t('مسودة','Draft')}</option><option value="published">{t('منشور','Published')}</option></select>
                   <label className={styles.search}>
                     <NavIcon name="search" />
-                    <input
-                      type="search"
+                    <SearchInput
                       value={search}
                       onChange={(e) => setSearch(e.target.value)}
                       aria-label={t('البحث في التدفقات', 'Search flows')}
@@ -932,7 +930,7 @@ export default function BotManager() {
             {error && <p role="alert">{error}</p>}
             <label>
               {t('قائمة البوتات', 'Bot List')}
-              <input type="search" aria-label={t('بحث في البوتات المحملة','Search loaded bots')} value={copySearch} onChange={e=>setCopySearch(e.target.value)} placeholder={t('بحث بالاسم أو المعرّف','Search name or ID')} />
+              <SearchInput aria-label={t('بحث في البوتات المحملة','Search loaded bots')} value={copySearch} onChange={e=>setCopySearch(e.target.value)} placeholder={t('بحث بالاسم أو المعرّف','Search name or ID')} />
               <select name="channelId" required value={copyTarget} onChange={e=>setCopyTarget(e.target.value)}>
                 <option value="" disabled>
                   {t('اختر بوتًا', 'Select a bot')}
