@@ -7,7 +7,7 @@ import { useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { TemplateParameters, TemplatePreview, validTemplateValue, type ApprovedTemplate, type TemplateValue } from '../business/TemplateParameters';
 import { useData } from '../business/useData';
-import { SearchInput, Button, Dialog } from '../product/ProductUI';
+import { FieldSelect, LoadingState, SearchInput, Button, Dialog } from '../product/ProductUI';
 import { useLocale } from '../product/locale';
 
 type ReplyTemplate = ApprovedTemplate & { id: string; category: string; parameter_settings?: {label:string;source:string}[] | null };
@@ -106,7 +106,7 @@ export function InboxTemplateDialog({
         {!options.loading&&!options.error&&!options.data.deliveryEnabled&&<div className={styles.warning} role="status"><NavIcon name="flag"/><div><strong>{t('وضع المعاينة فقط','Preview only')}</strong><p>{options.data.optInRequired
           ? t('سجّل موافقة العميل على استقبال رسائل واتساب قبل إرسال قالب.', 'Record the customer’s WhatsApp opt-in before sending a template.')
           : t('إرسال القوالب غير متاح لهذه المحادثة في بيئة المعاينة.', 'Template delivery is unavailable for this conversation in the preview environment.')}</p></div></div>}
-        {options.loading && <p role="status">{t('جارٍ تحميل القوالب…', 'Loading templates…')}</p>}
+        {options.loading && <LoadingState>{t('جارٍ تحميل القوالب…', 'Loading templates…')}</LoadingState>}
         {options.error && <p role="alert">{options.error}</p>}
         {!options.loading && !options.error && !options.data.templates.length && (
           <p>
@@ -121,7 +121,7 @@ export function InboxTemplateDialog({
             {options.data.templates.length>5&&<label className="field">{t('بحث القوالب','Search templates')}<SearchInput value={search} onChange={e=>setSearch(e.target.value)} placeholder={t('اسم القالب أو محتواه…','Template name or content…')} disabled={busy}/></label>}
             <label className="field">
               {t('اختيار القالب', 'Choose template')}
-              <select
+              <FieldSelect
                 value={id}
                 disabled={busy}
                 onChange={(event) => {
@@ -141,7 +141,7 @@ export function InboxTemplateDialog({
                     {item.name} · {item.language}
                   </option>
                 ))}
-              </select>
+              </FieldSelect>
             </label>
             {selected && value && (
               <>
