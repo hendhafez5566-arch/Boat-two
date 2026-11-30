@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useId, useRef, useState } from 'react';
-import { Button, Dialog } from '../product/ProductUI';
+import { FieldInput, FieldSelect, Button, Dialog } from '../product/ProductUI';
 import { NavIcon } from '../product/NavIcon';
 import studio from './template-studio.module.css';
 import { templateLocales } from './template-locales';
@@ -232,23 +232,23 @@ export function TemplateDraftForm({
         <small>{t('اختر نموذجًا قابلًا للتعديل. القوالب تحتاج اعتماد Meta قبل الإرسال.','Choose an editable starter. Meta approval is required before sending.')}</small>
         <div className={studio.starterFilters}>
           <label className="field">{t('النشاط التجاري', 'Industry')}
-            <select value={starterSector} onChange={e => setStarterSector(e.target.value)}>
+            <FieldSelect value={starterSector} onChange={e => setStarterSector(e.target.value)}>
               {starterIndustries.map(([value, ar, en]) => <option key={value} value={value}>{t(ar, en)}</option>)}
-            </select>
+            </FieldSelect>
           </label>
           <label className="field">{t('غرض الرسالة', 'Message purpose')}
-            <select value={starterPurpose} onChange={e => setStarterPurpose(e.target.value)}>
+            <FieldSelect value={starterPurpose} onChange={e => setStarterPurpose(e.target.value)}>
               {starterPurposes.map(([value, ar, en]) => <option key={value} value={value}>{t(ar, en)}</option>)}
-            </select>
+            </FieldSelect>
           </label>
           <label className="field">{t('لغة النموذج', 'Starter language')}
-            <select value={starterLanguage} onChange={e => setStarterLanguage(e.target.value === 'en' ? 'en' : 'ar')}>
+            <FieldSelect value={starterLanguage} onChange={e => setStarterLanguage(e.target.value === 'en' ? 'en' : 'ar')}>
               <option value="ar">العربية</option>
               <option value="en">English</option>
-            </select>
+            </FieldSelect>
           </label>
           <label className="field">{t('ابحث في المكتبة', 'Search library')}
-            <input type="search" value={starterSearch} onChange={e => setStarterSearch(e.target.value)} />
+            <FieldInput type="search" value={starterSearch} onChange={e => setStarterSearch(e.target.value)} />
           </label>
         </div>
         <div className={studio.starterResults}>
@@ -283,7 +283,7 @@ export function TemplateDraftForm({
       </section>}
       <label className="field">
         {t('اسم القالب بالإنجليزية', 'Template name in English')}
-        <input
+        <FieldInput
           value={name}
           onChange={(e) => setName(e.target.value)}
           placeholder="booking_confirmation"
@@ -295,7 +295,7 @@ export function TemplateDraftForm({
       </label>
       <label className="field">
         {t('اللغة', 'Language')}
-        <select value={language} onChange={(e) => setLanguage(e.target.value)}>
+        <FieldSelect value={language} onChange={(e) => setLanguage(e.target.value)}>
           {!templateLocales.some(([code]) => code === language) && (
             <option value={language}>{language}</option>
           )}
@@ -307,19 +307,19 @@ export function TemplateDraftForm({
                 : label}
             </option>
           ))}
-        </select>
+        </FieldSelect>
       </label>
       <label className="field">
         {t('التصنيف', 'Category')}
-        <select value={category} onChange={(e) => setCategory(e.target.value)}>
+        <FieldSelect value={category} onChange={(e) => setCategory(e.target.value)}>
           <option value="UTILITY">{t('خدمي', 'Utility')}</option>
           <option value="MARKETING">{t('تسويقي', 'Marketing')}</option>
           <option value="AUTHENTICATION">{t('مصادقة', 'Authentication')}</option>
-        </select>
+        </FieldSelect>
       </label>
       {category === 'MARKETING' && <label className="field">
         {t('نوع الشرائح', 'Carousel type')}
-        <select value={carouselType} onChange={event => {
+        <FieldSelect value={carouselType} onChange={event => {
           setCarouselType(event.target.value);
           setUploadError('');
           if (event.target.value === 'IMAGE' || event.target.value === 'VIDEO')
@@ -329,7 +329,7 @@ export function TemplateDraftForm({
           <option value="PRODUCT">{t('شرائح منتجات الكتالوج', 'Catalog product carousel')}</option>
           <option value="IMAGE">{t('شرائح صور', 'Image carousel')}</option>
           <option value="VIDEO">{t('شرائح فيديو', 'Video carousel')}</option>
-        </select>
+        </FieldSelect>
       </label>}
     </div>
   );
@@ -351,7 +351,7 @@ export function TemplateDraftForm({
         {tokens.map((token, index) => (
           <label className={studio.sampleRow} key={token}>
             <bdi>{'{{' + token + '}}'}</bdi>
-            <input
+            <FieldInput
               required aria-label={t('مثال المتغير','Variable example')+' '+token} placeholder={t('قيمة تجريبية','Sample value')}
               maxLength={500}
               value={samples[index] || ''}
@@ -369,7 +369,7 @@ export function TemplateDraftForm({
     <>
       <label className="field">
         {t('نوع الترويسة', 'Header type')}
-        <select
+        <FieldSelect
           value={format}
           onChange={(e) => {
             setFormat(e.target.value);
@@ -389,12 +389,12 @@ export function TemplateDraftForm({
           <option value="DOCUMENT" disabled={!uploadMedia && format !== 'DOCUMENT'}>
             {t('مستند', 'Document')}
           </option>
-        </select>
+        </FieldSelect>
       </label>
       {format === 'TEXT' && (
         <label className="field">
           {t('نص الترويسة', 'Header text')}
-          <input
+          <FieldInput
             value={headerText}
             onChange={(e) => setHeaderText(e.target.value)}
             maxLength={60}
@@ -405,7 +405,7 @@ export function TemplateDraftForm({
       {format === 'TEXT' && headerText.includes('{{1}}') && (
         <label className="field">
           {t('مثال متغير الترويسة', 'Header variable example')}
-          <input
+          <FieldInput
             value={headerSample}
             onChange={(e) => setHeaderSample(e.target.value)}
             maxLength={500}
@@ -473,7 +473,7 @@ export function TemplateDraftForm({
     <>
       <label className="field">
         {t('تذييل اختياري', 'Optional footer')}
-        <input value={footer} onChange={(e) => setFooter(e.target.value)} maxLength={60} />
+        <FieldInput value={footer} onChange={(e) => setFooter(e.target.value)} maxLength={60} />
       </label>
     </>
   );
@@ -491,7 +491,7 @@ export function TemplateDraftForm({
           <div className={studio.buttonEditor} key={i}>
             <label className="field">
               {t('نوع الزر', 'Button type')} {i + 1}
-              <select
+              <FieldSelect
                 value={b.type}
                 onChange={(e) =>
                   setButtons(
@@ -516,11 +516,11 @@ export function TemplateDraftForm({
                 <option value="QUICK_REPLY">{t('رد سريع', 'Quick reply')}</option>
                 <option value="URL" disabled={buttons.filter((x,n)=>n!==i&&x.type==='URL').length>=2}>{t('رابط', 'URL')}</option>
                 <option value="PHONE_NUMBER" disabled={buttons.some((x,n)=>n!==i&&x.type==='PHONE_NUMBER')}>{t('اتصال', 'Phone')}</option>
-              </select>
+              </FieldSelect>
             </label>
             <label className="field">
               {t('عنوان الزر', 'Button label')} {i + 1}
-              <input
+              <FieldInput
                 value={b.text}
                 onChange={(e) => update(i, { text: e.target.value })}
                 maxLength={25}
@@ -531,7 +531,7 @@ export function TemplateDraftForm({
               <>
                 <label className="field">
                   {t('رابط الزر', 'Button URL')} {i + 1}
-                  <input
+                  <FieldInput
                     value={b.url || ''}
                     onChange={(e) => {
                       const url = e.target.value;
@@ -545,7 +545,7 @@ export function TemplateDraftForm({
                 {b.url?.includes('{{1}}') && (
                   <label className="field">
                     {t('مثال رابط كامل', 'Complete sample URL')} {i + 1}
-                    <input
+                    <FieldInput
                       type="url"
                       value={b.example?.[0] || ''}
                       onChange={(e) => update(i, { example: [e.target.value] })}
@@ -560,7 +560,7 @@ export function TemplateDraftForm({
             {b.type === 'PHONE_NUMBER' && (
               <label className="field">
                 {t('رقم دولي', 'International phone')} {i + 1}
-                <input
+                <FieldInput
                   value={b.phone_number || ''}
                   onChange={(e) => update(i, { phone_number: e.target.value })}
                   pattern="\+[0-9]{6,15}"
@@ -614,13 +614,13 @@ export function TemplateDraftForm({
       </label>
       {card.handle && <small role="status">{t('العينة جاهزة.', 'Sample ready.')}</small>}
       <label className="field">{t('نص البطاقة', 'Card text')}
-        <input required maxLength={160} value={card.body} onChange={event => patchCard(index, { body: event.target.value })} />
+        <FieldInput required maxLength={160} value={card.body} onChange={event => patchCard(index, { body: event.target.value })} />
       </label>
       <label className="field">{t('عنوان زر البطاقة', 'Card button label')}
-        <input required maxLength={25} value={card.label} onChange={event => patchCard(index, { label: event.target.value })} />
+        <FieldInput required maxLength={25} value={card.label} onChange={event => patchCard(index, { label: event.target.value })} />
       </label>
       <label className="field">{t('رابط زر البطاقة', 'Card button URL')}
-        <input dir="ltr" type="url" required maxLength={2000} value={card.url} onChange={event => patchCard(index, { url: event.target.value })} />
+        <FieldInput dir="ltr" type="url" required maxLength={2000} value={card.url} onChange={event => patchCard(index, { url: event.target.value })} />
       </label>
       <Button type="button"  disabled={cards.length <= 2}
         onClick={() => setCards(current => current.filter((_, i) => i !== index))}>
@@ -796,7 +796,7 @@ export function TemplateDraftForm({
                   </label>
                   <label className="field">
                     {t('مدة صلاحية الرمز المعروضة بالدقائق', 'Displayed code expiration in minutes')}
-                    <input type="number" min={1} max={90} step={1} value={expiration} onChange={event => setExpiration(event.target.value)} />
+                    <FieldInput type="number" min={1} max={90} step={1} value={expiration} onChange={event => setExpiration(event.target.value)} />
                   </label>
                 </section> : contentFields}
                 {designError&&<p className={studio.validation} role="alert"><NavIcon name="flag"/>{designError}</p>}
