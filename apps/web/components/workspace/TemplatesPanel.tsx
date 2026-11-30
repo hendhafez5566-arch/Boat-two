@@ -254,7 +254,7 @@ export default function Templates({
     );
   }
   return (
-    <section className={styles.page}>
+    <section className={styles.page} data-embedded={embedded ? "true" : undefined}>
       {!embedded && (
         <Link className={styles.back} href={'/dashboard/channels?manage=' + params.id}>
           <NavIcon name="chevron"/>{t('العودة إلى قنوات الاتصال', 'Back to channels')}
@@ -327,7 +327,7 @@ export default function Templates({
         </div>
       )}
       {availability.data?.lastAutomaticSyncAt && (
-        <p className={styles.info}>
+        <p className={styles.syncStamp}>
           {t('آخر مزامنة تلقائية', 'Last automatic sync')}{' '}
           <time dateTime={availability.data.lastAutomaticSyncAt}>
             {new Date(availability.data.lastAutomaticSyncAt).toLocaleString(language)}
