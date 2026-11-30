@@ -5,6 +5,7 @@ import { parse } from '../common/zod';
 
 const sample = z.string().trim().min(1).max(500);
 const button = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('CATALOG'), text: z.string().trim().min(1).max(25) }).strict(),
   z.object({ type: z.literal('QUICK_REPLY'), text: z.string().trim().min(1).max(25) }).strict(),
   z
     .object({

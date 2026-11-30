@@ -47,7 +47,7 @@ export const contentSchema = z
             z
               .object({
                 index: z.number().int().min(0).max(9),
-                type: z.enum(['quick_reply', 'url']),
+                type: z.enum(['quick_reply', 'url', 'catalog']),
                 value: z.string().min(1).max(1024),
               })
               .strict(),

@@ -57,12 +57,14 @@ export class WhatsAppAdapter implements ChannelAdapter {
               : []),
             ...(c.template.buttonParams ?? []).map((b) => ({
               type: 'button',
-              sub_type: b.type,
+              sub_type: b.type === 'catalog' ? 'CATALOG' : b.type,
               index: String(b.index),
               parameters: [
                 b.type === 'quick_reply'
                   ? { type: 'payload', payload: b.value }
-                  : { type: 'text', text: b.value },
+                  : b.type === 'catalog'
+                    ? { type: 'action', action: { thumbnail_product_retailer_id: b.value.trim() } }
+                    : { type: 'text', text: b.value },
               ],
             })),
           ],

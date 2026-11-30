@@ -10,7 +10,7 @@ export type TemplateValue = {
   header?:
     | { type: 'text'; text: string }
     | { type: 'image' | 'video' | 'document'; url: string; filename?: string };
-  buttonParams?: { index: number; type: 'quick_reply' | 'url'; value: string }[];
+  buttonParams?: { index: number; type: 'quick_reply' | 'url' | 'catalog'; value: string }[];
 };
 export type ApprovedTemplate = {
   name: string;
@@ -50,7 +50,7 @@ export function validTemplateValue(def: ApprovedTemplate, value: TemplateValue) 
     return false;
   return (def.components?.find((c) => c.type === 'BUTTONS')?.buttons ?? []).every(
     (b, index) =>
-      !['QUICK_REPLY', 'URL'].includes(b.type) ||
+      !['QUICK_REPLY', 'URL', 'CATALOG'].includes(b.type) ||
       (b.type === 'URL' && !count(b.url)) ||
       !!value.buttonParams?.find((p) => p.index === index)?.value.trim(),
   );
@@ -105,7 +105,7 @@ export function TemplateParameters({
       setCreatingField(false);
     }
   }
-  function button(index: number, type: 'quick_reply' | 'url', text: string) {
+  function button(index: number, type: 'quick_reply' | 'url' | 'catalog', text: string) {
     onChange({
       ...value,
       buttonParams: [
@@ -258,17 +258,17 @@ export function TemplateParameters({
         </>
       )}
       {buttons.map((b, index) =>
-        b.type === 'QUICK_REPLY' || (b.type === 'URL' && count(b.url)) ? (
+        b.type === 'QUICK_REPLY' || b.type === 'CATALOG' || (b.type === 'URL' && count(b.url)) ? (
           <label className="field" key={index}>
             {b.text} ·{' '}
             {b.type === 'QUICK_REPLY'
               ? t('معرّف الرد', 'Reply payload')
-              : t('لاحقة الرابط', 'URL suffix')}
+              : b.type === 'CATALOG' ? t('معرّف منتج صورة الكتالوج', 'Catalog thumbnail product ID') : t('لاحقة الرابط', 'URL suffix')}
             <input
-              maxLength={1024}
+              maxLength={b.type === 'CATALOG' ? 200 : 1024}
               value={value.buttonParams?.find((p) => p.index === index)?.value ?? ''}
               onChange={(e) =>
-                button(index, b.type === 'QUICK_REPLY' ? 'quick_reply' : 'url', e.target.value)
+                button(index, b.type === 'QUICK_REPLY' ? 'quick_reply' : b.type === 'CATALOG' ? 'catalog' : 'url', e.target.value)
               }
             />
           </label>

@@ -162,3 +162,34 @@ test('WhatsApp adapter emits exact header/body/indexed button contract without s
     globalThis.fetch = before;
   }
 });
+
+test('catalog templates require one marketing catalog button and serialize its thumbnail action', async (t) => {
+  const { parseTemplateDraft } = await import('./template-draft');
+  const input = {
+    name: 'catalog_offer',
+    language: 'en',
+    category: 'MARKETING',
+    body: 'Browse our current offers.',
+    buttons: [{ type: 'CATALOG', text: 'View catalog' }],
+  };
+  const draft = parseTemplateDraft(input);
+  assert.equal(supportedTemplate(draft.category, draft.components), true);
+  assert.throws(() => parseTemplateDraft({ ...input, category: 'UTILITY' }));
+  assert.throws(() => parseTemplateDraft({ ...input, buttons: [...input.buttons, { type: 'QUICK_REPLY', text: 'Reply' }] }));
+  const params = { name: input.name, language: input.language, bodyParams: [] };
+  assert.throws(() => validateTemplateParameters(draft, params));
+  const template = contentSchema.parse({
+    template: { ...params, buttonParams: [{ index: 0, type: 'catalog', value: 'merchant-sku' }] },
+  }).template!;
+  validateTemplateParameters(draft, template);
+  let components: unknown;
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    components = JSON.parse(String(init.body)).template.components;
+    return Response.json({ messages: [{ id: 'local-catalog-template' }] });
+  });
+  await new WhatsAppAdapter().send({ accessToken: 'local', phoneNumberId: 'local' }, '123', { template });
+  assert.deepEqual(components, [{
+    type: 'button', sub_type: 'CATALOG', index: '0',
+    parameters: [{ type: 'action', action: { thumbnail_product_retailer_id: 'merchant-sku' } }],
+  }]);
+});

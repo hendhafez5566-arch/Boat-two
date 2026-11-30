@@ -41,6 +41,10 @@ export function supportedTemplate(category: string, components: TemplateComponen
   const types = components.map((c) => c.type);
   if (new Set(types).size !== types.length || types.filter((t) => t === 'BODY').length !== 1)
     return false;
+  const buttons = components.find(c => c.type === 'BUTTONS')?.buttons ?? [];
+  if (buttons.some(button => button.type === 'CATALOG') &&
+      (category !== 'MARKETING' || buttons.length !== 1 || types.includes('HEADER')))
+    return false;
   return components.every((c) => {
     if (c.type === 'BODY')
       return !!c.text && variableCount(c.text) >= 0 && variableCount(c.text) <= 20;
@@ -55,7 +59,7 @@ export function supportedTemplate(category: string, components: TemplateComponen
         c.buttons.length <= 10 &&
         c.buttons.every((b) => {
           if (!b.text || b.text.length > 25) return false;
-          if (b.type === 'QUICK_REPLY') return true;
+          if (b.type === 'QUICK_REPLY' || b.type === 'CATALOG') return true;
           if (b.type === 'PHONE_NUMBER') return /^\+?[0-9]{6,20}$/.test(b.phone_number ?? '');
           if (b.type === 'URL') {
             if (
@@ -128,7 +132,7 @@ export function validateTemplateParameters(
         ? [{ index, type: 'quick_reply' }]
         : b.type === 'URL' && variableCount(b.url) === 1
           ? [{ index, type: 'url' }]
-          : [],
+          : b.type === 'CATALOG' ? [{ index, type: 'catalog' }] : [],
   );
   const inputs = value.buttonParams ?? [];
   if (
@@ -141,6 +145,8 @@ export function validateTemplateParameters(
     throw new BadRequestException(
       'Template button parameters must match the approved button indices and types',
     );
+  if (inputs.some(b => b.type === 'catalog' && (b.value.length > 200 || /[\x00-\x1f\x7f]/.test(b.value))))
+    throw new BadRequestException('Invalid catalog thumbnail product ID');
   if (inputs.some((b) => b.type === 'url' && /[\r\n]/.test(b.value)))
     throw new BadRequestException('Invalid dynamic URL suffix');
 }

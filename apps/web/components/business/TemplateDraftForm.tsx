@@ -127,6 +127,8 @@ export function TemplateDraftForm({
     if(format==='TEXT'&&(!headerText.trim()||/\{\{|\}\}/.test(headerText.replace(/\{\{1\}\}/g,''))||(headerText.includes('{{1}}')&&!headerSample.trim())))return t('الترويسة النصية تحتاج نصًا صالحًا ومثالًا للمتغير {{1}} إن وجد.','Enter valid header text and a sample for variable {{1}} if used.');
     if(format!=='NONE'&&format!=='TEXT'&&!headerSample.trim())return t('ارفع عينة الترويسة أولًا.','Upload a header sample first.');
     if(footer&&(!footer.trim()||/\{\{|\}\}/.test(footer)))return t('التذييل نص ثابت بدون متغيرات.','Footer must be fixed text without variables.');
+    if (buttons.some(b => b.type === 'CATALOG') && (category !== 'MARKETING' || format !== 'NONE' || buttons.length !== 1))
+      return t('قالب الكتالوج يحتاج تصنيفًا تسويقيًا وزر كتالوج واحدًا وبدون ترويسة.', 'A catalog template requires the marketing category, one catalog button, and no header.');
     const groups=buttons.filter((b,i)=>i===0||(b.type==='QUICK_REPLY')!==(buttons[i-1].type==='QUICK_REPLY')).length;
     if(groups>2||buttons.filter(b=>b.type==='URL').length>2||buttons.filter(b=>b.type==='PHONE_NUMBER').length>1)return t('اجمع الردود السريعة في مجموعة والأزرار الأخرى في مجموعة، بحد أقصى رابطين وزر اتصال واحد.','Group quick replies separately from actions, with up to two URLs and one phone button.');
     for(const b of buttons){
@@ -432,6 +434,7 @@ export function TemplateDraftForm({
                   )
                 }
               >
+                <option value="CATALOG">{t('كتالوج واتساب', 'WhatsApp catalog')}</option>
                 <option value="QUICK_REPLY">{t('رد سريع', 'Quick reply')}</option>
                 <option value="URL" disabled={buttons.filter((x,n)=>n!==i&&x.type==='URL').length>=2}>{t('رابط', 'URL')}</option>
                 <option value="PHONE_NUMBER" disabled={buttons.some((x,n)=>n!==i&&x.type==='PHONE_NUMBER')}>{t('اتصال', 'Phone')}</option>

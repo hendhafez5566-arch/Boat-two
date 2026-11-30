@@ -98,7 +98,7 @@ export interface OutContent {
     header?:
       | { type: 'text'; text: string }
       | { type: 'image' | 'video' | 'document'; url: string; filename?: string };
-    buttonParams?: { index: number; type: 'quick_reply' | 'url'; value: string }[];
+    buttonParams?: { index: number; type: 'quick_reply' | 'url' | 'catalog'; value: string }[];
   };
   list?: {
     buttonText: string;
