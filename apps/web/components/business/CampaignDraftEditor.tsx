@@ -1,4 +1,5 @@
 'use client';
+import { Button } from '../product/ProductUI';
 import { DisclosureSummary } from '../product/DisclosureSummary';
 
 import {
@@ -125,16 +126,16 @@ export function CampaignDraftEditor({
             ))}
           </select>
         </label>
-        {segments.error&&<p role="alert">{segments.error} <button className="btn" type="button" onClick={()=>void segments.reload()}>{t('إعادة المحاولة','Retry')}</button></p>}
-        <button
-          className="btn btn-primary"
+        {segments.error&&<p role="alert">{segments.error} <Button  type="button" onClick={()=>void segments.reload()}>{t('إعادة المحاولة','Retry')}</Button></p>}
+        <Button
+          variant="primary"
           disabled={
             busy ||submitting||!dirty||!name.trim()||!Number.isInteger(frequency)||frequency<1||frequency>720||
             (draft.template ? !definition || !validTemplateValue(definition,draft.template) : !validCampaignContent(draft))
           }
         >
           {submitting?t('جارٍ الحفظ…','Saving…'):t('حفظ التعديل', 'Save changes')}
-        </button>
+        </Button>
         </fieldset>
       </form>
     </details>
