@@ -1,4 +1,5 @@
 'use client';
+import { Button } from '../../../components/product/ProductUI';
 import { DisclosureSummary } from '../../../components/product/DisclosureSummary';
 
 import MediaPreview from '../../../components/flow/MediaPreview';
@@ -128,9 +129,9 @@ export default function Branding() {
               defaultValue={settings.data.branding?.widget_title || 'Chat with us'}
             />
           </label>
-          <button className="btn btn-primary" disabled={busy}>
+          <Button variant="primary" disabled={busy}>
             {t('حفظ الهوية', 'Save branding')}
-          </button>
+          </Button>
         </form>
       )}
       <details className="card stack">
@@ -163,9 +164,9 @@ export default function Branding() {
             placeholder="chat.example.com"
             aria-label={t('النطاق', 'Domain')}
           />
-          <button className="btn" disabled={busy || !settings.data.enabled}>
+          <Button  disabled={busy || !settings.data.enabled}>
             {t('إضافة نطاق', 'Add domain')}
-          </button>
+          </Button>
         </form>
         {!domains.data.domains.length && (
           <p>{t('لا توجد نطاقات مسجلة.', 'No registered domains.')}</p>
@@ -192,8 +193,8 @@ export default function Branding() {
                 : t('استضافة النطاق متوقفة.', 'Domain hosting is off.')}
             </p>
             <div className="form-actions">
-              <button
-                className="btn"
+              <Button
+                
                 disabled={busy || (!domain.hosting_enabled && domain.status !== 'verified')}
                 onClick={() =>
                   void run(() =>
@@ -207,9 +208,9 @@ export default function Branding() {
                 {domain.hosting_enabled
                   ? t('إيقاف الاستضافة', 'Disable hosting')
                   : t('طلب استضافة النطاق', 'Request domain hosting')}
-              </button>
-              <button
-                className="btn"
+              </Button>
+              <Button
+                
                 disabled={busy || domain.status === 'revoked'}
                 onClick={() =>
                   void run(() =>
@@ -218,9 +219,9 @@ export default function Branding() {
                 }
               >
                 {t('فحص TXT', 'Check TXT')}
-              </button>
-              <button
-                className="btn"
+              </Button>
+              <Button
+                
                 disabled={busy}
                 onClick={() =>
                   void run(() =>
@@ -231,7 +232,7 @@ export default function Branding() {
                 }
               >
                 {t('إلغاء النطاق', 'Revoke domain')}
-              </button>
+              </Button>
             </div>
           </article>
         ))}
