@@ -1,5 +1,5 @@
 'use client';
-import { WorkspaceHeading } from '../product/ProductUI';
+import { Button, WorkspaceHeading } from '../product/ProductUI';
 import Link from 'next/link';
 import styles from './ai-workspace.module.css';
 import { KnowledgeRetention } from '../business/KnowledgeRetention';
@@ -135,12 +135,12 @@ export default function Knowledge() {
           />
         </div>
         {canManage && (
-          <button type="button" className="btn btn-primary" onClick={() => openAddSource()}>
+          <Button type="button" variant="primary" onClick={() => openAddSource()}>
             + {t('إضافة معلومات', 'Add knowledge')}
-          </button>
+          </Button>
         )}
       </div>
-      {canManage&&<details className={styles.guide}><summary>{t('مراجعة النصوص بالكلمات المفتاحية','Local keyword review')}</summary><form className="stack" onSubmit={async e=>{e.preventDefault();if(reviewLock.current||!reviewQuery.trim())return;reviewLock.current=true;setReviewBusy(true);setReviewError('');setReviewResults(null);try{setReviewResults(await api('/ai/knowledge/review-keywords',{method:'POST',body:JSON.stringify({question:reviewQuery.trim()})}));}catch(e){setReviewError((e as Error).message);}finally{reviewLock.current=false;setReviewBusy(false);}}}><p className="muted">{t('بحث في النصوص المحفوظة للمراجعة الإدارية فقط، دون استدعاء مزود ذكاء اصطناعي. ليس اختبارًا للإجابات الدلالية.','Review saved text without calling an AI provider. This is not a semantic answer test.')}</p><label className="field">{t('الكلمات المفتاحية','Keywords')}<input value={reviewQuery} disabled={reviewBusy} maxLength={1000} required onChange={e=>{setReviewQuery(e.target.value);setReviewResults(null);}}/></label><button className="btn" disabled={reviewBusy||!reviewQuery.trim()}>{t('بحث محلي','Search locally')}</button>{reviewError&&<p role="alert" className="notice error">{reviewError}</p>}{reviewResults&&<div aria-live="polite">{reviewResults.length?reviewResults.map(r=><article key={r.id} className="card"><strong>{r.title}</strong><small> · {r.status}</small><p>{r.excerpt}</p></article>):<p>{t('لا توجد نتائج مطابقة','No matching text')}</p>}</div>}</form></details>}
+      {canManage&&<details className={styles.guide}><summary>{t('مراجعة النصوص بالكلمات المفتاحية','Local keyword review')}</summary><form className="stack" onSubmit={async e=>{e.preventDefault();if(reviewLock.current||!reviewQuery.trim())return;reviewLock.current=true;setReviewBusy(true);setReviewError('');setReviewResults(null);try{setReviewResults(await api('/ai/knowledge/review-keywords',{method:'POST',body:JSON.stringify({question:reviewQuery.trim()})}));}catch(e){setReviewError((e as Error).message);}finally{reviewLock.current=false;setReviewBusy(false);}}}><p className="muted">{t('بحث في النصوص المحفوظة للمراجعة الإدارية فقط، دون استدعاء مزود ذكاء اصطناعي. ليس اختبارًا للإجابات الدلالية.','Review saved text without calling an AI provider. This is not a semantic answer test.')}</p><label className="field">{t('الكلمات المفتاحية','Keywords')}<input value={reviewQuery} disabled={reviewBusy} maxLength={1000} required onChange={e=>{setReviewQuery(e.target.value);setReviewResults(null);}}/></label><Button  disabled={reviewBusy||!reviewQuery.trim()}>{t('بحث محلي','Search locally')}</Button>{reviewError&&<p role="alert" className="notice error">{reviewError}</p>}{reviewResults&&<div aria-live="polite">{reviewResults.length?reviewResults.map(r=><article key={r.id} className="card"><strong>{r.title}</strong><small> · {r.status}</small><p>{r.excerpt}</p></article>):<p>{t('لا توجد نتائج مطابقة','No matching text')}</p>}</div>}</form></details>}
       <details className={styles.guide} aria-label={t('كيف تعمل قاعدة المعرفة', 'How knowledge works')}><summary>{t('دليل إعداد المعرفة','Knowledge setup guide')}</summary>
         <div className={styles.guideHead}>
           <strong>{t('إزاي المساعد بيتعلم معلومات شركتك؟', 'How your assistant uses company knowledge')}</strong>
@@ -177,7 +177,7 @@ export default function Knowledge() {
       </p>
       {(error||index.error||workspace.error) && (
         <p role="alert" className="notice error">
-          {error||index.error||workspace.error} {(index.error||workspace.error)&&<button className="btn" onClick={()=>void Promise.all([index.reload(),workspace.reload()])}>{t('إعادة المحاولة','Retry')}</button>}
+          {error||index.error||workspace.error} {(index.error||workspace.error)&&<Button  onClick={()=>void Promise.all([index.reload(),workspace.reload()])}>{t('إعادة المحاولة','Retry')}</Button>}
         </p>
       )}
       {feedback && <p role="status" className="notice">{feedback}</p>}
@@ -279,31 +279,31 @@ export default function Knowledge() {
                           }
                         />
                       </label>
-                      <button
-                        className="btn"
+                      <Button
+                        
                         type="button"
                         disabled={faq.length <= 1}
                         onClick={() => {setFaq(faq.filter((_, i) => i !== index));setCreateDirty(true);}}
                       >
                         {t('إزالة السؤال', 'Remove question')}
-                      </button>
+                      </Button>
                     </div>
                   ))}
-                  <button
-                    className="btn"
+                  <Button
+                    
                     type="button"
                     disabled={faq.length >= 300}
                     onClick={() => {setFaq([...faq, { question: '', answer: '' }]);setCreateDirty(true);}}
                   >
                     {t('إضافة سؤال', 'Add question')}
-                  </button>
+                  </Button>
                 </>
               )}
-              <button className="btn btn-primary" disabled={busy}>
+              <Button variant="primary" disabled={busy}>
                 {busy
                   ? t('جارٍ الحفظ…', 'Saving…')
                   : t('حفظ المصدر', 'Save source')}
-              </button>
+              </Button>
               </fieldset>
             </form>
           </details>
@@ -323,7 +323,7 @@ export default function Knowledge() {
           />
           <select value={sourceStatus} onChange={e=>setSourceStatus(e.target.value)} aria-label={t('حالة المصدر','Source status')}><option value="all">{t('كل الحالات','All statuses')}</option><option value="ready">{t('جاهز','Ready')}</option><option value="processing">{t('قيد المعالجة','Processing')}</option><option value="failed">{t('فشل','Failed')}</option></select>
           <select aria-label={t('نوع المصدر','Source type')} value={sourceType} onChange={e=>setSourceType(e.target.value)}><option value="">{t('كل الأنواع','All types')}</option>{Object.entries(types).map(([key,label])=><option key={key} value={key}>{label}</option>)}</select>
-          <button className="btn" onClick={()=>{setQuery('');setSourceStatus('all');setSourceType('');setShowArchived(false);}}>{t('مسح التصفية','Clear filters')}</button><button className="btn" disabled={index.loading||busy} onClick={()=>void load()}>{t('تحديث','Refresh')}</button>
+          <Button  onClick={()=>{setQuery('');setSourceStatus('all');setSourceType('');setShowArchived(false);}}>{t('مسح التصفية','Clear filters')}</Button><Button  disabled={index.loading||busy} onClick={()=>void load()}>{t('تحديث','Refresh')}</Button>
           <label>
             <input
               type="checkbox"
@@ -342,7 +342,7 @@ export default function Knowledge() {
           </div> : <div className={styles.empty}>
             <strong>{t('لسه مفيش معلومات مضافة', 'No knowledge added yet')}</strong>
             <p>{t('ابدأ بإضافة الأسئلة الشائعة أو معلومات الخدمة عشان المساعد يلاقي إجابات موثوقة.', 'Add FAQs or service details so your assistant can find reliable answers.')}</p>
-            {canManage && <button className="btn btn-primary" type="button" onClick={() => openAddSource('faq')}>{t('أضف أول سؤال وجواب', 'Add your first FAQ')}</button>}
+            {canManage && <Button variant="primary" type="button" onClick={() => openAddSource('faq')}>{t('أضف أول سؤال وجواب', 'Add your first FAQ')}</Button>}
           </div>
         )}
         <div className={styles.sourceGrid}>
@@ -360,26 +360,26 @@ export default function Knowledge() {
               {source.error && <p className="notice error" role="alert">{source.error}</p>}
               {canManage && (
                 <div className={styles.sourceActions}>
-                  <button type="button" className="btn" disabled={busy} onClick={() => openEditor(source.id)}>
+                  <Button type="button"  disabled={busy} onClick={() => openEditor(source.id)}>
                     {t('تعديل المعلومات', 'Edit source')}
-                  </button>
-                  <div className={styles.sourceMore} data-source-menu><button className="btn" type="button" aria-expanded={menu===source.id} onClick={()=>setMenu(v=>v===source.id?null:source.id)}>{t('المزيد من الخيارات', 'More options')}</button>
+                  </Button>
+                  <div className={styles.sourceMore} data-source-menu><Button  type="button" aria-expanded={menu===source.id} onClick={()=>setMenu(v=>v===source.id?null:source.id)}>{t('المزيد من الخيارات', 'More options')}</Button>
                     {menu===source.id&&<div className={styles.sourceMoreActions}>
-                      <button type="button" className="btn" disabled={busy || !!source.archived_at}
+                      <Button type="button"  disabled={busy || !!source.archived_at}
                         onClick={() => void act('/ai/knowledge/' + source.id + '/reindex')}>
                         {t('إعادة الفهرسة', 'Reindex')}
-                      </button>
-                      <button type="button" className="btn" disabled={busy}
+                      </Button>
+                      <Button type="button"  disabled={busy}
                         onClick={() => {if(window.confirm(source.archived_at?t('استعادة المصدر؟','Restore source?'):t('أرشفة المصدر تستبعده من إجابات المساعد. متابعة؟','Archiving excludes this source from assistant answers. Continue?')))void act('/ai/knowledge/' + source.id + '/archive', 'PATCH', { archived: !source.archived_at });}}>
                         {source.archived_at ? t('استعادة', 'Restore') : t('أرشفة', 'Archive')}
-                      </button>
-                      <button type="button" className="btn" disabled={busy}
+                      </Button>
+                      <Button type="button"  disabled={busy}
                         onClick={() => {
                           if (confirm(t('حذف المصدر والفهرس والإصدارات نهائيًا؟ الأرشفة تحفظها.', 'Permanently delete source and history? Archive keeps them.')))
                             void act('/ai/knowledge/' + source.id, 'DELETE');
                         }}>
                         {t('حذف نهائي', 'Delete permanently')}
-                      </button>
+                      </Button>
                     </div>}
                   </div>
                 </div>
@@ -387,7 +387,7 @@ export default function Knowledge() {
             </article>
           ))}
         </div>
-        {ready&&index.data.total>0&&<div className="form-actions"><span>{index.data.total} · {page}/{pages}</span><button className="btn" disabled={page<=1} onClick={()=>setPage(p=>p-1)}>{t('السابق','Previous')}</button><button className="btn" disabled={page>=pages} onClick={()=>setPage(p=>p+1)}>{t('التالي','Next')}</button></div>}
+        {ready&&index.data.total>0&&<div className="form-actions"><span>{index.data.total} · {page}/{pages}</span><Button  disabled={page<=1} onClick={()=>setPage(p=>p-1)}>{t('السابق','Previous')}</Button><Button  disabled={page>=pages} onClick={()=>setPage(p=>p+1)}>{t('التالي','Next')}</Button></div>}
       </section>
       <details className={styles.advanced}>
         <summary>{t('الإدارة المتقدمة: معالجة المصادر والاحتفاظ بالبيانات', 'Advanced: processing and data retention')}</summary>
