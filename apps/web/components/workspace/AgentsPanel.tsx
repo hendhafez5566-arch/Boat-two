@@ -1,5 +1,5 @@
 'use client';
-import { Button, WorkspaceHeading } from '../product/ProductUI';
+import { FieldInput, FieldSelect, LoadingState, Button, WorkspaceHeading } from '../product/ProductUI';
 import { statusLabel } from '../product/status';
 import { GenerationBudgetPanel } from '../business/GenerationBudgetPanel';
 import { ModelCatalog } from '../business/ModelCatalog';
@@ -206,13 +206,13 @@ export default function Agents() {
       </p>
       {(error || data.error||sources.error) && <p role="alert" className="notice error">{error || data.error||sources.error} {(data.error||sources.error)&&<Button  disabled={busy} onClick={()=>void Promise.all([data.reload(),sources.reload()])}>{t('إعادة المحاولة','Retry')}</Button>}</p>}
       {feedback && <p role="status" className="notice">{feedback}</p>}
-      {data.loading && <p role="status">{t('جارٍ تحميل المساعدين…', 'Loading agents…')}</p>}
+      {data.loading && <LoadingState>{t('جارٍ تحميل المساعدين…', 'Loading agents…')}</LoadingState>}
       <div className={styles.sectionHeading}>
         <div>
           <h2>{t('مساعدوك', 'Your assistants')}</h2>
           <p>{t('اختر مساعدًا لتعديل طريقة رده أو إنشاء مساعد جديد.', 'Choose an agent to edit how it responds, or create a new one.')}</p>
         </div>
-        {data.data.agents.length>0&&<input type="search" value={agentQuery} onChange={e=>setAgentQuery(e.target.value)} placeholder={t('بحث عن مساعد','Search assistants')} aria-label={t('بحث المساعدين','Search assistants')}/>}
+        {data.data.agents.length>0&&<FieldInput type="search" value={agentQuery} onChange={e=>setAgentQuery(e.target.value)} placeholder={t('بحث عن مساعد','Search assistants')} aria-label={t('بحث المساعدين','Search assistants')}/>}
       </div>
       {!data.loading && !data.error && data.data.agents.length === 0 && (
         <section className={styles.empty}>
@@ -221,7 +221,7 @@ export default function Agents() {
           <Button type="button" variant="primary" onClick={() => showEditor()}>{t('إنشاء أول مساعد', 'Create first agent')}</Button>
         </section>
       )}
-      <div className="form-actions"><select aria-label={t('حالة المساعد','Agent status')} value={agentStatus} onChange={e=>setAgentStatus(e.target.value)}><option value="all">{t('كل الحالات','All statuses')}</option><option value="enabled">{t('مفعّل','Enabled')}</option><option value="disabled">{t('معطّل','Disabled')}</option></select><Button  disabled={!agentQuery&&agentStatus==='all'} onClick={()=>{setAgentQuery('');setAgentStatus('all');}}>{t('مسح الفلاتر','Clear filters')}</Button><small>{t('بحث في المساعدين المحملين','Search loaded assistants')}</small></div>
+      <div className="form-actions"><FieldSelect aria-label={t('حالة المساعد','Agent status')} value={agentStatus} onChange={e=>setAgentStatus(e.target.value)}><option value="all">{t('كل الحالات','All statuses')}</option><option value="enabled">{t('مفعّل','Enabled')}</option><option value="disabled">{t('معطّل','Disabled')}</option></FieldSelect><Button  disabled={!agentQuery&&agentStatus==='all'} onClick={()=>{setAgentQuery('');setAgentStatus('all');}}>{t('مسح الفلاتر','Clear filters')}</Button><small>{t('بحث في المساعدين المحملين','Search loaded assistants')}</small></div>
       <div className={styles.agentGrid}>
         {!data.loading&&!data.error&&filtered.slice((page-1)*20,page*20).map((a) => (
           <article className={styles.agentCard} key={a.id}>
@@ -290,7 +290,7 @@ export default function Agents() {
         <div className="form-grid">
           <label className="field">
             {t('الاسم', 'Name')}
-            <input
+            <FieldInput
               required
               placeholder={t('مثال: مساعد خدمة العملاء', 'e.g. Customer service assistant')}
               maxLength={100}
@@ -300,7 +300,7 @@ export default function Agents() {
           </label>
           <label className="field">
             {t('مزود الخدمة', 'Provider')}
-            <select
+            <FieldSelect
               value={form.providerId}
               onChange={(e) => setForm({ ...form, providerId: e.target.value })}
             >
@@ -312,7 +312,7 @@ export default function Agents() {
                   {p.name} · {p.model}
                 </option>
               ))}
-            </select>
+            </FieldSelect>
           </label>
         </div>
         <label className="field">
@@ -334,7 +334,7 @@ export default function Agents() {
           </legend>
           <p className={styles.helper}>{t('اختار المصادر الجاهزة فقط. المصدر غير المحدد مش هيستخدمه المساعد.', 'Select ready sources. Unselected sources will not be used by this assistant.')}</p>
           <input type="search" aria-label={t('بحث مصادر المعرفة','Search knowledge sources')} value={sourceQuery} onChange={e=>setSourceQuery(e.target.value)}/>
-          {sources.loading&&<p role="status">{t('جارٍ تحميل المصادر…','Loading sources…')}</p>}
+          {sources.loading&&<LoadingState>{t('جارٍ تحميل المصادر…','Loading sources…')}</LoadingState>}
           {!sources.loading&&!sources.error&&sources.data.length === 0 && (
             <p className={styles.inlineEmpty}>
               {t('لسه مفيش مصادر معرفة.', 'No knowledge sources yet.')}{' '}
@@ -484,23 +484,23 @@ export default function Agents() {
           </h2>
           <label className="field">
             {t('المزود', 'Provider')}
-            <select name="kind">
+            <FieldSelect name="kind">
               <option value="anthropic">Anthropic</option>
               <option value="openai">OpenAI</option>
-            </select>
+            </FieldSelect>
           </label>
           <div className="form-grid">
             <label className="field">
               {t('الاسم', 'Name')}
-              <input name="name" required maxLength={100} />
+              <FieldInput name="name" required maxLength={100} />
             </label>
             <label className="field">
               {t('معرّف النموذج', 'Model identifier')}
-              <input required name="model" dir="ltr" maxLength={100} pattern="[a-zA-Z0-9._-]{1,100}" />
+              <FieldInput required name="model" dir="ltr" maxLength={100} pattern="[a-zA-Z0-9._-]{1,100}" />
             </label>
             <label className="field">
               {t('مفتاح API', 'API key')}
-              <input required name="apiKey" type="password" minLength={10} maxLength={4000} autoComplete="off" />
+              <FieldInput required name="apiKey" type="password" minLength={10} maxLength={4000} autoComplete="off" />
             </label>
           </div>
           <div className="form-grid mt-4">
@@ -509,14 +509,14 @@ export default function Agents() {
                 'سعر مليون رمز إدخال بالدولار (اختياري)',
                 'USD per million input tokens (optional)',
               )}
-              <input type="number" name="inputPrice" min={0} max={10000} step="0.000001" />
+              <FieldInput type="number" name="inputPrice" min={0} max={10000} step="0.000001" />
             </label>
             <label className="field">
               {t(
                 'سعر مليون رمز إخراج بالدولار (اختياري)',
                 'USD per million output tokens (optional)',
               )}
-              <input type="number" name="outputPrice" min={0} max={10000} step="0.000001" />
+              <FieldInput type="number" name="outputPrice" min={0} max={10000} step="0.000001" />
             </label>
           </div>
           <p className="muted">
@@ -567,7 +567,7 @@ export default function Agents() {
               </summary>
               <div className={styles.technicalBody}>
                 <section className="card table-wrap">
-                  <h2>{t('سجل استدعاءات AI', 'AI call history')}</h2><div className="form-actions"><input type="search" aria-label={t('بحث الاستدعاءات','Search calls')} maxLength={200} value={runQuery} onChange={e=>{setRunQuery(e.target.value);setRunPage(1);}}/><input aria-label={t('حالة الاستدعاء','Call status')} maxLength={40} value={runStatus} onChange={e=>{setRunStatus(e.target.value);setRunPage(1);}} placeholder={t('كل الحالات','All statuses')}/><Button  onClick={()=>void runs.reload()} disabled={runs.loading}>{t('تحديث','Refresh')}</Button></div>{runs.error&&<p role="alert">{runs.error}</p>}{runs.loading&&<p role="status">{t('جارٍ التحميل…','Loading…')}</p>}
+                  <h2>{t('سجل استدعاءات AI', 'AI call history')}</h2><div className="form-actions"><FieldInput type="search" aria-label={t('بحث الاستدعاءات','Search calls')} maxLength={200} value={runQuery} onChange={e=>{setRunQuery(e.target.value);setRunPage(1);}}/><FieldInput aria-label={t('حالة الاستدعاء','Call status')} maxLength={40} value={runStatus} onChange={e=>{setRunStatus(e.target.value);setRunPage(1);}} placeholder={t('كل الحالات','All statuses')}/><Button  onClick={()=>void runs.reload()} disabled={runs.loading}>{t('تحديث','Refresh')}</Button></div>{runs.error&&<p role="alert">{runs.error}</p>}{runs.loading&&<LoadingState>{t('جارٍ التحميل…','Loading…')}</LoadingState>}
                   {runReady&&runs.data.items.length>0 && <table className="product-table">
           <thead>
             <tr>
