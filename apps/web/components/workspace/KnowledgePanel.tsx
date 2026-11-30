@@ -1,5 +1,5 @@
 'use client';
-import { FieldInput, FieldSelect, LoadingState, SearchInput, Button, WorkspaceHeading } from '../product/ProductUI';
+import { FieldTextarea, FieldInput, FieldSelect, LoadingState, SearchInput, Button, WorkspaceHeading } from '../product/ProductUI';
 import Link from 'next/link';
 import styles from './ai-workspace.module.css';
 import { KnowledgeRetention } from '../business/KnowledgeRetention';
@@ -225,7 +225,7 @@ export default function Knowledge() {
               {tab === 'text' && (
                 <label className="field">
                   {t('المعلومات التي يستند إليها المساعد', 'Information the assistant can use')}
-                  <textarea name="content" required minLength={20} maxLength={300000} rows={6}
+                  <FieldTextarea name="content" required minLength={20} maxLength={300000} rows={6}
                     placeholder={t('اكتب تفاصيل الخدمة أو السياسة بلغة واضحة. مثال: المستندات المطلوبة، المواعيد وشروط الإلغاء.', 'Describe the service or policy clearly. For example: required documents, schedules and cancellations.')} />
                 </label>
               )}
@@ -266,7 +266,7 @@ export default function Knowledge() {
                       </label>
                       <label className="field">
                         {t('الإجابة', 'Answer')}
-                        <textarea
+                        <FieldTextarea
                           value={item.answer}
                           required
                           maxLength={2500}
