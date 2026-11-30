@@ -215,3 +215,9 @@
 .page[data-embedded=true] .actions>button{min-height:36px}
 .syncStamp{margin:0;padding:4px 2px;color:var(--muted);font-size:12px;line-height:1.5;overflow-wrap:anywhere}
 @media(max-width:600px){.page[data-embedded=true] .actions{width:100%}.page[data-embedded=true] .actions>button{flex:1 1 auto;min-height:44px}.page[data-embedded=true] .heading{align-items:flex-start}}
+
+.syncStatus{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;min-width:0;color:var(--muted);font-size:12px;line-height:1.6;padding:2px 4px}
+.syncStatus>span{display:inline-flex;align-items:center;gap:4px;flex-wrap:wrap;min-width:0;overflow-wrap:anywhere}
+.syncStatus svg{width:13px;height:13px;flex:none}
+.syncStatus bdi{color:var(--ink);font-variant-numeric:tabular-nums}
+@media(max-width:600px){.syncStatus{display:grid;gap:3px}}
