@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { api } from '../../../lib/api';
 import { useData } from '../../../components/business/useData';
 import { useLocale } from '../../../components/product/locale';
-import { Dialog } from '../../../components/product/ProductUI';
+import { Button, Dialog } from '../../../components/product/ProductUI';
 import { NavIcon } from '../../../components/product/NavIcon';
 import styles from './manager.module.css';
 import { managerError } from './manager-feedback';
@@ -119,10 +119,10 @@ export default function ManagerTools({
   };
   return (
     <div className={styles.managerOptions} ref={root}>
-      <button
+      <Button
         ref={trigger}
         type="button"
-        className="btn"
+        
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={disabled}
@@ -130,7 +130,7 @@ export default function ManagerTools({
       >
         {t('خيارات', 'Options')}
         <NavIcon name="chevron" />
-      </button>
+      </Button>
       {open && (
         <div
           className={styles.optionsMenu}
@@ -270,10 +270,10 @@ export default function ManagerTools({
                       {t('لا توجد أخطاء مسجلة لهذا التدفق.', 'No recorded errors for this flow.')}
                     </p>
                   )}
-                  <div className="form-actions"><small>{logs.data.total} · {logPage}/{Math.max(1,Math.ceil(logs.data.total/50))}</small><button type="button" className="btn" disabled={logs.loading||logPage<=1} onClick={()=>setLogPage(n=>n-1)}>{t('السابق','Previous')}</button><button type="button" className="btn" disabled={logs.loading||logPage*50>=logs.data.total} onClick={()=>setLogPage(n=>n+1)}>{t('التالي','Next')}</button></div>
-                  <button type="button" className="btn" onClick={() => void logs.reload()}>
+                  <div className="form-actions"><small>{logs.data.total} · {logPage}/{Math.max(1,Math.ceil(logs.data.total/50))}</small><Button type="button"  disabled={logs.loading||logPage<=1} onClick={()=>setLogPage(n=>n-1)}>{t('السابق','Previous')}</Button><Button type="button"  disabled={logs.loading||logPage*50>=logs.data.total} onClick={()=>setLogPage(n=>n+1)}>{t('التالي','Next')}</Button></div>
+                  <Button type="button"  onClick={() => void logs.reload()}>
                     {t('تحديث', 'Refresh')}
-                  </button>
+                  </Button>
                 </div>
               )}
               {tool === 'reset' && (
@@ -284,9 +284,9 @@ export default function ManagerTools({
                       'Removes button and list actions from the selected draft. The published version stays active until you publish the draft in the builder.',
                     )}
                   </p>
-                  <button
+                  <Button
                     type="button"
-                    className="btn btn-danger"
+                    variant="danger"
                     disabled={busy || !flowId}
                     onClick={() =>
                       void run(async () => {
@@ -303,7 +303,7 @@ export default function ManagerTools({
                     }
                   >
                     {busy ? t('جارٍ الحفظ…', 'Saving…') : t('تأكيد إعادة التعيين', 'Confirm reset')}
-                  </button>
+                  </Button>
                 </>
               )}
             </>
@@ -371,9 +371,9 @@ export default function ManagerTools({
                   'Select at least one flow; folders are stored with existing flows.',
                 )}
               </p>
-              <button className="btn btn-primary" disabled={busy || !accountFlows.length}>
+              <Button variant="primary" disabled={busy || !accountFlows.length}>
                 {t('إنشاء المجلد', 'Create Folder')}
-              </button>
+              </Button>
             </form>
           )}
           {tool === 'folders' && (
@@ -410,9 +410,9 @@ export default function ManagerTools({
                       {accountFlows.filter((f) => f.folder_name === name).length}{' '}
                       {t('تدفق', 'flows')}
                     </span>
-                    <button className="btn" disabled={busy}>
+                    <Button  disabled={busy}>
                       {t('حفظ', 'Save')}
-                    </button>
+                    </Button>
                   </form>
                 ))}
               {!folders.length && <p>{t('لا توجد مجلدات.', 'No folders.')}</p>}
@@ -425,9 +425,9 @@ export default function ManagerTools({
             </>
           )}
           <div className={styles.dialogFooter}>
-            <button type="button" className="btn" disabled={busy} onClick={close}>
+            <Button type="button"  disabled={busy} onClick={close}>
               {t('إغلاق', 'Close')}
-            </button>
+            </Button>
           </div>
         </div>
       </Dialog>
