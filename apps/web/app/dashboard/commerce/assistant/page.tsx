@@ -1,4 +1,5 @@
 'use client';
+import { Button, LoadingState } from '../../../../components/product/ProductUI';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { useRef, useState } from 'react';
@@ -29,7 +30,7 @@ function PreviewCheckout({ id }: { id: string }) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const selectionRevision = useRef(0);
-  if (product.loading) return <p role="status">{t('جارٍ تحميل المنتج', 'Loading product')}</p>;
+  if (product.loading) return <LoadingState>{t('جارٍ تحميل المنتج', 'Loading product')}</LoadingState>;
   if (product.error || !product.data) return <p role="alert">{product.error}</p>;
   const item = product.data;
   return <form className="card stack" onChange={() => { selectionRevision.current++; setQuote(null); }}
@@ -50,7 +51,7 @@ function PreviewCheckout({ id }: { id: string }) {
     }}>
     <h3>{item.name}</h3>
     <CheckoutSelection product={item} packageId={packageId} onPackage={setPackageId}/>
-    <button className="btn btn-primary" disabled={busy}>{t('معاينة السعر', 'Preview price')}</button>
+    <Button variant="primary" disabled={busy}>{t('معاينة السعر', 'Preview price')}</Button>
     {quote && <p role="status">{quote.totalCents === null
       ? t('بانتظار عرض سعر', 'Quote pending') : productPrice(quote.totalCents, quote.currency)}</p>}
     {error && <p role="alert">{error}</p>}
@@ -124,17 +125,17 @@ function Assistant() {
       <p>{t('القائمة الحالية تدعم حتى 1000 منتج نشط.', 'The current list supports up to 1,000 active products.')}</p>
       {manual && <>
         <label>{t('ابحث في الكتالوج', 'Search the catalog')} <input value={search} maxLength={120} onChange={(e) => setSearch(e.target.value)}/></label>
-        <ul>{selected.map((p) => <li key={p.id}>{p.name} <button type="button" className="btn" onClick={() => {
+        <ul>{selected.map((p) => <li key={p.id}>{p.name} <Button type="button"  onClick={() => {
           invalidate(); setSelected(selected.filter((item) => item.id !== p.id));
-        }}>{t('إزالة', 'Remove')}</button></li>)}</ul>
-        {catalog.loading && <p role="status">{t('جارٍ التحميل', 'Loading')}</p>}
+        }}>{t('إزالة', 'Remove')}</Button></li>)}</ul>
+        {catalog.loading && <LoadingState>{t('جارٍ التحميل', 'Loading')}</LoadingState>}
         {catalog.error && <p role="alert">{catalog.error}</p>}
         {catalog.data.rows.filter((p) => !p.archived && !selected.some((item) => item.id === p.id)).map((p) =>
-          <button className="btn" key={p.id} disabled={selected.length >= 1000} onClick={() => { invalidate(); setSelected([...selected, p]); }}>
+          <Button  key={p.id} disabled={selected.length >= 1000} onClick={() => { invalidate(); setSelected([...selected, p]); }}>
             {p.name} · {p.sku}
-          </button>)}
+          </Button>)}
       </>}
-      <button className="btn btn-primary" onClick={() => setStep(1)}>{t('متابعة', 'Continue')}</button>
+      <Button variant="primary" onClick={() => setStep(1)}>{t('متابعة', 'Continue')}</Button>
     </section>}
     {step === 1 && <form className="card stack" onSubmit={(e) => { e.preventDefault(); setStep(2); }}>
       <h2>{steps[1]}</h2>
@@ -163,13 +164,13 @@ function Assistant() {
           {staff.data.members.map((member) => <option key={member.user_id} value={member.user_id}>{member.full_name}</option>)}
         </select>
       </label>
-      <button className="btn btn-primary">{t('متابعة', 'Continue')}</button>
+      <Button variant="primary">{t('متابعة', 'Continue')}</Button>
     </form>}
     {(step === 2 || step === 3) && <section className="card stack">
       <h2>{steps[step]}</h2>
       <p>{t('الترحيب ← قائمة المنتجات ← نهاية المسار، مع رسالة بديلة عند تعذّر الاختيار.',
         'Welcome → product list → end, with a fallback message for unsuccessful selections.')}</p>
-      <button className="btn" disabled={busy || !settings.name || !settings.channelId} onClick={() => void act(check)}>{t('فحص الجاهزية', 'Check readiness')}</button>
+      <Button  disabled={busy || !settings.name || !settings.channelId} onClick={() => void act(check)}>{t('فحص الجاهزية', 'Check readiness')}</Button>
       {readiness && <>
         <h3>{t('العوائق', 'Blockers')}</h3><ul>{readiness.blockers.map((m, i) => <li key={i}>{m}</li>)}</ul>
         <h3>{t('التحذيرات', 'Warnings')}</h3><ul>{readiness.warnings.map((m, i) => <li key={i}>{m}</li>)}</ul>
@@ -181,26 +182,26 @@ function Assistant() {
                 : repair.field === 'stock' ? t('المخزون', 'Stock') : t('إعدادات الطلب', 'Checkout settings')}
             </Link>
           </li>)}</ul>}
-        <button className="btn btn-primary" disabled={busy || !verified || !!draft} onClick={() => void act(async () => {
+        <Button variant="primary" disabled={busy || !verified || !!draft} onClick={() => void act(async () => {
           const response = await post<{ id: string }>('/catalog-assistant/draft', { setup, revision: readiness.revision });
           setDraft(response.id);
           setStep(4);
-        })}>{t('إنشاء مسودة في محرر البوت', 'Create Flow Builder draft')}</button>
+        })}>{t('إنشاء مسودة في محرر البوت', 'Create Flow Builder draft')}</Button>
       </>}
     </section>}
     {step === 4 && <section className="card stack">
       <h2>{steps[4]}</h2>
       {draft && <Link href={'/dashboard/flows/' + draft}>{t('فتح المسودة', 'Open draft')}</Link>}
-      <button className="btn" disabled={!draft || busy} onClick={() => void act(async () => {
+      <Button  disabled={!draft || busy} onClick={() => void act(async () => {
         setPreview(await post<Preview>('/flows/' + draft + '/test', {}));
-      })}>{t('تشغيل المعاينة المعزولة', 'Run isolated preview')}</button>
+      })}>{t('تشغيل المعاينة المعزولة', 'Run isolated preview')}</Button>
       {preview && <ul>{preview.transcript.filter((row) => row.role === 'bot').map(({ content }, i) =>
         <li key={i}>{typeof content === 'string' ? content : <>
           {content.text}
           {(content.buttons ?? content.list?.sections.flatMap((section) => section.rows) ?? []).map((choice) =>
-            <button key={choice.id} className="btn" disabled={busy} onClick={() => void act(async () => {
+            <Button key={choice.id}  disabled={busy} onClick={() => void act(async () => {
               setPreview(await post<Preview>('/flows/' + draft + '/test', { state: preview.state, replyId: choice.id }));
-            })}>{choice.title}</button>)}
+            })}>{choice.title}</Button>)}
         </>}</li>)}</ul>}
       {preview?.state.vars?.selectedProductId && <PreviewCheckout
         key={preview.state.vars.selectedProductId} id={preview.state.vars.selectedProductId}/>}
@@ -210,21 +211,21 @@ function Assistant() {
       <h2>{steps[5]}</h2>
       <label><input type="checkbox" checked={confirm} onChange={(e) => setConfirm(e.target.checked)}/>
         {t('أوافق على إنشاء إصدار تجريبي معزول', 'Confirm isolated demo release')}</label>
-      <button className="btn btn-primary" disabled={!draft || !verified || !confirm || busy} onClick={() => void act(async () => {
+      <Button variant="primary" disabled={!draft || !verified || !confirm || busy} onClick={() => void act(async () => {
         const release = await post<Release>('/catalog-assistant/releases', {setup, revision: readiness?.revision, flowId: draft, confirm});
         setResult(release.id);
         setConfirm(false);
         await releases.reload();
-      })}>{t('حفظ إصدار تجريبي', 'Save demo release')}</button>
+      })}>{t('حفظ إصدار تجريبي', 'Save demo release')}</Button>
       {result && <p role="status">{t('تم حفظ الإصدار', 'Release saved')} · {result}</p>}
       <ul>{releases.data.map((r) => <li key={r.id}>{new Date(r.created_at).toLocaleString()} · <Link href={'/dashboard/flows/' + r.flow_id}>{r.id}</Link>
-        <button className="btn" disabled={busy} onClick={() => {
+        <Button  disabled={busy} onClick={() => {
           if (window.confirm(t('استرجاع هذه النسخة التجريبية؟', 'Restore this demo version?'))) void act(async () => {
             const restored = await post<Release>('/catalog-assistant/releases/' + r.id + '/restore', { confirm: true });
             setResult(restored.id);
             await releases.reload();
           });
-        }}>{t('استرجاع نسخة تجريبية', 'Restore demo version')}</button>
+        }}>{t('استرجاع نسخة تجريبية', 'Restore demo version')}</Button>
       </li>)}</ul>
     </section>}
   </main>;
