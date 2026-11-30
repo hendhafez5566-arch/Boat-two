@@ -230,28 +230,27 @@ export function TemplateParameters({
         };
         return (
           <div className="stack" key={index}>
+            <label className="field">
+              {authentication ? t('رمز التحقق', 'Verification code') : t('قيمة المتغير', 'Variable value') + ' ' + (index + 1)}
+              {!currentBinding ? <input value={raw} maxLength={authentication ? 15 : 1024}
+                onChange={event => update(event.target.value)} /> :
+                <input readOnly value={conversationFields ? (conversationFields[currentBinding.slice(2,-2)] ?? '') : (fields.find(([key]) => key === currentBinding)?.[1] ?? '')}
+                  placeholder={t('لا توجد قيمة لهذا العميل', 'No value for this contact')} />}
+              {!authentication && <small className="muted" dir="auto">{definition.body.split(/\{\{\d+\}\}/)[index]?.trim().slice(-70)} { '{{' + (index + 1) + '}}' } {definition.body.split(/\{\{\d+\}\}/)[index+1]?.trim().slice(0,70)}</small>}
+            </label>
             {bindings && (
-              <label className="field">
-                {t('مصدر المتغير', 'Variable source')} {index + 1}
-                <select value={currentBinding} onChange={(event) => update(event.target.value)}>
-                  <option value="">{t('قيمة ثابتة', 'Literal value')}</option>
-                  {fields.map(([key, label]) => (
-                    <option key={key} value={key}>
-                      {label}{conversationFields && !conversationFields[key.slice(2, -2)]?.trim() ? t(' (غير متاح)', ' (unavailable)') : ''}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            )}
-            {!currentBinding && (
-              <label className="field">
-                {authentication ? t('رمز التحقق', 'Verification code') : t('قيمة المتغير', 'Variable value') + ' ' + (index + 1)}
-                <input
-                  value={raw}
-                  maxLength={authentication ? 15 : 1024}
-                  onChange={(event) => update(event.target.value)}
-                />
-              </label>
+              <details open={!conversationFields ? true : undefined}>
+                <summary>{t('ربط تلقائي بالبيانات', 'Automatic data binding')}</summary>
+                <label className="field">
+                  {t('مصدر البيانات', 'Data source')}
+                  <select value={currentBinding} onChange={event => update(event.target.value)}>
+                    <option value="">{t('إدخال يدوي', 'Manual entry')}</option>
+                    {fields.filter(([key]) => !conversationFields || key === currentBinding || !!conversationFields[key.slice(2,-2)]?.trim()).map(([key,label]) =>
+                      <option key={key} value={key} disabled={!!conversationFields && !conversationFields[key.slice(2,-2)]?.trim()}>{label}</option>)}
+                  </select>
+                </label>
+                {conversationFields && <small className="muted">{t('تظهر فقط المصادر التي تحتوي على بيانات لهذا العميل.', 'Only sources with data for this contact are shown.')}</small>}
+              </details>
             )}
           </div>
         );
