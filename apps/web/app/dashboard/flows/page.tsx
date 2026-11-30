@@ -17,7 +17,7 @@ import {
 } from '../../../lib/account-sections';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useData } from '../../../components/business/useData';
-import { Dialog } from '../../../components/product/ProductUI';
+import { Button, Dialog } from '../../../components/product/ProductUI';
 import { NavIcon } from '../../../components/product/NavIcon';
 import ChannelLogo from '../../../components/product/ChannelLogo';
 import { useLocale } from '../../../components/product/locale';
@@ -75,9 +75,9 @@ export default function BotManager() {
         <NavIcon name={icon} />
       </Link>
     ) : (
-      <button type="button" className="btn" disabled aria-label={label} title={title}>
+      <Button type="button"  disabled aria-label={label} title={title}>
         <NavIcon name={icon} />
-      </button>
+      </Button>
     );
   }
   const [channelId, setChannelId] = useChannelContext();
@@ -416,19 +416,19 @@ export default function BotManager() {
               )}
             </p>
           </div>
-          <button
+          <Button
             type="button"
-            className="btn"
+            
             disabled={!canManage}
             onClick={() => selectSection('settings')}
           >
             <NavIcon name="settings" />
             {t('إعدادات البوت', 'Bot Settings')}
-          </button>
+          </Button>
           {section === 'settings' && (
-            <button
+            <Button
               type="button"
-              className="btn btn-primary"
+              variant="primary"
               disabled={!canManage || !selected}
               onClick={() =>
                 (
@@ -437,7 +437,7 @@ export default function BotManager() {
               }
             >
               {t('حفظ مسودة الإعدادات', 'Save settings draft')}
-            </button>
+            </Button>
           )}
           <ManagerTools
             flows={flows.data}
@@ -533,19 +533,19 @@ export default function BotManager() {
                   </div>
                   <div className={styles.headerActions}>
                     {section === 'bot_reply' && (
-                      <button
+                      <Button
                         type="button"
-                        className="btn"
+                        
                         disabled={busy || flows.loading}
                         onClick={() => void flows.reload()}
                         aria-label={t('تحديث التدفقات', 'Refresh flows')}
                       >
                         <NavIcon name="refresh" />
-                      </button>
+                      </Button>
                     )}
-                    <button
+                    <Button
                       type="button"
-                      className="btn btn-primary"
+                      variant="primary"
                       disabled={!selected || busy || !canManage || flowLimitReached}
                       onClick={() => {
                         setError('');
@@ -553,7 +553,7 @@ export default function BotManager() {
                       }}
                     >
                       + {t('إنشاء', 'Create')}
-                    </button>
+                    </Button>
                   </div>
                 </header>
                 {quotaLabel && (
@@ -564,12 +564,12 @@ export default function BotManager() {
                       {t('تشمل كل القنوات والمسودات والتدفقات الفرعية.', 'Includes all channels, drafts and reusable subflows.')}
                     </span>
                     {flowLimitReached && workspace.data.previewFlowQuotaAvailable && (
-                      <button type="button" className="btn btn-primary"
+                      <Button type="button" variant="primary"
                         disabled={previewBusy} onClick={() => void activatePreviewFlowQuota()}>
                         {previewBusy
                           ? t('جارٍ التفعيل…', 'Activating…')
                           : t('تفعيل تجربة 20 تدفقًا لمدة 7 أيام', 'Try 20 flows for 7 days')}
-                      </button>
+                      </Button>
                     )}
                     {previewError && <span role="alert">{previewError}</span>}
                     {flowLimitReached && (
@@ -586,7 +586,7 @@ export default function BotManager() {
                 )}
                 {(error || flows.error || channels.error) && (
                   <p role="alert" className="notice error">
-                    {error || flows.error || channels.error} {(flows.error||channels.error)&&<button type="button" className="btn" disabled={flows.loading||channels.loading} onClick={()=>void Promise.all([flows.reload(),channels.reload()])}>{t('إعادة المحاولة','Retry')}</button>}
+                    {error || flows.error || channels.error} {(flows.error||channels.error)&&<Button type="button"  disabled={flows.loading||channels.loading} onClick={()=>void Promise.all([flows.reload(),channels.reload()])}>{t('إعادة المحاولة','Retry')}</Button>}
                   </p>
                 )}
                 {channelId && !channels.loading && !selected && (
@@ -623,7 +623,7 @@ export default function BotManager() {
                       placeholder={t('بحث بالاسم أو المعرّف…', 'Search name or ID…')}
                     />
                   </label>
-                  <button className="btn" type="button" disabled={!search&&folder==='*'&&statusFilter==='all'} onClick={()=>{setSearch('');setFolder('*');setStatusFilter('all');}}><NavIcon name="filter"/>{t('مسح الفلاتر','Clear filters')}</button>
+                  <Button  type="button" disabled={!search&&folder==='*'&&statusFilter==='all'} onClick={()=>{setSearch('');setFolder('*');setStatusFilter('all');}}><NavIcon name="filter"/>{t('مسح الفلاتر','Clear filters')}</Button>
                 </div>
                 <div className={styles.tableScroll}>
                   <table className={styles.table}>
@@ -730,16 +730,16 @@ export default function BotManager() {
                                       `/dashboard/flows/${f.id}/input-report?section=entry_points`,
                                       channelId,
                                     ), `${t('التقرير', 'Report')}: ${f.name}`, "eye", t('التقرير', 'Report'))}
-                                  <button
+                                  <Button
                                     type="button"
-                                    className="btn"
+                                    
                                     disabled={busy || !canManage}
                                     onClick={() => void exportInputFlow(f)}
                                     aria-label={`${t('تصدير بيانات التدفق', 'Export Flow Data')}: ${f.name}`}
                                     title={t('تصدير بيانات التدفق', 'Export Flow Data')}
                                   >
                                     <NavIcon name="export" />
-                                  </button>
+                                  </Button>
                                   {managementLink(channelHref(
                                       `/dashboard/flows/${f.id}?section=entry_points`,
                                       channelId,
@@ -749,9 +749,9 @@ export default function BotManager() {
                                 <>
                               {managementLink(channelHref(`/dashboard/flows/${f.id}`, channelId), `${t('تعديل', 'Edit')}: ${f.name}`, "edit", t('تعديل', 'Edit'))}
                               <details className="flow-more" onToggle={e=>{if(e.currentTarget.open){const current=e.currentTarget;document.querySelectorAll<HTMLDetailsElement>('details.flow-more[open]').forEach(d=>{if(d!==current)d.open=false;});}}}><summary>{t('المزيد','More')}</summary><div>
-                              <button
+                              <Button
                                 type="button"
-                                className="btn"
+                                
                                 disabled={busy || !canManage}
                                 title={t('نسخ التدفق', 'Duplicate')}
                                 aria-label={`${t('نسخ التدفق', 'Duplicate')}: ${f.name}`}
@@ -763,11 +763,11 @@ export default function BotManager() {
                                 }
                               >
                                 <NavIcon name="copy" /> {t('نسخ التدفق','Duplicate')}
-                              </button>
+                              </Button>
 
-                              <button
+                              <Button
                                 type="button"
-                                className="btn"
+                                
                                 disabled={busy || !canManage}
                                 title={t('نسخ إلى بوت آخر', 'Copy to other Bot')}
                                 aria-label={`${t('نسخ إلى بوت آخر', 'Copy to other Bot')}: ${f.name}`}
@@ -777,21 +777,21 @@ export default function BotManager() {
                                 }}
                               >
                                 <NavIcon name="share" /> {t('نسخ لبوت آخر','Copy to another bot')}
-                              </button>
-                              <button
+                              </Button>
+                              <Button
                                 type="button"
-                                className="btn"
+                                
                                 disabled={busy || !canManage}
                                 onClick={() => void act(() => exportFlow(f))}
                                 aria-label={`${t('تصدير', 'Export')}: ${f.name}`}
                                 title={t('تصدير', 'Export')}
                               >
                                 <NavIcon name="export" />
-                              </button>
+                              </Button>
 
-                              <button
+                              <Button
                                 type="button"
-                                className="btn"
+                                
                                 disabled={busy || !canManage}
                                 title={t('حذف', 'Delete')}
                                 aria-label={`${t('حذف', 'Delete')}: ${f.name}`}
@@ -801,10 +801,10 @@ export default function BotManager() {
                                 }}
                               >
                                 <NavIcon name="trash" /> {t('حذف','Delete')}
-                              </button>
-                              <button
+                              </Button>
+                              <Button
                                 type="button"
-                                className="btn"
+                                
                                 disabled={busy || !canManage}
                                 title={t('نقل إلى مجلد', 'Move to Folder')}
                                 aria-label={`${t('نقل إلى مجلد', 'Move to Folder')}: ${f.name}`}
@@ -814,7 +814,7 @@ export default function BotManager() {
                                 }}
                               >
                                 <NavIcon name="folder" /> {t('نقل لمجلد','Move to folder')}
-                              </button></div></details>
+                              </Button></div></details>
                                 </>
                               )}
                             </div>
@@ -859,26 +859,26 @@ export default function BotManager() {
                     {Math.min(currentPage * pageSize, filtered.length)} / {filtered.length}
                   </span>
                   <div>
-                    <button
+                    <Button
                       type="button"
-                      className="btn"
+                      
                       disabled={currentPage <= 1}
                       onClick={() => setPage(currentPage - 1)}
                     >
                       {t('السابق', 'Previous')}
-                    </button>
+                    </Button>
                     <span aria-live="polite">
                       {currentPage}
                       <span className={styles.srOnly}> / {pages}</span>
                     </span>
-                    <button
+                    <Button
                       type="button"
-                      className="btn"
+                      
                       disabled={currentPage >= pages}
                       onClick={() => setPage(currentPage + 1)}
                     >
                       {t('التالي', 'Next')}
-                    </button>
+                    </Button>
                   </div>
                 </footer>
               </section>
@@ -947,17 +947,17 @@ export default function BotManager() {
               </select>
             </label>
             <div className={styles.dialogFooter}>
-              <button
+              <Button
                 type="button"
-                className="btn"
+                
                 disabled={busy || !canManage}
                 onClick={() => setCopying(null)}
               >
                 {t('إغلاق', 'Close')}
-              </button>
-              <button className="btn btn-primary" disabled={busy || !canManage || !copyTarget || flowLimitReached}>
+              </Button>
+              <Button variant="primary" disabled={busy || !canManage || !copyTarget || flowLimitReached}>
                 {busy ? t('جارٍ الحفظ…', 'Saving…') : t('حفظ', 'Save')}
-              </button>
+              </Button>
             </div>
           </form>
         )}
@@ -992,12 +992,12 @@ export default function BotManager() {
                 {t('أي مسودة جديدة تستهلك مكانًا من حد التدفقات.', 'Every new draft uses one flow slot.')}
               </span>
               {flowLimitReached && workspace.data.previewFlowQuotaAvailable && (
-                <button type="button" className="btn btn-primary" disabled={previewBusy}
+                <Button type="button" variant="primary" disabled={previewBusy}
                   onClick={() => void activatePreviewFlowQuota()}>
                   {previewBusy
                     ? t('جارٍ التفعيل…', 'Activating…')
                     : t('تفعيل تجربة 20 تدفقًا لمدة 7 أيام', 'Try 20 flows for 7 days')}
-                </button>
+                </Button>
               )}
               {previewError && <span role="alert">{previewError}</span>}
               {flowLimitReached && (
@@ -1019,17 +1019,17 @@ export default function BotManager() {
             />
           </label>
           <div className={styles.formActions}>
-            <button
+            <Button
               type="button"
-              className="btn"
+              
               disabled={busy || !canManage}
               onClick={() => setCreating(false)}
             >
               {t('إلغاء', 'Cancel')}
-            </button>
-            <button className="btn btn-primary" disabled={busy || !selected || !canManage || flowLimitReached}>
+            </Button>
+            <Button variant="primary" disabled={busy || !selected || !canManage || flowLimitReached}>
               {busy ? t('جارٍ الإنشاء…', 'Creating…') : t('فتح المصمم', 'Open Builder')}
-            </button>
+            </Button>
           </div>
         </form>
       </Dialog>
@@ -1076,9 +1076,9 @@ export default function BotManager() {
                 ))}
               </datalist>
             </label>
-            <button className="btn btn-primary" disabled={busy || !canManage}>
+            <Button variant="primary" disabled={busy || !canManage}>
               {t('حفظ', 'Save')}
-            </button>
+            </Button>
           </form>
         )}
       </Dialog>
@@ -1101,17 +1101,17 @@ export default function BotManager() {
             </p>
             {error && <p role="alert">{error}</p>}
             <div className={styles.formActions}>
-              <button
+              <Button
                 type="button"
-                className="btn"
+                
                 disabled={busy || !canManage}
                 onClick={() => setDeleting(null)}
               >
                 {t('إلغاء', 'Cancel')}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className="btn btn-danger"
+                variant="danger"
                 disabled={busy || !canManage}
                 onClick={() =>
                   void act(async () => {
@@ -1122,7 +1122,7 @@ export default function BotManager() {
                 }
               >
                 {t('حذف', 'Delete')}
-              </button>
+              </Button>
             </div>
           </div>
         )}
