@@ -257,7 +257,7 @@ export function TemplateParameters({
             </label>
             {currentBinding && conversationFields && <button type="button" className="btn" onClick={() => update(conversationFields[currentBinding.slice(2,-2)] ?? '')}>{t('تعديل القيمة يدويًا','Edit value manually')}</button>}
             {bindings && (
-              <details open={!conversationFields ? true : undefined}>
+              <details>
                 <summary>{t('ربط تلقائي بالبيانات', 'Automatic data binding')}</summary>
                 <label className="field">
                   {t('مصدر البيانات', 'Data source')}
