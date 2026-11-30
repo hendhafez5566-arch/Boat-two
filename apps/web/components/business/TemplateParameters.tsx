@@ -1,5 +1,5 @@
 'use client';
-import { Button } from '../product/ProductUI';
+import { FieldInput, FieldSelect, Button } from '../product/ProductUI';
 import { useLocale } from '../product/locale';
 import { useEffect, useState } from 'react';
 import type { TemplateRow } from './TemplateDraftForm';
@@ -195,16 +195,16 @@ export function TemplateParameters({
             <div className="stack">
               <label className="field">
                 {t('اسم الحقل', 'Field name')}
-                <input maxLength={100} value={newFieldLabel} onChange={(e) => setNewFieldLabel(e.target.value)} />
+                <FieldInput maxLength={100} value={newFieldLabel} onChange={(e) => setNewFieldLabel(e.target.value)} />
               </label>
               <label className="field">
                 {t('نوع الحقل', 'Field type')}
-                <select value={newFieldType} onChange={(e) => setNewFieldType(e.target.value as typeof newFieldType)}>
+                <FieldSelect value={newFieldType} onChange={(e) => setNewFieldType(e.target.value as typeof newFieldType)}>
                   <option value="text">{t('نص', 'Text')}</option>
                   <option value="number">{t('رقم', 'Number')}</option>
                   <option value="date">{t('تاريخ', 'Date')}</option>
                   <option value="boolean">{t('نعم / لا', 'Yes / No')}</option>
-                </select>
+                </FieldSelect>
               </label>
               <Button type="button"  disabled={!newFieldLabel.trim() || creatingField} onClick={() => void addCustomField()}>
                 {creatingField ? t('جارٍ الإنشاء…', 'Creating…') : t('إضافة الحقل', 'Add field')}
@@ -250,9 +250,9 @@ export function TemplateParameters({
           <div className="stack" key={index}>
             <label className="field">
               {authentication ? t('رمز التحقق', 'Verification code') : (parameterLabels?.[index]?.trim() || definition.parameter_settings?.[index]?.label?.trim() || (t('قيمة المتغير', 'Variable value') + ' ' + (index + 1)))}
-              {!currentBinding ? <input value={raw} maxLength={authentication ? 15 : 1024}
+              {!currentBinding ? <FieldInput value={raw} maxLength={authentication ? 15 : 1024}
                 onChange={event => update(event.target.value)} /> :
-                <input readOnly value={conversationFields ? (conversationFields[currentBinding.slice(2,-2)] ?? '') : (fields.find(([key]) => key === currentBinding)?.[1] ?? '')}
+                <FieldInput readOnly value={conversationFields ? (conversationFields[currentBinding.slice(2,-2)] ?? '') : (fields.find(([key]) => key === currentBinding)?.[1] ?? '')}
                   placeholder={t('لا توجد قيمة لهذا العميل', 'No value for this contact')} />}
               {!authentication && <small className="muted" dir="auto">{definition.body.split(/\{\{\d+\}\}/)[index]?.trim().slice(-70)} { '{{' + (index + 1) + '}}' } {definition.body.split(/\{\{\d+\}\}/)[index+1]?.trim().slice(0,70)}</small>}
             </label>
@@ -262,11 +262,11 @@ export function TemplateParameters({
                 <summary>{t('ربط تلقائي بالبيانات', 'Automatic data binding')}</summary>
                 <label className="field">
                   {t('مصدر البيانات', 'Data source')}
-                  <select value={currentBinding} onChange={event => update(event.target.value)}>
+                  <FieldSelect value={currentBinding} onChange={event => update(event.target.value)}>
                     <option value="">{t('إدخال يدوي', 'Manual entry')}</option>
                     {fields.filter(([key]) => !conversationFields || key === currentBinding || !!conversationFields[key.slice(2,-2)]?.trim()).map(([key,label]) =>
                       <option key={key} value={key} disabled={!!conversationFields && !conversationFields[key.slice(2,-2)]?.trim()}>{label}</option>)}
-                  </select>
+                  </FieldSelect>
                 </label>
                 {conversationFields && <small className="muted">{t('تظهر فقط المصادر التي تحتوي على بيانات لهذا العميل.', 'Only sources with data for this contact are shown.')}</small>}
               </details>
@@ -278,7 +278,7 @@ export function TemplateParameters({
         (count(h.text) ? (
           <label className="field">
             {t('قيمة ترويسة القالب', 'Template header value')}
-            <input
+            <FieldInput
               maxLength={60}
               value={value.header?.type === 'text' ? value.header.text : ''}
               onChange={(e) =>
@@ -293,7 +293,7 @@ export function TemplateParameters({
         <>
           <label className="field">
             {t('رابط وسائط ترويسة القالب', 'Template header media URL')} · {h.format}
-            <input
+            <FieldInput
               type="url"
               maxLength={2048}
               placeholder="https://"
@@ -315,7 +315,7 @@ export function TemplateParameters({
           {h.format === 'DOCUMENT' && (
             <label className="field">
               {t('اسم المستند الاختياري', 'Optional document filename')}
-              <input
+              <FieldInput
                 maxLength={200}
                 value={value.header?.type === 'document' ? (value.header.filename ?? '') : ''}
                 onChange={(e) =>
@@ -339,7 +339,7 @@ export function TemplateParameters({
           {cards.map((card, index) => (
             <label key={index} className="field">
               {t('رابط وسائط البطاقة', 'Card media URL')} {index + 1}
-              <input dir="ltr" type="url" maxLength={2048} placeholder="https://"
+              <FieldInput dir="ltr" type="url" maxLength={2048} placeholder="https://"
                 value={value.mediaCarousel?.urls[index] ?? ''}
                 onChange={e => {
                   const link = e.target.value;
@@ -358,7 +358,7 @@ export function TemplateParameters({
           <legend>{t('شرائح منتجات الكتالوج', 'Catalog product carousel')}</legend>
           <label className="field">
             {t('معرّف كتالوج Meta', 'Meta catalog ID')}
-            <input dir="ltr" inputMode="numeric" maxLength={30} value={carousel.catalogId}
+            <FieldInput dir="ltr" inputMode="numeric" maxLength={30} value={carousel.catalogId}
               onChange={e => onChange({ ...value, productCarousel: { ...carousel, catalogId: e.target.value } })} />
           </label>
           <label className="field">
@@ -375,14 +375,14 @@ export function TemplateParameters({
           <legend>{t('منتجات كتالوج واتساب', 'WhatsApp catalog products')}</legend>
           <label className="field">
             {t('معرّف منتج صورة الغلاف', 'Cover product ID')}
-            <input dir="ltr" maxLength={200} value={products.thumbnail}
+            <FieldInput dir="ltr" maxLength={200} value={products.thumbnail}
               onChange={e => onChange({ ...value, products: { ...products, thumbnail: e.target.value } })} />
           </label>
           {products.sections.map((section, index) => (
             <div key={index} className="card stack">
               <label className="field">
                 {t('عنوان القسم', 'Section title')} {index + 1}
-                <input maxLength={24} value={section.title} onChange={e => updateSection(index, { title: e.target.value })} />
+                <FieldInput maxLength={24} value={section.title} onChange={e => updateSection(index, { title: e.target.value })} />
               </label>
               <label className="field">
                 {t('معرّفات المنتجات من كتالوج Meta، واحد في كل سطر', 'Meta catalog product IDs, one per line')}
@@ -413,7 +413,7 @@ export function TemplateParameters({
             {b.type === 'QUICK_REPLY'
               ? t('معرّف الرد', 'Reply payload')
               : b.type === 'CATALOG' ? t('معرّف منتج صورة الكتالوج', 'Catalog thumbnail product ID') : t('لاحقة الرابط', 'URL suffix')}
-            <input
+            <FieldInput
               maxLength={b.type === 'CATALOG' ? 200 : 1024}
               value={value.buttonParams?.find((p) => p.index === index)?.value ?? ''}
               onChange={(e) =>
