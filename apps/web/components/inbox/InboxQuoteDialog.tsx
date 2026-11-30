@@ -7,7 +7,7 @@ import styles from './inbox-dialogs.module.css';
 import { api } from '../../lib/api';
 import { productPrice } from '../../lib/product-money';
 import { useData } from '../business/useData';
-import { FieldInput, FieldSelect, LoadingState, Button, Dialog } from '../product/ProductUI';
+import { FieldTextarea, FieldInput, FieldSelect, LoadingState, Button, Dialog } from '../product/ProductUI';
 import { useLocale } from '../product/locale';
 import CheckoutSelection, { checkoutSelection, type CheckoutItem } from '../workspace/CheckoutSelection';
 
@@ -115,7 +115,7 @@ export function InboxQuoteDialog({ conversationId, customer, close, insert, inte
       {error && <p role="alert">{error}</p>}
       {quote && <section className={styles.quoteResult}><h3><NavIcon name="circleCheck"/>{t('تفاصيل عرض السعر','Quote details')}</h3>
         <QuoteDetails quote={quote} />
-        <label>{t('مسودة الرسالة', 'Message draft')}<textarea rows={7} value={draft} readOnly /></label>
+        <label>{t('مسودة الرسالة', 'Message draft')}<FieldTextarea rows={7} value={draft} readOnly /></label>
         {!insert && <p>{t('الرد المباشر غير متاح حاليًا. في واتساب، استخدم قالبًا معتمدًا عند انتهاء نافذة الرد.', 'Direct reply is unavailable. For WhatsApp, use an approved template after the reply window ends.')}</p>}
         <div className="form-actions">
           {interactive && selection && <Button type="button" variant="primary" disabled={busy}
