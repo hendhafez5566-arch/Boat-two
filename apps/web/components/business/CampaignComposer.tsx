@@ -149,7 +149,7 @@ export function CampaignComposer({
       api<Template[]>('/channels/' + channel + '/templates')
         .then((rows) => {
           if (active)
-            setTemplates(rows.filter((x) => x.status === 'APPROVED' && x.supported === true));
+            setTemplates(rows.filter((x) => x.status === 'APPROVED' && x.supported === true && x.category !== 'AUTHENTICATION'));
         })
         .catch((e) => {
           if (active) setTemplateError(e.message);

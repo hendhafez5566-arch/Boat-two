@@ -16,6 +16,7 @@ export type ApprovedTemplate = {
   name: string;
   language: string;
   body: string;
+  category?: string;
   status: string;
   supported: boolean;
   components?: {
@@ -31,6 +32,9 @@ function count(text = '') {
 export function validTemplateValue(def: ApprovedTemplate, value: TemplateValue) {
   if (def.status !== 'APPROVED' || !def.supported || def.name !== value.name || def.language !== value.language)
     return false;
+  if (def.category === 'AUTHENTICATION')
+    return value.bodyParams.length === 1 && /^[a-zA-Z0-9]{1,15}$/.test(value.bodyParams[0]) &&
+      !value.header && !value.buttonParams?.length;
   if (value.bodyParams.some((v) => /\{\{|\}\}/.test(v) && !/^\{\{\s*(?:(?:contact|company|channel)\.name|order\.(?:id|status|total|currency)|contact\.field:[a-z][a-z0-9_]{0,99})\s*\}\}$/.test(v.trim())))
     return false;
   if (count(def.body) !== value.bodyParams.length || value.bodyParams.some((v) => !v.trim()))
@@ -72,6 +76,8 @@ export function TemplateParameters({
 }) {
   const { t } = useLocale(),
     h = definition.components?.find((c) => c.type === 'HEADER');
+  const authentication = definition.category === 'AUTHENTICATION';
+  bindings = bindings && !authentication;
   const buttons = definition.components?.find((c) => c.type === 'BUTTONS')?.buttons ?? [];
   const [customFields, setCustomFields] = useState<CustomContactField[]>([]);
   const [fieldsError, setFieldsError] = useState('');
@@ -187,10 +193,10 @@ export function TemplateParameters({
             )}
             {!currentBinding && (
               <label className="field">
-                {t('قيمة المتغير', 'Variable value')} {index + 1}
+                {authentication ? t('رمز التحقق', 'Verification code') : t('قيمة المتغير', 'Variable value') + ' ' + (index + 1)}
                 <input
                   value={raw}
-                  maxLength={1024}
+                  maxLength={authentication ? 15 : 1024}
                   onChange={(event) => update(event.target.value)}
                 />
               </label>
@@ -257,7 +263,7 @@ export function TemplateParameters({
           )}
         </>
       )}
-      {buttons.map((b, index) =>
+      {!authentication && buttons.map((b, index) =>
         b.type === 'QUICK_REPLY' || b.type === 'CATALOG' || (b.type === 'URL' && count(b.url)) ? (
           <label className="field" key={index}>
             {b.text} ·{' '}
@@ -331,7 +337,7 @@ export function TemplatePreview({
         ?.buttons?.map((b, index) => (
           <p className="badge" key={index}>
             {b.text}
-            {b.type === 'URL'
+            {definition.category !== 'AUTHENTICATION' && b.type === 'URL'
               ? ' · ' +
                 b.url?.replace(
                   '{{1}}',

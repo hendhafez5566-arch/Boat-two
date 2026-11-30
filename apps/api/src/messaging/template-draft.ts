@@ -47,6 +47,16 @@ const header = z.discriminatedUnion('format', [
       .strict(),
   ),
 ]);
+const authenticationDraft = z.object({
+  name: z.string().regex(/^[a-z0-9_]{1,512}$/),
+  language: z.string().regex(/^[a-z]{2,3}(?:_[A-Z]{2})?$/),
+  category: z.literal('AUTHENTICATION'),
+  authentication: z.object({
+    securityRecommendation: z.boolean(),
+    expirationMinutes: z.number().int().min(1).max(90).optional(),
+  }).strict(),
+}).strict();
+
 const schema = z
   .object({
     name: z.string().regex(/^[a-z0-9_]{1,512}$/),
@@ -60,6 +70,23 @@ const schema = z
   })
   .strict();
 export function parseTemplateDraft(input: unknown) {
+  if (input && typeof input === 'object' && 'category' in input && input.category === 'AUTHENTICATION') {
+    const draft = parse(authenticationDraft, input);
+    const arabic = draft.language === 'ar';
+    const body = arabic ? 'رمز التحقق الخاص بك هو {{1}}.' : '{{1}} is your verification code.';
+    const { securityRecommendation, expirationMinutes } = draft.authentication;
+    return {
+      ...draft,
+      body,
+      examples: [],
+      header: undefined,
+      components: [
+        { type: 'BODY', add_security_recommendation: securityRecommendation },
+        ...(expirationMinutes === undefined ? [] : [{ type: 'FOOTER', code_expiration_minutes: expirationMinutes }]),
+        { type: 'BUTTONS', buttons: [{ type: 'OTP', otp_type: 'COPY_CODE', text: arabic ? 'نسخ الرمز' : 'Copy code' }] },
+      ],
+    };
+  }
   const b = parse(schema, input);
   const orderedIndices = [
     ...new Set([...b.body.matchAll(/\{\{(\d+)\}\}/g)].map((match) => match[1])),

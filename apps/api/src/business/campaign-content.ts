@@ -50,6 +50,8 @@ export async function validateCampaignContent(
     ).rows[0];
     if (!row)
       throw new BadRequestException('Select an approved supported template for this channel');
+    if (row.category === 'AUTHENTICATION')
+      throw new BadRequestException('Verification codes must be sent individually');
     validateTemplateBindings(content.template.bodyParams);
     validateTemplateParameters(row, content.template);
     return row as { body: string };

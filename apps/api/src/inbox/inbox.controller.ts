@@ -505,7 +505,7 @@ export class InboxController {
           if (!delivery.allowed) return false;
           const result = await c.query(
             `SELECT 1 FROM whatsapp_templates t JOIN conversations cv ON cv.channel_id=t.channel_id
-             WHERE cv.id=$1 AND t.name=$2 AND t.language=$3 AND (t.category='UTILITY' OR ($4 AND t.category='MARKETING')) AND t.status='APPROVED'
+             WHERE cv.id=$1 AND t.name=$2 AND t.language=$3 AND (t.category IN ('UTILITY','AUTHENTICATION') OR ($4 AND t.category='MARKETING')) AND t.status='APPROVED'
                AND t.supported`,
             [id, template.name, template.language, delivery.marketing],
           );

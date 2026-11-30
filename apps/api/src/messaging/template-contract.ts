@@ -3,7 +3,7 @@ import { MessageContent } from './message-content';
 import { isIP } from 'node:net';
 import { isBlockedIp } from '../flows/http-safe';
 
-type Button = { type: string; text: string; url?: string; phone_number?: string };
+type Button = { type: string; text: string; url?: string; phone_number?: string; otp_type?: string };
 export type TemplateComponent = {
   type: string;
   format?: string;
@@ -32,6 +32,17 @@ export function publicTemplateMedia(url: string) {
     throw new BadRequestException('Template media requires a public HTTPS URL without credentials');
 }
 export function supportedTemplate(category: string, components: TemplateComponent[]) {
+  if (category === 'AUTHENTICATION') {
+    if (!Array.isArray(components)) return false;
+    const body = components.filter(c => c.type === 'BODY');
+    const buttons = components.filter(c => c.type === 'BUTTONS');
+    const footer = components.filter(c => c.type === 'FOOTER');
+    const button = buttons[0]?.buttons?.[0];
+    return body.length === 1 && variableCount(body[0].text) === 1 &&
+      buttons.length === 1 && buttons[0].buttons?.length === 1 &&
+      footer.length <= 1 && components.length === 2 + footer.length &&
+      (button?.type === 'URL' || (button?.type === 'OTP' && button.otp_type === 'COPY_CODE'));
+  }
   if (
     !['MARKETING', 'UTILITY'].includes(category) ||
     !Array.isArray(components) ||
@@ -102,6 +113,12 @@ export function validateTemplateParameters(
     value.bodyParams.some((v) => !v.trim())
   )
     throw new BadRequestException('Template BODY parameter count or order is invalid');
+  if (row.category === 'AUTHENTICATION') {
+    if (!/^[a-zA-Z0-9]{1,15}$/.test(value.bodyParams[0] ?? '') ||
+        value.header || value.buttonParams?.length)
+      throw new BadRequestException('Authentication templates require one alphanumeric code of up to 15 characters');
+    return;
+  }
   const header = components.find((c) => c.type === 'HEADER');
   if (header?.format === 'TEXT' && variableCount(header.text) === 1) {
     if (

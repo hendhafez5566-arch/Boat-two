@@ -137,7 +137,7 @@ export class OutboundService implements OnModuleInit, OnModuleDestroy {
                JOIN whatsapp_templates t ON t.channel_id=cv.channel_id
                WHERE cv.id=$1 AND s.status='opted_in' AND ct.archived_at IS NULL AND ct.merged_into_id IS NULL
                  AND t.name=$2 AND t.language=$3 AND t.status='APPROVED'
-                 AND (t.category='UTILITY' OR (t.category='MARKETING' AND EXISTS (
+                 AND (t.category IN ('UTILITY','AUTHENTICATION') OR (t.category='MARKETING' AND EXISTS (
                    SELECT 1 FROM channel_delivery_policy dp WHERE dp.channel_id=cv.channel_id AND dp.marketing_enabled
                  )))
                  AND t.supported`,
@@ -210,6 +210,15 @@ export class OutboundService implements OnModuleInit, OnModuleDestroy {
               if (message.channel_type !== 'whatsapp' || !definition)
                 throw new Error('Template unavailable');
               validateTemplateParameters(definition, message.content.template);
+              if (definition.category === 'AUTHENTICATION') {
+                message.content = {
+                  ...message.content,
+                  template: {
+                    ...message.content.template,
+                    buttonParams: [{ index: 0, type: 'url', value: message.content.template.bodyParams[0] }],
+                  },
+                };
+              }
             } catch {
               await c.query(
                 "UPDATE outbound_jobs SET status='failed',error='Approved template definition changed or parameters are invalid',updated_at=now() WHERE id=$1",

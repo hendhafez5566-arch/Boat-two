@@ -33,7 +33,7 @@ const value = {
     { index: 2, type: 'quick_reply' as const, value: 'confirm-12' },
   ],
 };
-test('supported structures reject authentication, unknown variants, gaps and duplicate component types', () => {
+test('supported structures reject malformed authentication, unknown variants, gaps and duplicate component types', () => {
   assert.equal(supportedTemplate('MARKETING', definition.components), true);
   assert.equal(supportedTemplate('AUTHENTICATION', definition.components), false);
   for (const extra of [
@@ -192,4 +192,23 @@ test('catalog templates require one marketing catalog button and serialize its t
     type: 'button', sub_type: 'CATALOG', index: '0',
     parameters: [{ type: 'action', action: { thumbnail_product_retailer_id: 'merchant-sku' } }],
   }]);
+});
+
+test('approved authentication templates accept exactly one code and no arbitrary button parameters', () => {
+  const definition = {
+    category: 'AUTHENTICATION',
+    body: '{{1}} is your verification code.',
+    components: [
+      { type: 'BODY', text: '{{1}} is your verification code.' },
+      { type: 'BUTTONS', buttons: [{ type: 'OTP', otp_type: 'COPY_CODE', text: 'Copy code' }] },
+    ],
+  };
+  const params = { name: 'verify', language: 'en', bodyParams: ['001243'] };
+  assert.equal(supportedTemplate(definition.category, definition.components), true);
+  validateTemplateParameters(definition, params);
+  for (const code of ['', 'a b', '1234567890123456'])
+    assert.throws(() => validateTemplateParameters(definition, { ...params, bodyParams: [code] }));
+  assert.throws(() => validateTemplateParameters(definition, {
+    ...params, buttonParams: [{ index: 0, type: 'url', value: 'different' }],
+  }));
 });

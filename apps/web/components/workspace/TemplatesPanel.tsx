@@ -572,7 +572,7 @@ export default function Templates({
               )}
               {x.supported &&
               x.status !== 'ARCHIVED' &&
-              ['UTILITY', 'MARKETING'].includes(x.category) && (
+              ['UTILITY', 'MARKETING', 'AUTHENTICATION'].includes(x.category) && (
                 <button
                   type="button"
                   className="btn"

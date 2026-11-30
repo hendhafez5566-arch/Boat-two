@@ -32,6 +32,8 @@ export type TemplateRow = {
     text?: string;
     example?: Header['example'] & { body_text?: string[][] };
     buttons?: DraftButton[];
+    add_security_recommendation?: boolean;
+    code_expiration_minutes?: number;
   }[];
   status: string;
   quality_score?: 'GREEN' | 'YELLOW' | 'RED' | 'UNKNOWN' | null;
@@ -71,6 +73,15 @@ export function TemplateDraftForm({
   const [name, setName] = useState(initial?.name || '');
   const [language, setLanguage] = useState(initial?.language || 'ar');
   const [category, setCategory] = useState(initial?.category || 'UTILITY');
+  const authentication = category === 'AUTHENTICATION';
+  const [securityRecommendation, setSecurityRecommendation] = useState(
+    initial?.components.find(c => c.type === 'BODY')?.add_security_recommendation ?? true,
+  );
+  const [expiration, setExpiration] = useState(
+    String(initial?.components.find(c => c.type === 'FOOTER')?.code_expiration_minutes ?? ''),
+  );
+  const verificationText = language === 'ar' ? 'رمز التحقق الخاص بك هو 123456.' : '123456 is your verification code.';
+  const copyCodeText = language === 'ar' ? 'نسخ الرمز' : 'Copy code';
   const [body, setBody] = useState(initial?.body || '');
   const [examples, setExamples] = useState(initial?.examples.join('\n') || '');
   const [headerText, setHeaderText] = useState(h?.text || '');
@@ -92,7 +103,7 @@ export function TemplateDraftForm({
   const [buttons, setButtons] = useState<DraftButton[]>(
     initial?.components.find((c) => c.type === 'BUTTONS')?.buttons || [],
   );
-  const fingerprint=JSON.stringify({name,language,category,body,examples,format,headerText,headerSample,footer,buttons});
+  const fingerprint=JSON.stringify({name,language,category,body,examples,format,headerText,headerSample,footer,buttons,securityRecommendation,expiration});
   const original=useRef(fingerprint);
   const dirty=fingerprint!==original.current;
   useEffect(()=>{onDirtyChange?.(dirty);},[dirty,onDirtyChange]);
@@ -121,6 +132,11 @@ export function TemplateDraftForm({
     !/\{\{|\}\}/.test(body.replace(/\{\{\d+\}\}/g, ''));
 
   function validateDesign(){
+    if (authentication) {
+      if (expiration && (!/^\d+$/.test(expiration) || +expiration < 1 || +expiration > 90))
+        return t('مدة الصلاحية من ١ إلى ٩٠ دقيقة.', 'Expiration must be between 1 and 90 minutes.');
+      return '';
+    }
     if(!body.trim())return t('اكتب نص الرسالة.','Enter the message text.');
     if(!numbered)return t('رتّب المتغيرات بدءًا من {{1}} دون تخطي رقم.','Use consecutive variables starting at {{1}}.');
     if(tokens.some((_,i)=>!samples[i]?.trim()))return t('أدخل مثالًا لكل متغير.','Enter one example for every variable.');
@@ -252,6 +268,7 @@ export function TemplateDraftForm({
         <select value={category} onChange={(e) => setCategory(e.target.value)}>
           <option value="UTILITY">{t('خدمي', 'Utility')}</option>
           <option value="MARKETING">{t('تسويقي', 'Marketing')}</option>
+          <option value="AUTHENTICATION">{t('مصادقة', 'Authentication')}</option>
         </select>
       </label>
     </div>
@@ -524,6 +541,12 @@ export function TemplateDraftForm({
         </button>}
       </header>
       <div className={studio.chatBubble} dir="auto">
+        {authentication ? <>
+          <p>{verificationText}</p>
+          {securityRecommendation && <small>{language === 'ar' ? 'حفاظًا على أمانك، لا تشارك هذا الرمز.' : 'For your security, do not share this code.'}</small>}
+          {expiration && <p><small>{language === 'ar' ? `تنتهي صلاحية الرمز بعد ${expiration} دقيقة.` : `This code expires in ${expiration} minutes.`}</small></p>}
+          <span className={studio.chatButton}><NavIcon name="copy" />{copyCodeText}</span>
+        </> : <>
         {format === 'TEXT' && (
           <strong>{headerText.replace('{{1}}', () => headerSample || '{{1}}')}</strong>
         )}
@@ -554,6 +577,7 @@ export function TemplateDraftForm({
             <NavIcon name={button.type==='URL'?'globe':button.type==='PHONE_NUMBER'?'phone':'chat'}/>{button.text || t('زر', 'Button')}
           </span>
         ))}
+        </>}
       </div>
     </section>
   );
@@ -578,6 +602,16 @@ export function TemplateDraftForm({
         }
         const review = (e.nativeEvent as SubmitEvent).submitter?.getAttribute('value') === 'review';
         const persist = review && saveAndReview ? saveAndReview : save;
+        if (authentication) {
+          await persist({
+            name, language, category,
+            authentication: {
+              securityRecommendation,
+              ...(expiration ? { expirationMinutes: Number(expiration) } : {}),
+            },
+          });
+          return;
+        }
         await persist({
           name,
           language,
@@ -630,9 +664,20 @@ export function TemplateDraftForm({
             {step === 0 && basicFields}
             {step === 1 && (
               <>
-                {contentFields}
+                {authentication ? <section className={studio.samplePanel}>
+                  <h3><NavIcon name="shield" />{t('رمز تحقق وزر نسخ', 'Verification code and copy button')}</h3>
+                  <p>{t('يحدد واتساب نص الرسالة حسب لغة القالب.', 'WhatsApp supplies the message text in the template language.')}</p>
+                  <label className="row">
+                    <input type="checkbox" checked={securityRecommendation} onChange={event => setSecurityRecommendation(event.target.checked)} />
+                    {t('إظهار تنبيه عدم مشاركة الرمز', 'Show the security recommendation')}
+                  </label>
+                  <label className="field">
+                    {t('مدة صلاحية الرمز المعروضة بالدقائق', 'Displayed code expiration in minutes')}
+                    <input type="number" min={1} max={90} step={1} value={expiration} onChange={event => setExpiration(event.target.value)} />
+                  </label>
+                </section> : contentFields}
                 {designError&&<p className={studio.validation} role="alert"><NavIcon name="flag"/>{designError}</p>}
-                <details
+                {!authentication && <details
                   className={studio.draftOptions}
                   open={optionsOpen} onToggle={e=>setOptionsOpen(e.currentTarget.open)}
                 >
@@ -642,11 +687,11 @@ export function TemplateDraftForm({
                     {footerField}
                     {buttonFields}
                   </div>
-                </details>
+                </details>}
               </>
             )}
             {step === 2 && (
-              <section className={studio.reviewPanel}><h3><NavIcon name="shield"/>{t('مراجعة بيانات القالب','Review template details')}</h3><dl>{[[t('اسم القالب','Template name'),name],[t('اللغة','Language'),language],[t('التصنيف','Category'),category==='UTILITY'?t('خدمي','Utility'):t('تسويقي','Marketing')],[t('المتغيرات','Variables'),String(tokens.length)],[t('الأزرار','Buttons'),String(buttons.length)],[t('الترويسة','Header'),format==='NONE'?t('بدون','None'):format]].map(([label,value])=><div key={label}><dt>{label}</dt><dd><bdi>{value}</bdi></dd></div>)}</dl><p className={studio.reviewHint}><NavIcon name="circleCheck"/>{t('حفظ المسودة لا يرسل رسالة إلى العملاء. تقديم القالب للموافقة يتطلب تأكيدًا منفصلًا ومراجعة Meta.','Saving a draft does not message customers. Submission requires separate confirmation and Meta review.')}</p><button type="button" className="btn" onClick={()=>setStep(1)}><NavIcon name="edit"/>{t('تعديل الرسالة','Edit message')}</button></section>
+              <section className={studio.reviewPanel}><h3><NavIcon name="shield"/>{t('مراجعة بيانات القالب','Review template details')}</h3><dl>{[[t('اسم القالب','Template name'),name],[t('اللغة','Language'),language],[t('التصنيف','Category'),authentication ? t('مصادقة','Authentication') : category==='UTILITY'?t('خدمي','Utility'):t('تسويقي','Marketing')],[t('المتغيرات','Variables'),String(authentication ? 1 : tokens.length)],[t('الأزرار','Buttons'),String(authentication ? 1 : buttons.length)],[t('الترويسة','Header'),authentication || format==='NONE'?t('بدون','None'):format]].map(([label,value])=><div key={label}><dt>{label}</dt><dd><bdi>{value}</bdi></dd></div>)}</dl><p className={studio.reviewHint}><NavIcon name="circleCheck"/>{t('حفظ المسودة لا يرسل رسالة إلى العملاء. تقديم القالب للموافقة يتطلب تأكيدًا منفصلًا ومراجعة Meta.','Saving a draft does not message customers. Submission requires separate confirmation and Meta review.')}</p><button type="button" className="btn" onClick={()=>setStep(1)}><NavIcon name="edit"/>{t('تعديل الرسالة','Edit message')}</button></section>
             )}
           </div>
           <aside className={studio.draftPreview}>{preview(false)}</aside>

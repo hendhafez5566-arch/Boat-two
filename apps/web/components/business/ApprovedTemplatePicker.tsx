@@ -43,7 +43,7 @@ export function ApprovedTemplatePicker({
         const signature = (item: ApprovedTemplate) =>
           JSON.stringify([item.name, item.language, item.body, item.components ?? []]);
         const eligible = lists.map((list) =>
-          list.filter((item) => item.status === 'APPROVED' && item.supported),
+          list.filter((item) => item.status === 'APPROVED' && item.supported && item.category !== 'AUTHENTICATION'),
         );
         if (!controller.signal.aborted)
           setResult({

@@ -334,6 +334,21 @@ export class TemplatesController {
       )
     ).rows[0]);
     if (!row) throw new NotFoundException('Portable draft not found');
+    if (row.category === 'AUTHENTICATION') {
+      const body = row.components.find((c: { type: string }) => c.type === 'BODY');
+      const footer = row.components.find((c: { type: string }) => c.type === 'FOOTER');
+      const draft = {
+        name: row.name,
+        language: row.language,
+        category: row.category,
+        authentication: {
+          securityRecommendation: body?.add_security_recommendation === true,
+          expirationMinutes: footer?.code_expiration_minutes,
+        },
+      };
+      portableDraft(draft);
+      return { format: 'bot-two-whatsapp-draft', version: 1, draft };
+    }
     const header = row.components.find((c: { type: string }) => c.type === 'HEADER');
     const footer = row.components.find((c: { type: string }) => c.type === 'FOOTER')?.text;
     const buttons = row.components.find((c: { type: string }) => c.type === 'BUTTONS')?.buttons;

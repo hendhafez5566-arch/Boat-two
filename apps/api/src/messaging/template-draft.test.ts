@@ -96,3 +96,23 @@ test('draft authoring permits grouped quick replies and call-to-action buttons i
   assert.throws(() => parseTemplateDraft({ ...base, buttons: [reply, phone, phone] }));
   assert.throws(() => parseTemplateDraft({ ...base, buttons: [reply, url, url, url] }));
 });
+
+test('authentication draft serializes Meta OTP components and rejects arbitrary content', () => {
+  const draft = {
+    name: 'verify',
+    language: 'ar',
+    category: 'AUTHENTICATION',
+    authentication: { securityRecommendation: true, expirationMinutes: 5 },
+  };
+  const result = parseTemplateDraft(draft);
+  assert.match(result.body, /\{\{1\}\}/);
+  assert.deepEqual(result.components, [
+    { type: 'BODY', add_security_recommendation: true },
+    { type: 'FOOTER', code_expiration_minutes: 5 },
+    { type: 'BUTTONS', buttons: [{ type: 'OTP', otp_type: 'COPY_CODE', text: 'نسخ الرمز' }] },
+  ]);
+  assert.throws(() => parseTemplateDraft({ ...draft, body: 'custom body' }));
+  assert.throws(() => parseTemplateDraft({
+    ...draft, authentication: { ...draft.authentication, expirationMinutes: 91 },
+  }));
+});
