@@ -7,7 +7,7 @@ import styles from './inbox-dialogs.module.css';
 import { api } from '../../lib/api';
 import { productPrice } from '../../lib/product-money';
 import { useData } from '../business/useData';
-import { Button, Dialog } from '../product/ProductUI';
+import { FieldInput, FieldSelect, LoadingState, Button, Dialog } from '../product/ProductUI';
 import { useLocale } from '../product/locale';
 import CheckoutSelection, { checkoutSelection, type CheckoutItem } from '../workspace/CheckoutSelection';
 
@@ -92,10 +92,10 @@ export function InboxQuoteDialog({ conversationId, customer, close, insert, inte
     <div className={styles.content}>
       <div className={styles.intro}><span className={styles.brand} data-tone="purple"><NavIcon name="commerce"/></span><div><strong>{customer}</strong><small>{t('إنشاء عرض سعر من المنتجات الفعلية • لا يرسل تلقائيًا','Build a quote from catalog items • not sent automatically')}</small></div></div>
       <label>{t('بحث بالمنتج أو SKU', 'Find product by name or SKU')}
-        <input type="search" placeholder={t('اسم المنتج أو SKU…','Product name or SKU…')} value={search} maxLength={120} onChange={e => setSearch(e.target.value)} />
+        <FieldInput type="search" placeholder={t('اسم المنتج أو SKU…','Product name or SKU…')} value={search} maxLength={120} onChange={e => setSearch(e.target.value)} />
       </label>
       <label>{t('المنتج', 'Product')}
-        <select value={product?.id ?? ''} disabled={products.loading}
+        <FieldSelect value={product?.id ?? ''} disabled={products.loading}
           onChange={e => {
             setProduct(products.data.find(item => item.id === e.target.value) ?? null);
             setPackageId('');
@@ -104,9 +104,9 @@ export function InboxQuoteDialog({ conversationId, customer, close, insert, inte
           <option value="">{t('اختر المنتج', 'Choose product')}</option>
           {product && !products.data.some(item => item.id === product.id) && <option value={product.id}>{product.name}</option>}
           {products.data.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
-        </select>
+        </FieldSelect>
       </label>
-      {products.loading&&<p role="status">{t('جارٍ تحميل المنتجات…','Loading products…')}</p>}{products.error && <div className={styles.warning} role="alert"><NavIcon name="flag"/><span>{products.error}</span><Button type="button"  onClick={()=>void products.reload()}>{t('إعادة المحاولة','Retry')}</Button></div>}
+      {products.loading&&<LoadingState>{t('جارٍ تحميل المنتجات…','Loading products…')}</LoadingState>}{products.error && <div className={styles.warning} role="alert"><NavIcon name="flag"/><span>{products.error}</span><Button type="button"  onClick={()=>void products.reload()}>{t('إعادة المحاولة','Retry')}</Button></div>}
       {!products.loading && !products.error && !products.data.length && <p>{t('لا توجد منتجات مطابقة.', 'No matching products.')}</p>}
       {product && <form className="stack" key={product.id} onChange={clearQuote} onSubmit={preview}>
         <CheckoutSelection product={product} packageId={packageId} onPackage={setPackageId} />
