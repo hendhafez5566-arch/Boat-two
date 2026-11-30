@@ -2,7 +2,7 @@
 import { statusTone } from '../product/status';
 import { useTransientNotice } from '../product/useTransientNotice';
 import { NavIcon } from '../product/NavIcon';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { FieldInput, FieldSelect, Feedback, LoadingState, SearchInput, Button, Dialog } from '../product/ProductUI';
 import { TemplateHistoryDialog } from './TemplateHistoryDialog';
 import { TemplateReferencesDialog } from './TemplateReferencesDialog';
@@ -25,10 +25,30 @@ export default function Templates({
   const { t, language } = useLocale();
   const path = `/channels/${params.id}/templates`;
   const data = useData<TemplateRow[]>(path, []);
-  const availability = useData<{ state: string; mediaUpload?: boolean; lastAutomaticSyncAt?: string | null; automaticSyncRetryAt?: string | null } | null>(
+  const availability = useData<{ state: string; mediaUpload?: boolean; lastAutomaticSyncAt?: string | null; lastManualSyncAt?: string | null; nextAutomaticSyncAt?: string | null; automaticSyncRetryAt?: string | null } | null>(
     path + '/availability',
     null,
   );
+  const reloadAvailability = availability.reload;
+  useEffect(() => {
+    const refresh = () => { if (!document.hidden && !lock.current) void reloadAvailability(); };
+    const timer = window.setInterval(refresh, 30_000);
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [reloadAvailability]);
+  const syncDate = (value?: string | null) => {
+    if (!value) return t('لم تُسجل مزامنة بعد','Not recorded yet');
+    const date = new Date(value);
+    if (!Number.isFinite(date.getTime())) return t('توقيت غير متاح','Timestamp unavailable');
+    return date.toLocaleString(language === 'ar' ? 'ar-EG' : 'en-GB', {
+      year:'numeric', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', second:'2-digit', timeZoneName:'short',
+    });
+  };
   const state = availability.data?.state;
   const metaBlocked = state !== 'ready';
   const [page, setPage] = useState(1);
@@ -38,6 +58,7 @@ export default function Templates({
     skippedDrafts?: number;
     moreAvailable?: boolean;
     nextCursor?: string | null;
+    lastManualSyncAt?: string | null;
   }>({});
   const [referenceTemplate, setReferenceTemplate] = useState<TemplateRow>();
   const [parameterTemplate, setParameterTemplate] = useState<TemplateRow>();
@@ -122,18 +143,20 @@ export default function Templates({
     setSaved(null);
     try {
       const result = await api<
-        TemplateRow & { synced?: number; unchanged?: number; skippedDrafts?: number; moreAvailable?: boolean; nextCursor?: string | null }
+        TemplateRow & { synced?: number; unchanged?: number; skippedDrafts?: number; moreAvailable?: boolean; nextCursor?: string | null; lastManualSyncAt?: string | null }
       >(url, {
         method,
         body: body ? JSON.stringify(body) : undefined,
       });
-      await data.reload();
+      if (action === 'sync') await Promise.all([data.reload(), reloadAvailability()]);
+      else await data.reload();
       setSaved(action);
       if (action === 'sync') setSyncCount(result);
       onSuccess?.(result);
       return true;
     } catch (e) {
-      if (action === 'submit' || action === 'organization') await data.reload();
+      if (action === 'sync') await Promise.all([data.reload(), reloadAvailability()]);
+      else if (action === 'submit' || action === 'organization') await data.reload();
       const message = (e as Error).message;
       setError(
         message === 'A template already uses this name and language'
@@ -297,7 +320,7 @@ export default function Templates({
           </Button>
           <Button
             
-            disabled={busy || metaBlocked}
+            busy={busy} disabled={busy || metaBlocked}
             onClick={() => void act(path + '/sync', undefined, 'POST', 'sync')}
           >
             <NavIcon name="refresh"/>{t('مزامنة من Meta', 'Sync from Meta')}
@@ -326,19 +349,18 @@ export default function Templates({
           </Link>
         </div>
       )}
-      {availability.data?.lastAutomaticSyncAt && (
-        <p className={styles.syncStamp}>
-          {t('آخر مزامنة تلقائية', 'Last automatic sync')}{' '}
-          <time dateTime={availability.data.lastAutomaticSyncAt}>
-            {new Date(availability.data.lastAutomaticSyncAt).toLocaleString(language)}
-          </time>
-        </p>
-      )}
+      {state === 'ready' && <div className={styles.syncStatus} aria-live="polite">
+        <span><NavIcon name="refresh"/>{t('آخر مزامنة تلقائية ناجحة','Last successful automatic sync')}: <bdi>{syncDate(availability.data?.lastAutomaticSyncAt)}</bdi></span>
+        <span><NavIcon name="stopwatch"/>{t('آخر مزامنة يدوية ناجحة','Last successful manual sync')}: <bdi>{syncDate(availability.data?.lastManualSyncAt ?? syncCount.lastManualSyncAt)}</bdi></span>
+        {availability.data?.nextAutomaticSyncAt && !availability.data.automaticSyncRetryAt && <span>{t('المزامنة التلقائية القادمة (موعد متوقع)','Next automatic sync (scheduled)')}: <bdi>{syncDate(availability.data.nextAutomaticSyncAt)}</bdi></span>}
+        {busy && <span role="status">{t('جارٍ تنفيذ الإجراء…','Working…')}</span>}
+        {syncCount.moreAvailable && <span>{t('المزامنة اليدوية لم تكتمل؛ تابع المزامنة.','Manual sync is incomplete; continue syncing.')}</span>}
+      </div>}
       {availability.data?.automaticSyncRetryAt && (
         <p className="notice" role="status">
           {t('تعذّرت آخر مزامنة تلقائية. المحاولة التالية بعد', 'Automatic sync failed. Next attempt after')}{' '}
           <time dateTime={availability.data.automaticSyncRetryAt}>
-            {new Date(availability.data.automaticSyncRetryAt).toLocaleString(language)}
+            {syncDate(availability.data.automaticSyncRetryAt)}
           </time>
         </p>
       )}
