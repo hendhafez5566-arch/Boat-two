@@ -1,4 +1,5 @@
 'use client';
+import { Button } from '../../../components/product/ProductUI';
 
 import Link from 'next/link';
 import { Suspense, useEffect, useRef, useState } from 'react';
@@ -298,8 +299,8 @@ function SubscriptionContent() {
                         'Inbound messages held for contact capacity.',
                       )}
                     </span>
-                    <button
-                      className="btn"
+                    <Button
+                      
                       type="button"
                       disabled={restoring}
                       onClick={() => void restoreInbound()}
@@ -307,7 +308,7 @@ function SubscriptionContent() {
                       {restoring
                         ? t('جارٍ الاستعادة…', 'Restoring…')
                         : t('استعادة إلى صندوق الوارد', 'Restore to inbox')}
-                    </button>
+                    </Button>
                   </div>
                 )}
                 {restoreResult && (
