@@ -195,3 +195,19 @@ body { font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif; f
 .ai-professional .product-table td{overflow-wrap:anywhere}
 .ai-professional [hidden]{display:none!important}
 @media(max-width:600px){.ai-professional .form-grid{grid-template-columns:minmax(0,1fr)}.ai-professional .settings-block{padding:9px}.ai-professional .workbench-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+
+/* Shared action menus use native disclosure; the workspace shell dismisses data-action-menu. */
+.bs-shell .product-action-menu {position:relative;min-width:0;max-width:100%}
+.bs-shell .product-action-menu > summary {display:inline-flex;list-style:none;align-items:center;cursor:pointer}
+.bs-shell .product-action-menu > summary::-webkit-details-marker {display:none}
+.bs-shell .product-action-menu > summary::after {display:none}
+.bs-shell .product-action-menu-items {display:grid;gap:4px;padding:6px;margin-block-start:6px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius-md);min-width:0}
+.bs-shell .product-action-menu-items .btn {margin:0;justify-content:flex-start;white-space:normal;text-align:start;max-width:100%}
+.bs-shell .product-action-menu[open] {flex-basis:100%}
+.bs-shell .btn[aria-busy="true"],.product-dialog .btn[aria-busy="true"] {cursor:wait}
+.bs-shell .btn:focus-visible,.product-dialog .btn:focus-visible {outline-offset:3px}
+@media (pointer:coarse) {
+  .bs-shell .product-action-menu > summary,.bs-shell .product-action-menu-items .btn,.product-dialog .dialog-close {min-height:44px}
+}
+.product-dialog .dialog-close svg {width:20px;height:20px}
