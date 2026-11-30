@@ -40,6 +40,14 @@ function carouselFormat(cards: ReturnType<typeof carouselCards>) {
 function count(text = '') {
   return new Set(text.match(/\{\{\d+\}\}/g) ?? []).size;
 }
+function validProductId(value: string) {
+  const id = value.trim();
+  return id.length > 0 && id.length <= 200 && Array.from(id).every(character => {
+    const code = character.charCodeAt(0);
+    return code > 31 && code !== 127;
+  });
+}
+
 export function validTemplateValue(def: ApprovedTemplate, value: TemplateValue) {
   if (def.status !== 'APPROVED' || !def.supported || def.name !== value.name || def.language !== value.language)
     return false;
@@ -69,7 +77,7 @@ export function validTemplateValue(def: ApprovedTemplate, value: TemplateValue) 
     const carousel = value.productCarousel;
     const ids = carousel?.retailerIds.map(id => id.trim()) ?? [];
     if (!/^\d{1,30}$/.test(carousel?.catalogId.trim() ?? '') || ids.length < 2 || ids.length > 10 ||
-        new Set(ids).size !== ids.length || ids.some(id => !id || id.length > 200 || /[\x00-\x1f\x7f]/.test(id)))
+        new Set(ids).size !== ids.length || ids.some(id => !validProductId(id)))
       return false;
   } else if (value.productCarousel) return false;
   if (format === 'IMAGE' || format === 'VIDEO') {
@@ -79,13 +87,12 @@ export function validTemplateValue(def: ApprovedTemplate, value: TemplateValue) 
   const buttons = def.components?.find(c => c.type === 'BUTTONS')?.buttons ?? [];
   if (buttons.some(button => button.type === 'MPM')) {
     const products = value.products;
-    const validId = (id: string) => !!id.trim() && id.length <= 200 && !/[\x00-\x1f\x7f]/.test(id);
-    if (!products || !validId(products.thumbnail) || !products.sections.length || products.sections.length > 10)
+    if (!products || !validProductId(products.thumbnail) || !products.sections.length || products.sections.length > 10)
       return false;
     const ids = products.sections.flatMap(section => section.retailerIds);
     if (ids.length > 30 || new Set(ids.map(id => id.trim())).size !== ids.length ||
         products.sections.some(section => !section.title.trim() || section.title.length > 24 ||
-          !section.retailerIds.length || section.retailerIds.some(id => !validId(id))))
+          !section.retailerIds.length || section.retailerIds.some(id => !validProductId(id))))
       return false;
   } else if (value.products) return false;
   return buttons.every(
