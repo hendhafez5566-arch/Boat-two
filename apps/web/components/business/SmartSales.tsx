@@ -5,7 +5,7 @@ import { FormEvent, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api } from '../../lib/api';
 import { useLocale } from '../product/locale';
-import { Button } from '../product/ProductUI';
+import { LoadingState, Button } from '../product/ProductUI';
 import { NavIcon } from '../product/NavIcon';
 import { useData } from './useData';
 import { noticeLabel } from './SalesNotifications';
@@ -247,7 +247,7 @@ export function SmartSales() {
       <nav className="workbench-tabs" aria-label={t('إدارة الإسناد','Assignment sections')}>{[['queue',t('طابور التوزيع','Queue'),'chat'],['settings',t('قواعد الإسناد والتنبيهات','Rules & alerts'),'settings'],['automation',t('الأتمتة والتقييم','Automation & scoring'),'bolt'],['history',t('السجل وأداء الفريق','History & team'),'reports']].map(([key,label,icon])=><button key={key} type="button" aria-pressed={salesTab===key} onClick={()=>setSalesTab(key)}><NavIcon name={icon}/>{label}</button>)}</nav>
       <div hidden={salesTab!=='settings'}>
       {!draft ? (
-        <p role="status">{t('جارٍ تحميل الإعدادات…', 'Loading settings…')}</p>
+        <LoadingState>{t('جارٍ تحميل الإعدادات…', 'Loading settings…')}</LoadingState>
       ) : (
         <form className={styles.card} onSubmit={save}>
           <h2>
@@ -498,9 +498,9 @@ export function SmartSales() {
                       />
                     </label>
                   )}
-                  <button
+                  <Button
                     type="button"
-                    className="btn"
+                    
                     onClick={() =>
                       setDraft({
                         ...draft,
@@ -512,11 +512,11 @@ export function SmartSales() {
                     }
                   >
                     {t('حذف القاعدة', 'Remove rule')}
-                  </button>
+                  </Button>
                 </div>
               ))}
-              <button
-                className="btn"
+              <Button
+                
                 type="button"
                 disabled={draft.assignment.rules.length >= 30}
                 onClick={() =>
@@ -530,7 +530,7 @@ export function SmartSales() {
                 }
               >
                 {t('إضافة قاعدة', 'Add rule')}
-              </button>
+              </Button>
             </div>
           )}
           <fieldset className={styles.card} disabled={busy}>
@@ -606,9 +606,9 @@ export function SmartSales() {
                 </select>
               </label>
             </div>
-            <button type="button" className="btn" disabled={busy} onClick={() => void dryRun()}>
+            <Button type="button"  disabled={busy} onClick={() => void dryRun()}>
               {t('اختبار السياسة المحفوظة دون إسناد', 'Test saved policy without assignment')}
-            </button>
+            </Button>
             {test && <output role="status">{test}</output>}
           </fieldset>
           <hr />
@@ -765,9 +765,9 @@ export function SmartSales() {
         <h2>
           {t('محادثات تنتظر التوزيع', 'Conversations waiting for assignment')} · {queue.data.total}
         </h2>
-        <button className="btn" onClick={() => void queue.reload()}>
+        <Button  onClick={() => void queue.reload()}>
           {t('تحديث الانتظار', 'Refresh queue')}
-        </button>
+        </Button>
         {queue.error && <p role="alert">{queue.error}</p>}
         {!queue.loading && !queue.error && queue.data.total === 0 && (
           <p>{t('لا توجد محادثات غير معيّنة.', 'No unassigned conversations.')}</p>
@@ -788,8 +788,8 @@ export function SmartSales() {
               >
                 <NavIcon name="chat"/>{t('فتح المحادثة وتعيين موظف', 'Open conversation and assign employee')}
               </Link>
-              <button
-                className="btn"
+              <Button
+                
                 disabled={busy}
                 onClick={async () => {
                   setBusy(true);
@@ -806,7 +806,7 @@ export function SmartSales() {
                 }}
               >
                 <NavIcon name="refresh"/>{t('إعادة محاولة التوزيع', 'Retry assignment')}
-              </button>
+              </Button>
             </div>
           </article>
         ))}
