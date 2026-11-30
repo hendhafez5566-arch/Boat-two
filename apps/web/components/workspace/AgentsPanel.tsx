@@ -1,5 +1,5 @@
 'use client';
-import { WorkspaceHeading } from '../product/ProductUI';
+import { Button, WorkspaceHeading } from '../product/ProductUI';
 import { statusLabel } from '../product/status';
 import { GenerationBudgetPanel } from '../business/GenerationBudgetPanel';
 import { ModelCatalog } from '../business/ModelCatalog';
@@ -157,9 +157,9 @@ export default function Agents() {
             )}
           />
         </div>
-        <button type="button" className="btn btn-primary" onClick={() => showEditor()}>
+        <Button type="button" variant="primary" onClick={() => showEditor()}>
           + {t('إنشاء مساعد جديد', 'Create assistant')}
-        </button>
+        </Button>
       </div>
       <details className={styles.guide} aria-label={t('كيف تبدأ', 'Getting started')}><summary>{t('دليل إعداد المساعد','Assistant setup guide')}</summary>
         <div className={styles.guideHead}>
@@ -204,7 +204,7 @@ export default function Agents() {
           'Saving or enabling an agent does not activate paid AI calls. A configured provider, enabled generation, and a chat/flow route are required.',
         )}
       </p>
-      {(error || data.error||sources.error) && <p role="alert" className="notice error">{error || data.error||sources.error} {(data.error||sources.error)&&<button className="btn" disabled={busy} onClick={()=>void Promise.all([data.reload(),sources.reload()])}>{t('إعادة المحاولة','Retry')}</button>}</p>}
+      {(error || data.error||sources.error) && <p role="alert" className="notice error">{error || data.error||sources.error} {(data.error||sources.error)&&<Button  disabled={busy} onClick={()=>void Promise.all([data.reload(),sources.reload()])}>{t('إعادة المحاولة','Retry')}</Button>}</p>}
       {feedback && <p role="status" className="notice">{feedback}</p>}
       {data.loading && <p role="status">{t('جارٍ تحميل المساعدين…', 'Loading agents…')}</p>}
       <div className={styles.sectionHeading}>
@@ -218,10 +218,10 @@ export default function Agents() {
         <section className={styles.empty}>
           <strong>{t('لسه مفيش مساعدين', 'No assistants yet')}</strong>
           <p>{t('ابدأ بمساعد لخدمة العملاء، وخلّيه معطّل لحد ما تجهّز المعرفة وتختبره.', 'Start with a customer-service assistant and leave it disabled until you test its knowledge.')}</p>
-          <button type="button" className="btn btn-primary" onClick={() => showEditor()}>{t('إنشاء أول مساعد', 'Create first agent')}</button>
+          <Button type="button" variant="primary" onClick={() => showEditor()}>{t('إنشاء أول مساعد', 'Create first agent')}</Button>
         </section>
       )}
-      <div className="form-actions"><select aria-label={t('حالة المساعد','Agent status')} value={agentStatus} onChange={e=>setAgentStatus(e.target.value)}><option value="all">{t('كل الحالات','All statuses')}</option><option value="enabled">{t('مفعّل','Enabled')}</option><option value="disabled">{t('معطّل','Disabled')}</option></select><button className="btn" disabled={!agentQuery&&agentStatus==='all'} onClick={()=>{setAgentQuery('');setAgentStatus('all');}}>{t('مسح الفلاتر','Clear filters')}</button><small>{t('بحث في المساعدين المحملين','Search loaded assistants')}</small></div>
+      <div className="form-actions"><select aria-label={t('حالة المساعد','Agent status')} value={agentStatus} onChange={e=>setAgentStatus(e.target.value)}><option value="all">{t('كل الحالات','All statuses')}</option><option value="enabled">{t('مفعّل','Enabled')}</option><option value="disabled">{t('معطّل','Disabled')}</option></select><Button  disabled={!agentQuery&&agentStatus==='all'} onClick={()=>{setAgentQuery('');setAgentStatus('all');}}>{t('مسح الفلاتر','Clear filters')}</Button><small>{t('بحث في المساعدين المحملين','Search loaded assistants')}</small></div>
       <div className={styles.agentGrid}>
         {!data.loading&&!data.error&&filtered.slice((page-1)*20,page*20).map((a) => (
           <article className={styles.agentCard} key={a.id}>
@@ -242,12 +242,12 @@ export default function Agents() {
               <span>{a.source_ids.length} {t('مصدر معرفة', 'knowledge sources')}</span>
               <span>{a.allowed_tools.length} {t('صلاحية إجراء', 'allowed actions')}</span>
             </div>
-            <button type="button" className="btn" onClick={() => showEditor(a)}>{t('إعدادات المساعد', 'Configure agent')}</button>
+            <Button type="button"  onClick={() => showEditor(a)}>{t('إعدادات المساعد', 'Configure agent')}</Button>
           </article>
         ))}
       </div>
       {!data.loading&&!data.error&&data.data.agents.length>0&&!filtered.length&&<p className="empty" data-ai-empty="assistants">{t('لا يوجد مساعدون مطابقون','No matching assistants')}</p>}
-      {!data.loading&&!data.error&&filtered.length>0&&<div className="form-actions"><span>{filtered.length} · {page}/{pages}</span><button className="btn" disabled={page<=1} onClick={()=>setPage(n=>n-1)}>{t('السابق','Previous')}</button><button className="btn" disabled={page>=pages} onClick={()=>setPage(n=>n+1)}>{t('التالي','Next')}</button></div>}
+      {!data.loading&&!data.error&&filtered.length>0&&<div className="form-actions"><span>{filtered.length} · {page}/{pages}</span><Button  disabled={page<=1} onClick={()=>setPage(n=>n-1)}>{t('السابق','Previous')}</Button><Button  disabled={page>=pages} onClick={()=>setPage(n=>n+1)}>{t('التالي','Next')}</Button></div>}
       {editorOpen && <form
         id="agent-editor"
         className={`card stack ${styles.editor}`}
@@ -283,7 +283,7 @@ export default function Agents() {
             <h2>{form.id ? t('تعديل المساعد', 'Edit assistant') : t('مساعد جديد', 'New assistant')}</h2>
             <p>{t('ابدأ بالاسم والتعليمات، ثم اختر مصادر المعرفة والإجراءات.', 'Start with a name and instructions, then choose sources and actions.')}</p>
           </div>
-          <button type="button" className="btn" disabled={busy} onClick={() => {if(mayLeave())setEditorOpen(false);}}>{t('إغلاق', 'Close')}</button>
+          <Button type="button"  disabled={busy} onClick={() => {if(mayLeave())setEditorOpen(false);}}>{t('إغلاق', 'Close')}</Button>
         </div>
         <fieldset disabled={busy} className="stack" style={{border:0,padding:0,margin:0,minWidth:0}}>
         {dirty&&<p className="notice" role="status">{t('تغييرات غير محفوظة','Unsaved changes')}</p>}
@@ -567,7 +567,7 @@ export default function Agents() {
               </summary>
               <div className={styles.technicalBody}>
                 <section className="card table-wrap">
-                  <h2>{t('سجل استدعاءات AI', 'AI call history')}</h2><div className="form-actions"><input type="search" aria-label={t('بحث الاستدعاءات','Search calls')} maxLength={200} value={runQuery} onChange={e=>{setRunQuery(e.target.value);setRunPage(1);}}/><input aria-label={t('حالة الاستدعاء','Call status')} maxLength={40} value={runStatus} onChange={e=>{setRunStatus(e.target.value);setRunPage(1);}} placeholder={t('كل الحالات','All statuses')}/><button className="btn" onClick={()=>void runs.reload()} disabled={runs.loading}>{t('تحديث','Refresh')}</button></div>{runs.error&&<p role="alert">{runs.error}</p>}{runs.loading&&<p role="status">{t('جارٍ التحميل…','Loading…')}</p>}
+                  <h2>{t('سجل استدعاءات AI', 'AI call history')}</h2><div className="form-actions"><input type="search" aria-label={t('بحث الاستدعاءات','Search calls')} maxLength={200} value={runQuery} onChange={e=>{setRunQuery(e.target.value);setRunPage(1);}}/><input aria-label={t('حالة الاستدعاء','Call status')} maxLength={40} value={runStatus} onChange={e=>{setRunStatus(e.target.value);setRunPage(1);}} placeholder={t('كل الحالات','All statuses')}/><Button  onClick={()=>void runs.reload()} disabled={runs.loading}>{t('تحديث','Refresh')}</Button></div>{runs.error&&<p role="alert">{runs.error}</p>}{runs.loading&&<p role="status">{t('جارٍ التحميل…','Loading…')}</p>}
                   {runReady&&runs.data.items.length>0 && <table className="product-table">
           <thead>
             <tr>
@@ -624,7 +624,7 @@ export default function Agents() {
             ))}
           </tbody>
                   </table>}
-                  <div className="form-actions"><small>{runReady?runs.data.total:'—'} · {runPage}/{Math.max(1,Math.ceil(runs.data.total/25))}</small><button className="btn" disabled={runs.loading||runPage<=1} onClick={()=>setRunPage(n=>n-1)}>{t('السابق','Previous')}</button><button className="btn" disabled={runs.loading||runPage*25>=runs.data.total} onClick={()=>setRunPage(n=>n+1)}>{t('التالي','Next')}</button></div>
+                  <div className="form-actions"><small>{runReady?runs.data.total:'—'} · {runPage}/{Math.max(1,Math.ceil(runs.data.total/25))}</small><Button  disabled={runs.loading||runPage<=1} onClick={()=>setRunPage(n=>n-1)}>{t('السابق','Previous')}</Button><Button  disabled={runs.loading||runPage*25>=runs.data.total} onClick={()=>setRunPage(n=>n+1)}>{t('التالي','Next')}</Button></div>
                   {runReady&&!runs.data.items.length && (
                     <p className={styles.technicalEmpty}>
                       {t('مافيش استدعاءات مسجلة حتى الآن. دي مش مشكلة لو المساعد لسه متفعّلش.', 'No AI calls recorded yet. This is expected before the assistant is used.')}
