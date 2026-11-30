@@ -1374,6 +1374,7 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
       </Dialog>
       <Dialog
         open={preview !== null}
+        size="preview"
         onClose={closePreview}
         title={t('معاينة المنتج', 'Product preview')}
       >
