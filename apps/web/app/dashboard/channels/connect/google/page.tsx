@@ -1,4 +1,5 @@
 'use client';
+import { Button } from '../../../../../components/product/ProductUI';
 import Link from 'next/link';
 import { useState } from 'react';
 import { api } from '../../../../../lib/api';
@@ -117,8 +118,8 @@ export default function GoogleConnectionPage() {
             'Continue to Google to choose your account and review permissions. Contacts access is read-only.',
           )}
         </p>
-        </div><button
-          className="btn btn-primary"
+        </div><Button
+          variant="primary"
           onClick={connect}
           disabled={
             busy ||
@@ -134,7 +135,7 @@ export default function GoogleConnectionPage() {
           {busy
             ? t('جارٍ التحويل…', 'Redirecting…')
             : t('تسجيل الدخول باستخدام Google', 'Sign in with Google')}
-        </button></div>
+        </Button></div>
         {!capabilities.loading &&
           (!capabilities.data.google?.configured || !capabilities.data.google?.externalEnabled) && (
             <p className={styles.warning}><NavIcon name="flag"/> {t(
@@ -152,9 +153,9 @@ export default function GoogleConnectionPage() {
       <section className="card stack">
         <div className={styles.sectionToolbar}><h2>{t('حسابات Google', 'Google Accounts')}</h2><label><NavIcon name="search"/><input type="search" aria-label={t('بحث في حسابات Google','Search Google accounts')} placeholder={t('بحث…','Search…')} value={search} onChange={event=>setSearch(event.target.value)}/></label></div>
         {accounts.error && (
-          <button className="btn" onClick={() => void accounts.reload()}>
+          <Button  onClick={() => void accounts.reload()}>
             {t('إعادة التحميل', 'Reload')}
-          </button>
+          </Button>
         )}
         {!!rows.length && !visible.length && (
           <p>{t('لا توجد نتائج مطابقة.', 'No matching accounts.')}</p>
@@ -178,16 +179,16 @@ export default function GoogleConnectionPage() {
                   )}
                 {a.config?.scopes?.some(scope=>scope.includes('/spreadsheets'))&&<li>Google Sheets</li>}</ul>
               {a.status !== 'disconnected' && (
-                <button
+                <Button
                   type="button"
-                  className="btn"
+                  
                   disabled={disconnecting !== null}
                   onClick={() => void disconnect(a)}
                 >
                   {disconnecting === a.id
                     ? t('جارٍ الفصل…', 'Disconnecting…')
                     : t('فصل الحساب', 'Disconnect account')}
-                </button>
+                </Button>
               )}
             </div>
           ))
