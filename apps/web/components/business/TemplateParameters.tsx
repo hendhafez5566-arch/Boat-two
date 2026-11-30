@@ -3,6 +3,12 @@ import { useLocale } from '../product/locale';
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api';
 type CustomContactField = { id: string; key: string; label: string; type: 'text' | 'number' | 'date' | 'boolean' };
+type TemplateProducts = {
+  thumbnail: string;
+  sections: { title: string; retailerIds: string[] }[];
+};
+const emptyProducts: TemplateProducts = { thumbnail: '', sections: [{ title: '', retailerIds: [] }] };
+
 export type TemplateValue = {
   name: string;
   language: string;
@@ -10,6 +16,8 @@ export type TemplateValue = {
   header?:
     | { type: 'text'; text: string }
     | { type: 'image' | 'video' | 'document'; url: string; filename?: string };
+  products?: TemplateProducts;
+  productCarousel?: { catalogId: string; retailerIds: string[] };
   buttonParams?: { index: number; type: 'quick_reply' | 'url' | 'catalog'; value: string }[];
 };
 export type ApprovedTemplate = {
@@ -34,7 +42,7 @@ export function validTemplateValue(def: ApprovedTemplate, value: TemplateValue) 
     return false;
   if (def.category === 'AUTHENTICATION')
     return value.bodyParams.length === 1 && /^[a-zA-Z0-9]{1,15}$/.test(value.bodyParams[0]) &&
-      !value.header && !value.buttonParams?.length;
+      !value.header && !value.products && !value.productCarousel && !value.buttonParams?.length;
   if (value.bodyParams.some((v) => /\{\{|\}\}/.test(v) && !/^\{\{\s*(?:(?:contact|company|channel)\.name|order\.(?:id|status|total|currency)|contact\.field:[a-z][a-z0-9_]{0,99})\s*\}\}$/.test(v.trim())))
     return false;
   if (count(def.body) !== value.bodyParams.length || value.bodyParams.some((v) => !v.trim()))
@@ -52,7 +60,26 @@ export function validTemplateValue(def: ApprovedTemplate, value: TemplateValue) 
     (!value.header || value.header.type === 'text' || value.header.type !== h.format?.toLowerCase() || !/^https:\/\//.test(value.header.url))
   )
     return false;
-  return (def.components?.find((c) => c.type === 'BUTTONS')?.buttons ?? []).every(
+  if (def.components?.some(component => component.type === 'CAROUSEL')) {
+    const carousel = value.productCarousel;
+    const ids = carousel?.retailerIds.map(id => id.trim()) ?? [];
+    if (!/^\d{1,30}$/.test(carousel?.catalogId.trim() ?? '') || ids.length < 2 || ids.length > 10 ||
+        new Set(ids).size !== ids.length || ids.some(id => !id || id.length > 200 || /[\x00-\x1f\x7f]/.test(id)))
+      return false;
+  } else if (value.productCarousel) return false;
+  const buttons = def.components?.find(c => c.type === 'BUTTONS')?.buttons ?? [];
+  if (buttons.some(button => button.type === 'MPM')) {
+    const products = value.products;
+    const validId = (id: string) => !!id.trim() && id.length <= 200 && !/[\x00-\x1f\x7f]/.test(id);
+    if (!products || !validId(products.thumbnail) || !products.sections.length || products.sections.length > 10)
+      return false;
+    const ids = products.sections.flatMap(section => section.retailerIds);
+    if (ids.length > 30 || new Set(ids.map(id => id.trim())).size !== ids.length ||
+        products.sections.some(section => !section.title.trim() || section.title.length > 24 ||
+          !section.retailerIds.length || section.retailerIds.some(id => !validId(id))))
+      return false;
+  } else if (value.products) return false;
+  return buttons.every(
     (b, index) =>
       !['QUICK_REPLY', 'URL', 'CATALOG'].includes(b.type) ||
       (b.type === 'URL' && !count(b.url)) ||
@@ -79,6 +106,13 @@ export function TemplateParameters({
   const authentication = definition.category === 'AUTHENTICATION';
   bindings = bindings && !authentication;
   const buttons = definition.components?.find((c) => c.type === 'BUTTONS')?.buttons ?? [];
+  const products = value.products ?? emptyProducts;
+  const carousel = value.productCarousel ?? { catalogId: '', retailerIds: [] };
+  function updateSection(index: number, patch: Partial<TemplateProducts['sections'][number]>) {
+    onChange({ ...value, products: {
+      ...products, sections: products.sections.map((section, i) => i === index ? { ...section, ...patch } : section),
+    } });
+  }
   const [customFields, setCustomFields] = useState<CustomContactField[]>([]);
   const [fieldsError, setFieldsError] = useState('');
   const [newFieldLabel, setNewFieldLabel] = useState('');
@@ -263,6 +297,59 @@ export function TemplateParameters({
           )}
         </>
       )}
+      {definition.components?.some(component => component.type === 'CAROUSEL') && (
+        <fieldset className="stack">
+          <legend>{t('شرائح منتجات الكتالوج', 'Catalog product carousel')}</legend>
+          <label className="field">
+            {t('معرّف كتالوج Meta', 'Meta catalog ID')}
+            <input dir="ltr" inputMode="numeric" maxLength={30} value={carousel.catalogId}
+              onChange={e => onChange({ ...value, productCarousel: { ...carousel, catalogId: e.target.value } })} />
+          </label>
+          <label className="field">
+            {t('معرّفات المنتجات بالترتيب من ٢ إلى ١٠، واحد في كل سطر', 'Enter 2 to 10 product IDs in order, one per line')}
+            <textarea dir="ltr" rows={4} maxLength={2010} value={carousel.retailerIds.join('\n')}
+              onChange={e => onChange({ ...value, productCarousel: {
+                ...carousel, retailerIds: e.target.value.split('\n'),
+              } })} />
+          </label>
+        </fieldset>
+      )}
+      {buttons.some(button => button.type === 'MPM') && (
+        <fieldset className="stack">
+          <legend>{t('منتجات كتالوج واتساب', 'WhatsApp catalog products')}</legend>
+          <label className="field">
+            {t('معرّف منتج صورة الغلاف', 'Cover product ID')}
+            <input dir="ltr" maxLength={200} value={products.thumbnail}
+              onChange={e => onChange({ ...value, products: { ...products, thumbnail: e.target.value } })} />
+          </label>
+          {products.sections.map((section, index) => (
+            <div key={index} className="card stack">
+              <label className="field">
+                {t('عنوان القسم', 'Section title')} {index + 1}
+                <input maxLength={24} value={section.title} onChange={e => updateSection(index, { title: e.target.value })} />
+              </label>
+              <label className="field">
+                {t('معرّفات المنتجات من كتالوج Meta، واحد في كل سطر', 'Meta catalog product IDs, one per line')}
+                <textarea dir="ltr" rows={3} maxLength={6050} value={section.retailerIds.join('\n')}
+                  onChange={e => updateSection(index, { retailerIds: e.target.value.split('\n') })} />
+              </label>
+              <button type="button" className="btn" disabled={products.sections.length === 1}
+                onClick={() => onChange({ ...value, products: {
+                  ...products, sections: products.sections.filter((_, i) => i !== index),
+                } })}>
+                {t('حذف القسم', 'Remove section')}
+              </button>
+            </div>
+          ))}
+          <button type="button" className="btn" disabled={products.sections.length >= 10}
+            onClick={() => onChange({ ...value, products: {
+              ...products, sections: [...products.sections, { title: '', retailerIds: [] }],
+            } })}>
+            {t('إضافة قسم منتجات', 'Add product section')}
+          </button>
+          <small>{t('حتى ٣٠ منتجًا مختلفًا في ١٠ أقسام.', 'Up to 30 unique products in 10 sections.')}</small>
+        </fieldset>
+      )}
       {!authentication && buttons.map((b, index) =>
         b.type === 'QUICK_REPLY' || b.type === 'CATALOG' || (b.type === 'URL' && count(b.url)) ? (
           <label className="field" key={index}>
@@ -346,6 +433,14 @@ export function TemplatePreview({
               : ''}
           </p>
         ))}
+      {value.products?.sections.filter(section => section.title.trim()).map((section, index) => (
+        <p key={index} className="badge">
+          <bdi>{section.title}</bdi> · {section.retailerIds.filter(id => id.trim()).length} {t('منتج', 'products')}
+        </p>
+      ))}
+      {value.productCarousel?.retailerIds.filter(id => id.trim()).map((id, index) => (
+        <p key={index} className="badge">{t('بطاقة منتج', 'Product card')} {index + 1} · <bdi>{id}</bdi></p>
+      ))}
       <small className="muted">
         {t(
           'معاينة المحتوى؛ قد يختلف شكل تطبيق المزود.',

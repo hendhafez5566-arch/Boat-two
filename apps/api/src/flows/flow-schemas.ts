@@ -1,3 +1,4 @@
+import { productCarouselSchema, templateProductsSchema } from '../messaging/message-content';
 import { z } from 'zod';
 import { isValidTimezone } from './engine/hours';
 
@@ -218,6 +219,8 @@ export const nodeSchema = z.discriminatedUnion('type', [
         .regex(/^[a-z]{2,3}(?:_[A-Z]{2})?$/)
         .default('ar'),
       bodyParams: z.array(z.string().max(1024)).max(20).default([]),
+      products: templateProductsSchema.optional(),
+      productCarousel: productCarouselSchema.optional(),
       buttonParams: z.array(z.object({ index: z.number().int().min(0).max(9), type: z.enum(['quick_reply', 'url', 'catalog']), value: z.string().max(1024) })).max(10).optional(),
       header: z
         .discriminatedUnion('type', [

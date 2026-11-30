@@ -212,3 +212,85 @@ test('approved authentication templates accept exactly one code and no arbitrary
     ...params, buttonParams: [{ index: 0, type: 'url', value: 'different' }],
   }));
 });
+
+test('multi-product templates validate sections and send the catalog IDs to Meta', async (t) => {
+  const { parseTemplateDraft } = await import('./template-draft');
+  const input = {
+    name: 'product_selection',
+    language: 'en',
+    category: 'MARKETING',
+    body: 'Browse our current selection.',
+    header: { type: 'HEADER', format: 'TEXT', text: 'Product selection' },
+    buttons: [{ type: 'MPM', text: 'View products' }],
+  };
+  const draft = parseTemplateDraft(input);
+  assert.throws(() => parseTemplateDraft({ ...input, header: undefined }));
+  assert.throws(() => parseTemplateDraft({ ...input, category: 'UTILITY' }));
+  const template = {
+    name: input.name, language: input.language, bodyParams: [],
+    products: { thumbnail: 'cover', sections: [{ title: 'Popular', retailerIds: ['one', 'two'] }] },
+  };
+  validateTemplateParameters(draft, template);
+  assert.throws(() => validateTemplateParameters(draft, { ...template, products: undefined }));
+  assert.throws(() => validateTemplateParameters(draft, {
+    ...template, products: { ...template.products, sections: [{ title: 'Popular', retailerIds: ['one', 'one'] }] },
+  }));
+  let components: unknown;
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    components = JSON.parse(String(init.body)).template.components;
+    return Response.json({ messages: [{ id: 'local-mpm-template' }] });
+  });
+  await new WhatsAppAdapter().send({ accessToken: 'local', phoneNumberId: 'local' }, '123', { template });
+  assert.deepEqual(components, [{
+    type: 'button', sub_type: 'mpm', index: '0',
+    parameters: [{ type: 'action', action: {
+      thumbnail_product_retailer_id: 'cover',
+      sections: [{ title: 'Popular', product_items: [{ product_retailer_id: 'one' }, { product_retailer_id: 'two' }] }],
+    } }],
+  }]);
+});
+
+test('product carousels use paired SPM cards at creation and ordered catalog products at send time', async (t) => {
+  const { parseTemplateDraft } = await import('./template-draft');
+  const input = {
+    name: 'product_cards', language: 'en', category: 'MARKETING',
+    body: 'See our new products.', productCarousel: true,
+  };
+  const draft = parseTemplateDraft(input);
+  assert.throws(() => parseTemplateDraft({ ...input, category: 'UTILITY' }));
+  assert.throws(() => parseTemplateDraft({ ...input, footer: 'Extra data' }));
+  const cards = draft.components.find(component => component.type === 'CAROUSEL');
+  assert.deepEqual(cards, {
+    type: 'CAROUSEL',
+    cards: [0, 1].map(() => ({
+      components: [
+        { type: 'HEADER', format: 'PRODUCT' },
+        { type: 'BUTTONS', buttons: [{ type: 'SPM', text: 'View' }] },
+      ],
+    })),
+  });
+  const template = {
+    name: input.name, language: input.language, bodyParams: [],
+    productCarousel: { catalogId: '1234', retailerIds: ['one', 'two'] },
+  };
+  validateTemplateParameters(draft, template);
+  assert.throws(() => validateTemplateParameters(draft, { ...template, productCarousel: undefined }));
+  assert.throws(() => validateTemplateParameters(draft, {
+    ...template, productCarousel: { ...template.productCarousel, retailerIds: ['one', 'one'] },
+  }));
+  let components: unknown;
+  t.mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    components = JSON.parse(String(init.body)).template.components;
+    return Response.json({ messages: [{ id: 'local-carousel-template' }] });
+  });
+  await new WhatsAppAdapter().send({ accessToken: 'local', phoneNumberId: 'local' }, '123', { template });
+  assert.deepEqual(components, [{
+    type: 'carousel',
+    cards: ['one', 'two'].map((id, index) => ({
+      card_index: index,
+      components: [{ type: 'header', parameters: [{
+        type: 'product', product: { catalog_id: '1234', product_retailer_id: id },
+      }] }],
+    })),
+  }]);
+});

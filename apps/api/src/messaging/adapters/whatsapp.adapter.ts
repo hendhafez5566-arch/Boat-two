@@ -19,6 +19,7 @@ export class WhatsAppAdapter implements ChannelAdapter {
     if(c.product||c.productList||c.whatsappFlow){
       payload={...base,type:'interactive',interactive:c.product?{type:'product',body:{text:c.text},action:{catalog_id:c.product.catalogId,product_retailer_id:c.product.retailerId}}:c.productList?{type:'product_list',header:{type:'text',text:'Products'},body:{text:c.text},action:{catalog_id:c.productList.catalogId,sections:c.productList.sections.map(s=>({title:s.title,product_items:s.retailerIds.map(id=>({product_retailer_id:id}))}))}}:{type:'flow',body:{text:c.text},action:{name:'flow',parameters:{flow_message_version:'3',flow_token:c.whatsappFlow!.token,flow_id:c.whatsappFlow!.flowId,flow_cta:c.whatsappFlow!.cta,flow_action:'navigate',flow_action_payload:{screen:c.whatsappFlow!.screen,data:c.whatsappFlow!.data??{}}}}}};
     } else if (c.template) {
+      const { productCarousel } = c.template;
       payload = {
         ...base,
         type: 'template',
@@ -55,6 +56,37 @@ export class WhatsAppAdapter implements ChannelAdapter {
                   },
                 ]
               : []),
+            ...(productCarousel ? [{
+              type: 'carousel',
+              cards: productCarousel.retailerIds.map((id, index) => ({
+                card_index: index,
+                components: [{
+                  type: 'header',
+                  parameters: [{
+                    type: 'product',
+                    product: {
+                      catalog_id: productCarousel.catalogId.trim(),
+                      product_retailer_id: id.trim(),
+                    },
+                  }],
+                }],
+              })),
+            }] : []),
+            ...(c.template.products ? [{
+              type: 'button',
+              sub_type: 'mpm',
+              index: '0',
+              parameters: [{
+                type: 'action',
+                action: {
+                  thumbnail_product_retailer_id: c.template.products.thumbnail.trim(),
+                  sections: c.template.products.sections.map(section => ({
+                    title: section.title.trim(),
+                    product_items: section.retailerIds.map(id => ({ product_retailer_id: id.trim() })),
+                  })),
+                },
+              }],
+            }] : []),
             ...(c.template.buttonParams ?? []).map((b) => ({
               type: 'button',
               sub_type: b.type === 'catalog' ? 'CATALOG' : b.type,

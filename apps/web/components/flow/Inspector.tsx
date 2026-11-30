@@ -774,7 +774,7 @@ export default function Inspector({
 
         {type === 'template' && (
           <ApprovedTemplatePicker channelIds={channelIds} value={{ ...data, bodyParams: data.bodyParams ?? [] }}
-            onChange={(next) => set({ ...next, header: next.header, buttonParams: next.buttonParams })} />
+            onChange={(next) => set({ ...next, header: next.header, buttonParams: next.buttonParams, products: next.products, productCarousel: next.productCarousel })} />
         )}
 
         {type === 'question' && (

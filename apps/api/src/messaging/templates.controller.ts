@@ -355,6 +355,7 @@ export class TemplatesController {
     const { components: _components, ...draft } = portableDraft({
       name: row.name, language: row.language, category: row.category,
       body: row.body, examples: row.examples, header, footer, buttons,
+      ...(row.components.some((c: { type: string }) => c.type === 'CAROUSEL') ? { productCarousel: true } : {}),
     });
     return { format: 'bot-two-whatsapp-draft', version: 1, draft };
   }

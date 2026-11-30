@@ -74,6 +74,8 @@ export function TemplateDraftForm({
   const [language, setLanguage] = useState(initial?.language || 'ar');
   const [category, setCategory] = useState(initial?.category || 'UTILITY');
   const authentication = category === 'AUTHENTICATION';
+  const [carouselEnabled, setCarouselEnabled] = useState(initial?.components.some(c => c.type === 'CAROUSEL') ?? false);
+  const productCarousel = category === 'MARKETING' && carouselEnabled;
   const [securityRecommendation, setSecurityRecommendation] = useState(
     initial?.components.find(c => c.type === 'BODY')?.add_security_recommendation ?? true,
   );
@@ -103,7 +105,7 @@ export function TemplateDraftForm({
   const [buttons, setButtons] = useState<DraftButton[]>(
     initial?.components.find((c) => c.type === 'BUTTONS')?.buttons || [],
   );
-  const fingerprint=JSON.stringify({name,language,category,body,examples,format,headerText,headerSample,footer,buttons,securityRecommendation,expiration});
+  const fingerprint=JSON.stringify({name,language,category,body,examples,format,headerText,headerSample,footer,buttons,securityRecommendation,expiration,carouselEnabled});
   const original=useRef(fingerprint);
   const dirty=fingerprint!==original.current;
   useEffect(()=>{onDirtyChange?.(dirty);},[dirty,onDirtyChange]);
@@ -140,11 +142,14 @@ export function TemplateDraftForm({
     if(!body.trim())return t('اكتب نص الرسالة.','Enter the message text.');
     if(!numbered)return t('رتّب المتغيرات بدءًا من {{1}} دون تخطي رقم.','Use consecutive variables starting at {{1}}.');
     if(tokens.some((_,i)=>!samples[i]?.trim()))return t('أدخل مثالًا لكل متغير.','Enter one example for every variable.');
+    if(productCarousel) return '';
     if(format==='TEXT'&&(!headerText.trim()||/\{\{|\}\}/.test(headerText.replace(/\{\{1\}\}/g,''))||(headerText.includes('{{1}}')&&!headerSample.trim())))return t('الترويسة النصية تحتاج نصًا صالحًا ومثالًا للمتغير {{1}} إن وجد.','Enter valid header text and a sample for variable {{1}} if used.');
     if(format!=='NONE'&&format!=='TEXT'&&!headerSample.trim())return t('ارفع عينة الترويسة أولًا.','Upload a header sample first.');
     if(footer&&(!footer.trim()||/\{\{|\}\}/.test(footer)))return t('التذييل نص ثابت بدون متغيرات.','Footer must be fixed text without variables.');
     if (buttons.some(b => b.type === 'CATALOG') && (category !== 'MARKETING' || format !== 'NONE' || buttons.length !== 1))
       return t('قالب الكتالوج يحتاج تصنيفًا تسويقيًا وزر كتالوج واحدًا وبدون ترويسة.', 'A catalog template requires the marketing category, one catalog button, and no header.');
+    if (buttons.some(b => b.type === 'MPM') && (category !== 'MARKETING' || format !== 'TEXT' || buttons.length !== 1))
+      return t('قالب المنتجات يحتاج تصنيفًا تسويقيًا وترويسة نصية وزر منتجات واحدًا.', 'A product template requires the marketing category, a text header, and one product button.');
     const groups=buttons.filter((b,i)=>i===0||(b.type==='QUICK_REPLY')!==(buttons[i-1].type==='QUICK_REPLY')).length;
     if(groups>2||buttons.filter(b=>b.type==='URL').length>2||buttons.filter(b=>b.type==='PHONE_NUMBER').length>1)return t('اجمع الردود السريعة في مجموعة والأزرار الأخرى في مجموعة، بحد أقصى رابطين وزر اتصال واحد.','Group quick replies separately from actions, with up to two URLs and one phone button.');
     for(const b of buttons){
@@ -217,6 +222,7 @@ export function TemplateDraftForm({
               setName(item.name);
               setLanguage(starterLanguage);
               setCategory(item.category);
+              setCarouselEnabled(false);
               setBody(text);
               setExamples(starterLanguage === 'ar' ? item.examples : item.examplesEn);
               setFormat('NONE');
@@ -271,6 +277,10 @@ export function TemplateDraftForm({
           <option value="AUTHENTICATION">{t('مصادقة', 'Authentication')}</option>
         </select>
       </label>
+      {category === 'MARKETING' && <label className="row">
+        <input type="checkbox" checked={carouselEnabled} onChange={event => setCarouselEnabled(event.target.checked)} />
+        {t('شرائح منتجات الكتالوج', 'Catalog product carousel')}
+      </label>}
     </div>
   );
   const contentFields = (
@@ -451,6 +461,7 @@ export function TemplateDraftForm({
                   )
                 }
               >
+                <option value="MPM">{t('قائمة منتجات واتساب', 'WhatsApp product list')}</option>
                 <option value="CATALOG">{t('كتالوج واتساب', 'WhatsApp catalog')}</option>
                 <option value="QUICK_REPLY">{t('رد سريع', 'Quick reply')}</option>
                 <option value="URL" disabled={buttons.filter((x,n)=>n!==i&&x.type==='URL').length>=2}>{t('رابط', 'URL')}</option>
@@ -547,10 +558,10 @@ export function TemplateDraftForm({
           {expiration && <p><small>{language === 'ar' ? `تنتهي صلاحية الرمز بعد ${expiration} دقيقة.` : `This code expires in ${expiration} minutes.`}</small></p>}
           <span className={studio.chatButton}><NavIcon name="copy" />{copyCodeText}</span>
         </> : <>
-        {format === 'TEXT' && (
+        {!productCarousel && format === 'TEXT' && (
           <strong>{headerText.replace('{{1}}', () => headerSample || '{{1}}')}</strong>
         )}
-        {format !== 'NONE' && format !== 'TEXT' && (
+        {!productCarousel && format !== 'NONE' && format !== 'TEXT' && (
           <div className={studio.mediaTile}>
             {filePreview && format === 'IMAGE' && (
               <img src={filePreview} alt={t('عينة الترويسة', 'Header sample')} />
@@ -571,8 +582,11 @@ export function TemplateDraftForm({
             (token, index) => samples[Number(index) - 1]?.trim() || token,
           ) || t('معاينة النص هتظهر هنا.', 'Your message preview will appear here.')}
         </p>
-        {footer && <small>{footer}</small>}
-        {buttons.map((button, i) => (
+        {productCarousel && [1, 2].map(index => <div className={studio.mediaTile} key={index}>
+          {t('بطاقة منتج من الكتالوج', 'Catalog product card')} {index}
+        </div>)}
+        {!productCarousel && footer && <small>{footer}</small>}
+        {!productCarousel && buttons.map((button, i) => (
           <span className={studio.chatButton} key={i}>
             <NavIcon name={button.type==='URL'?'globe':button.type==='PHONE_NUMBER'?'phone':'chat'}/>{button.text || t('زر', 'Button')}
           </span>
@@ -609,6 +623,14 @@ export function TemplateDraftForm({
               securityRecommendation,
               ...(expiration ? { expirationMinutes: Number(expiration) } : {}),
             },
+          });
+          return;
+        }
+        if (productCarousel) {
+          await persist({
+            name, language, category, body,
+            examples: tokens.map((_, index) => samples[index]?.trim() || ''),
+            productCarousel: true,
           });
           return;
         }
@@ -677,7 +699,11 @@ export function TemplateDraftForm({
                   </label>
                 </section> : contentFields}
                 {designError&&<p className={studio.validation} role="alert"><NavIcon name="flag"/>{designError}</p>}
-                {!authentication && <details
+                {productCarousel && <p className="notice">{t(
+                  'يعرض القالب بطاقتين في المعاينة. اختَر منتجات الكتالوج عند الإرسال.',
+                  'The draft previews two cards. Set the catalog products when sending.',
+                )}</p>}
+                {!authentication && !productCarousel && <details
                   className={studio.draftOptions}
                   open={optionsOpen} onToggle={e=>setOptionsOpen(e.currentTarget.open)}
                 >
@@ -691,7 +717,7 @@ export function TemplateDraftForm({
               </>
             )}
             {step === 2 && (
-              <section className={studio.reviewPanel}><h3><NavIcon name="shield"/>{t('مراجعة بيانات القالب','Review template details')}</h3><dl>{[[t('اسم القالب','Template name'),name],[t('اللغة','Language'),language],[t('التصنيف','Category'),authentication ? t('مصادقة','Authentication') : category==='UTILITY'?t('خدمي','Utility'):t('تسويقي','Marketing')],[t('المتغيرات','Variables'),String(authentication ? 1 : tokens.length)],[t('الأزرار','Buttons'),String(authentication ? 1 : buttons.length)],[t('الترويسة','Header'),authentication || format==='NONE'?t('بدون','None'):format]].map(([label,value])=><div key={label}><dt>{label}</dt><dd><bdi>{value}</bdi></dd></div>)}</dl><p className={studio.reviewHint}><NavIcon name="circleCheck"/>{t('حفظ المسودة لا يرسل رسالة إلى العملاء. تقديم القالب للموافقة يتطلب تأكيدًا منفصلًا ومراجعة Meta.','Saving a draft does not message customers. Submission requires separate confirmation and Meta review.')}</p><button type="button" className="btn" onClick={()=>setStep(1)}><NavIcon name="edit"/>{t('تعديل الرسالة','Edit message')}</button></section>
+              <section className={studio.reviewPanel}><h3><NavIcon name="shield"/>{t('مراجعة بيانات القالب','Review template details')}</h3><dl>{[[t('اسم القالب','Template name'),name],[t('اللغة','Language'),language],[t('التصنيف','Category'),authentication ? t('مصادقة','Authentication') : category==='UTILITY'?t('خدمي','Utility'):t('تسويقي','Marketing')],[t('المتغيرات','Variables'),String(authentication ? 1 : tokens.length)],[t('الأزرار','Buttons'),String(authentication ? 1 : productCarousel ? 2 : buttons.length)],[t('الترويسة','Header'),authentication || productCarousel || format==='NONE'?t('بدون','None'):format]].map(([label,value])=><div key={label}><dt>{label}</dt><dd><bdi>{value}</bdi></dd></div>)}</dl><p className={studio.reviewHint}><NavIcon name="circleCheck"/>{t('حفظ المسودة لا يرسل رسالة إلى العملاء. تقديم القالب للموافقة يتطلب تأكيدًا منفصلًا ومراجعة Meta.','Saving a draft does not message customers. Submission requires separate confirmation and Meta review.')}</p><button type="button" className="btn" onClick={()=>setStep(1)}><NavIcon name="edit"/>{t('تعديل الرسالة','Edit message')}</button></section>
             )}
           </div>
           <aside className={studio.draftPreview}>{preview(false)}</aside>

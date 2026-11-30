@@ -2,6 +2,7 @@
 import { useEffect,useRef,useState } from 'react';
 import Link from 'next/link';
 import {useData} from '../business/useData';
+import { SavedTextPicker } from '../business/SavedTextPicker';
 import {useLocale} from '../product/locale';
 import {statusLabel} from '../product/status';
 import {ExternalDeliveryNotice} from '../product/ExternalDeliveryNotice';
@@ -83,6 +84,11 @@ export default function SocialWorkspace({format,create=false}:{format:SocialForm
      <div className={styles.tabs} role="group" aria-label={t('نوع المنشور','Post type')}>{typeOptions.map(k=><button key={k} type="button" aria-pressed={draft.kind===k||(k==='image'&&draft.kind==='carousel')} disabled={chosen?.type==='instagram'&&['text','link','cta'].includes(k)} onClick={()=>{if(draft.kind===k||(k==='image'&&draft.kind==='carousel'))return;if((draft.media||draft.link)&&!window.confirm(t('تغيير النوع سيمسح الروابط الحالية. متابعة؟','Changing the type clears current links. Continue?')))return;patch({kind:k,media:'',link:''});}}>{kinds[k]}</button>)}</div>
      <label className="field">{t('اسم الحملة','Campaign Name')}<input required maxLength={120} aria-label={t('اسم الحملة','Campaign Name')} value={draft.name} onChange={e=>patch({name:e.target.value})}/></label>
      <label className="field">{t('النص','Text')}<textarea required maxLength={4096} rows={6} aria-label={t('النص','Text')} value={draft.body} onChange={e=>patch({body:e.target.value})}/><small>{draft.body.length} / 4096</small></label>
+     <SavedTextPicker disabled={busy || !initialized} onSelect={(body) => {
+       if (draft.body.trim() && !window.confirm(t('استبدال نص المنشور الحالي؟', 'Replace the current post text?')))
+         return false;
+       patch({ body });
+     }} />
      {mediaKind&&<label className="field">{t('رابط الوسائط HTTPS — كل رابط في سطر','HTTPS media URLs — one per line')}<textarea required rows={3} dir="ltr" aria-label={t('رابط الوسائط HTTPS — كل رابط في سطر','HTTPS media URLs — one per line')} value={draft.media} onChange={e=>patch({media:e.target.value})}/><small>{urls.length} / {draft.kind==='video'?1:10}</small></label>}
      {linkKind&&<label className="field">{t('الرابط','Link')}<input type="url" required aria-label={t('الرابط','Link')} value={draft.link} onChange={e=>patch({link:e.target.value})}/></label>}
      {!compatible&&<p role="alert" className="notice error">{t('Instagram يتطلب صورة أو فيديو أو شرائح.','Instagram requires an image, video or carousel.')}</p>}

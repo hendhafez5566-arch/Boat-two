@@ -14,6 +14,23 @@ const row = z.object({
   imageUrl: httpUrl.optional(),
 });
 
+const retailerId = z.string().trim().min(1).max(200).regex(/^[^\x00-\x1f\x7f]+$/);
+export const templateProductsSchema = z.object({
+  thumbnail: retailerId,
+  sections: z.array(z.object({
+    title: z.string().trim().min(1).max(24),
+    retailerIds: z.array(retailerId).min(1).max(30),
+  }).strict()).min(1).max(10),
+}).strict().refine(({ sections }) => {
+  const ids = sections.flatMap(section => section.retailerIds);
+  return ids.length <= 30 && new Set(ids).size === ids.length;
+}, 'Use at most 30 unique products per template');
+
+export const productCarouselSchema = z.object({
+  catalogId: z.string().trim().regex(/^\d{1,30}$/),
+  retailerIds: z.array(retailerId).min(2).max(10),
+}).strict().refine(value => new Set(value.retailerIds).size === value.retailerIds.length, 'Use unique carousel product IDs');
+
 export const contentSchema = z
   .object({
     typingSeconds:z.number().int().min(0).max(5).optional(),
@@ -42,6 +59,8 @@ export const contentSchema = z
               .strict(),
           ])
           .optional(),
+        products: templateProductsSchema.optional(),
+        productCarousel: productCarouselSchema.optional(),
         buttonParams: z
           .array(
             z

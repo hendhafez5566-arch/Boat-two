@@ -8,6 +8,7 @@ import {
 import { ApprovedTemplatePicker } from './ApprovedTemplatePicker';
 import { useEffect,useRef,useState } from 'react';
 import { RichCampaignContent, CampaignContent,validCampaignContent } from './RichCampaignContent';
+import { SavedTextPicker } from './SavedTextPicker';
 import { useData } from './useData';
 import { api } from '../../lib/api';
 import { useLocale } from '../product/locale';
@@ -101,7 +102,16 @@ export function CampaignDraftEditor({
           <ApprovedTemplatePicker channelIds={[campaign.channel_id]} value={draft.template}
             onChange={(template) => setDraft({ template })} />
         ) : (
-          <RichCampaignContent value={draft} onChange={setDraft} />
+          <>
+            <RichCampaignContent value={draft} onChange={setDraft} />
+            {!draft.media && !draft.buttons && !draft.list && (
+              <SavedTextPicker disabled={busy || submitting} onSelect={(text) => {
+                if (draft.text?.trim() && !window.confirm(t('استبدال نص الرسالة الحالي؟', 'Replace the current message text?')))
+                  return false;
+                setDraft({ ...draft, text });
+              }} />
+            )}
+          </>
         )}
         <label className="field">
           {t('تعديل الجمهور', 'Edit audience')}

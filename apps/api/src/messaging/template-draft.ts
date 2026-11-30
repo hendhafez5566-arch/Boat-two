@@ -5,6 +5,7 @@ import { parse } from '../common/zod';
 
 const sample = z.string().trim().min(1).max(500);
 const button = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('MPM'), text: z.string().trim().min(1).max(25) }).strict(),
   z.object({ type: z.literal('CATALOG'), text: z.string().trim().min(1).max(25) }).strict(),
   z.object({ type: z.literal('QUICK_REPLY'), text: z.string().trim().min(1).max(25) }).strict(),
   z
@@ -67,6 +68,7 @@ const schema = z
     header: header.optional(),
     footer: z.string().trim().min(1).max(60).optional(),
     buttons: z.array(button).max(10).default([]),
+    productCarousel: z.literal(true).optional(),
   })
   .strict();
 export function parseTemplateDraft(input: unknown) {
@@ -126,6 +128,9 @@ export function parseTemplateDraft(input: unknown) {
           throw new BadRequestException('URL example must extend the static URL prefix');
       }
     }
+  if (b.productCarousel && (b.header || b.footer || b.buttons.length))
+    throw new BadRequestException('A product carousel uses only a body and product cards');
+
   const components = [
     ...(b.header ? [b.header] : []),
     {
@@ -133,6 +138,15 @@ export function parseTemplateDraft(input: unknown) {
       text: b.body,
       ...(b.examples.length ? { example: { body_text: [b.examples] } } : {}),
     },
+    ...(b.productCarousel ? [{
+      type: 'CAROUSEL',
+      cards: Array.from({ length: 2 }, () => ({
+        components: [
+          { type: 'HEADER', format: 'PRODUCT' },
+          { type: 'BUTTONS', buttons: [{ type: 'SPM', text: b.language === 'ar' ? 'عرض' : 'View' }] },
+        ],
+      })),
+    }] : []),
     ...(b.footer ? [{ type: 'FOOTER', text: b.footer }] : []),
     ...(b.buttons.length ? [{ type: 'BUTTONS', buttons: b.buttons }] : []),
   ];

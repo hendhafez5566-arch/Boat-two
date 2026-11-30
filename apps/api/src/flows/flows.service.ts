@@ -481,8 +481,8 @@ export class FlowsService {
         if (!f.channel_ids?.length)
           throw new BadRequestException('Select explicit WhatsApp channels before publishing template nodes');
         for (const node of templateNodes) {
-          const { name, language, bodyParams, header, buttonParams } = node.data;
-          const content = { template: { name, language: language || 'ar', bodyParams: bodyParams || [], header, buttonParams } } as MessageContent;
+          const { name, language, bodyParams, header, buttonParams, products, productCarousel } = node.data;
+          const content = { template: { name, language: language || 'ar', bodyParams: bodyParams || [], header, buttonParams, products, productCarousel } } as MessageContent;
           for (const channelId of f.channel_ids) await validateCampaignContent(c, channelId, content);
         }
       }

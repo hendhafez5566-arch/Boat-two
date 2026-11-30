@@ -871,6 +871,8 @@ export class FlowEngine {
             name: String(d.name),
             language: String(d.language || 'ar'),
             bodyParams: (d.bodyParams ?? []).map(String),
+            ...(d.productCarousel ? { productCarousel: d.productCarousel } : {}),
+            ...(d.products ? { products: d.products } : {}),
             ...(d.buttonParams ? { buttonParams: d.buttonParams } : {}),
             ...(hdr?.type === 'text'
               ? { header: { type: 'text' as const, text: interpolate(String(hdr.text), r) } }

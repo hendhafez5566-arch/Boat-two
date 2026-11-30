@@ -1,3 +1,4 @@
+import type { MessageContent } from '../../messaging/message-content';
 import type { CheckoutProduct, Selection } from '../../commerce/checkout';
 import type { PendingCheckout, CheckoutTerms } from './conversation-checkout';
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -98,6 +99,8 @@ export interface OutContent {
     header?:
       | { type: 'text'; text: string }
       | { type: 'image' | 'video' | 'document'; url: string; filename?: string };
+    productCarousel?: NonNullable<MessageContent['template']>['productCarousel'];
+    products?: NonNullable<MessageContent['template']>['products'];
     buttonParams?: { index: number; type: 'quick_reply' | 'url' | 'catalog'; value: string }[];
   };
   list?: {

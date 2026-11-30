@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { MessageContent } from './message-content';
+import { MessageContent, productCarouselSchema, templateProductsSchema } from './message-content';
 import { isIP } from 'node:net';
 import { isBlockedIp } from '../flows/http-safe';
 
@@ -9,6 +9,7 @@ export type TemplateComponent = {
   format?: string;
   text?: string;
   buttons?: Button[];
+  cards?: { components?: TemplateComponent[] }[];
 };
 export function variableCount(text = '') {
   const indices = [...new Set([...text.matchAll(/\{\{(\d+)\}\}/g)].map((m) => Number(m[1])))].sort(
@@ -52,9 +53,27 @@ export function supportedTemplate(category: string, components: TemplateComponen
   const types = components.map((c) => c.type);
   if (new Set(types).size !== types.length || types.filter((t) => t === 'BODY').length !== 1)
     return false;
+  const carousel = components.find(c => c.type === 'CAROUSEL');
+  if (carousel) {
+    const body = components.find(c => c.type === 'BODY')?.text;
+    return category === 'MARKETING' && types.length === 2 && !!body &&
+      variableCount(body) >= 0 && variableCount(body) <= 20 &&
+      Array.isArray(carousel.cards) && carousel.cards.length === 2 &&
+      carousel.cards.every(card => {
+        const items = card.components;
+        const buttons = items?.find(item => item.type.toUpperCase() === 'BUTTONS')?.buttons;
+        return items?.length === 2 && items.some(item =>
+          item.type.toUpperCase() === 'HEADER' && item.format?.toUpperCase() === 'PRODUCT') &&
+          buttons?.length === 1 && buttons[0].type.toUpperCase() === 'SPM';
+      });
+  }
   const buttons = components.find(c => c.type === 'BUTTONS')?.buttons ?? [];
   if (buttons.some(button => button.type === 'CATALOG') &&
       (category !== 'MARKETING' || buttons.length !== 1 || types.includes('HEADER')))
+    return false;
+  if (buttons.some(button => button.type === 'MPM') &&
+      (category !== 'MARKETING' || buttons.length !== 1 ||
+        components.find(component => component.type === 'HEADER')?.format !== 'TEXT'))
     return false;
   return components.every((c) => {
     if (c.type === 'BODY')
@@ -70,7 +89,7 @@ export function supportedTemplate(category: string, components: TemplateComponen
         c.buttons.length <= 10 &&
         c.buttons.every((b) => {
           if (!b.text || b.text.length > 25) return false;
-          if (b.type === 'QUICK_REPLY' || b.type === 'CATALOG') return true;
+          if (b.type === 'QUICK_REPLY' || b.type === 'CATALOG' || b.type === 'MPM') return true;
           if (b.type === 'PHONE_NUMBER') return /^\+?[0-9]{6,20}$/.test(b.phone_number ?? '');
           if (b.type === 'URL') {
             if (
@@ -115,7 +134,7 @@ export function validateTemplateParameters(
     throw new BadRequestException('Template BODY parameter count or order is invalid');
   if (row.category === 'AUTHENTICATION') {
     if (!/^[a-zA-Z0-9]{1,15}$/.test(value.bodyParams[0] ?? '') ||
-        value.header || value.buttonParams?.length)
+        value.header || value.products || value.productCarousel || value.buttonParams?.length)
       throw new BadRequestException('Authentication templates require one alphanumeric code of up to 15 characters');
     return;
   }
@@ -143,6 +162,14 @@ export function validateTemplateParameters(
       throw new BadRequestException('Only document headers support filenames');
   } else if (value.header)
     throw new BadRequestException('This template does not accept header parameters');
+  const hasCarousel = components.some(c => c.type === 'CAROUSEL');
+  if (hasCarousel ? !productCarouselSchema.safeParse(value.productCarousel).success : !!value.productCarousel)
+    throw new BadRequestException('Catalog and product IDs must match the approved product carousel');
+
+  const hasProducts = components.find(c => c.type === 'BUTTONS')?.buttons?.some(b => b.type === 'MPM');
+  if (hasProducts ? !templateProductsSchema.safeParse(value.products).success : !!value.products)
+    throw new BadRequestException('Product sections must match the approved multi-product template');
+
   const expected = (components.find((c) => c.type === 'BUTTONS')?.buttons ?? []).flatMap(
     (b, index) =>
       b.type === 'QUICK_REPLY'
