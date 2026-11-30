@@ -6,7 +6,7 @@ import styles from './settings.module.css';
 import Link from 'next/link';
 import { api } from '../../../../lib/api';
 import { useLocale } from '../../../../components/product/locale';
-import { Dialog } from '../../../../components/product/ProductUI';
+import { Button, LoadingState, SearchInput, Dialog } from '../../../../components/product/ProductUI';
 type Settings = {signature_enabled:boolean;signature_template:string;human_session_minutes:number;delivery_error_tag:string;sla_escalation_enabled:boolean;escalation_user_id:string|null; auto_assign: boolean; max_open_per_agent: number };
 type Reply = { id: string; shortcut: string; title: string; content: string };
 export default function InboxSettings() {
@@ -76,9 +76,9 @@ export default function InboxSettings() {
       {error && (
         <div role="alert" className="notice error">
           {error}
-          <button className="btn" disabled={busy || loading} onClick={() => void load()}>
+          <Button  disabled={busy || loading} onClick={() => void load()}>
             {t('إعادة التحميل', 'Reload')}
-          </button>
+          </Button>
         </div>
       )}
       {saved && (
@@ -86,7 +86,7 @@ export default function InboxSettings() {
           {t('تم حفظ التغيير.', 'Change saved.')}
         </p>
       )}
-      {loading && <p role="status">{t('جارٍ التحميل…', 'Loading…')}</p>}
+      {loading && <LoadingState>{t('جارٍ التحميل…', 'Loading…')}</LoadingState>}
       <nav className="workbench-tabs" aria-label={t('أقسام الإعدادات','Settings sections')}><button type="button" aria-pressed={section==='routing'} onClick={()=>setSection('routing')}>{t('التوزيع والجلسات','Routing and sessions')}</button><button type="button" aria-pressed={section==='replies'} onClick={()=>setSection('replies')}>{t('الردود الجاهزة','Saved replies')}</button></nav>
       {settings && section==='routing' && (
         <form
@@ -139,14 +139,14 @@ export default function InboxSettings() {
               'Unavailable agents are excluded. Agents can change availability in Inbox.',
             )}
           </p>
-          </section><div className="workbench-toolbar"><button className="btn btn-primary" disabled={busy}>{t('حفظ إعدادات المحادثات','Save conversation settings')}</button></div>
+          </section><div className="workbench-toolbar"><Button variant="primary" disabled={busy}>{t('حفظ إعدادات المحادثات','Save conversation settings')}</Button></div>
         </form>
       )}
       <section className="card stack" hidden={section!=='replies'}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2><NavIcon name="chat"/>{t('الردود الجاهزة', 'Saved replies')}</h2>
-          <button
-            className="btn"
+          <Button
+            
             disabled={busy}
             onClick={() => {
               setEdit({ shortcut: '', title: '', content: '' });
@@ -154,7 +154,7 @@ export default function InboxSettings() {
             }}
           >
             {t('رد جديد', 'New reply')}
-          </button>
+          </Button>
         </div>
         <p className="muted">
           {t(
@@ -212,16 +212,16 @@ export default function InboxSettings() {
               />
             </label>
             <div className="form-actions">
-              <button className="btn btn-primary" disabled={busy}>
+              <Button variant="primary" disabled={busy}>
                 {t('حفظ الرد', 'Save reply')}
-              </button>
-              <button type="button" className="btn" disabled={busy} onClick={() => setEdit(null)}>
+              </Button>
+              <Button type="button"  disabled={busy} onClick={() => setEdit(null)}>
                 {t('إلغاء', 'Cancel')}
-              </button>
+              </Button>
             </div>
           </form>
         )}
-        <label className={styles.replySearch}><NavIcon name="search"/><input type="search" value={replyQuery} onChange={e=>setReplyQuery(e.target.value)} placeholder={t('بحث في الردود الجاهزة…','Search saved replies…')} aria-label={t('بحث الردود الجاهزة','Search saved replies')}/></label>
+        <label className={styles.replySearch}><NavIcon name="search"/><SearchInput value={replyQuery} onChange={e=>setReplyQuery(e.target.value)} placeholder={t('بحث في الردود الجاهزة…','Search saved replies…')} aria-label={t('بحث الردود الجاهزة','Search saved replies')}/></label>
         <ul className={styles.replyList}>
           {replies.filter(r=>[r.title,r.shortcut,r.content].join(' ').toLowerCase().includes(replyQuery.trim().toLowerCase())).map((r) => (
             <li key={r.id} className="card stack">
@@ -230,12 +230,12 @@ export default function InboxSettings() {
                   <bdi>/{r.shortcut}</bdi> · {r.title}
                 </strong>
                 <div className="flex gap-2">
-                  <button className="btn" disabled={busy} onClick={() => setEdit(r)}>
+                  <Button  disabled={busy} onClick={() => setEdit(r)}>
                     {t('تعديل', 'Edit')}
-                  </button>
-                  <button className="btn btn-danger" disabled={busy} onClick={() => setDeleting(r)}>
+                  </Button>
+                  <Button variant="danger" disabled={busy} onClick={() => setDeleting(r)}>
                     {t('حذف', 'Delete')}
-                  </button>
+                  </Button>
                 </div>
               </div>
               <p className="whitespace-pre-wrap break-words">{r.content}</p>
@@ -260,11 +260,11 @@ export default function InboxSettings() {
       >
         <p>{deleting?.title}</p>
         <div className="form-actions">
-          <button className="btn" disabled={busy} onClick={() => setDeleting(null)}>
+          <Button  disabled={busy} onClick={() => setDeleting(null)}>
             {t('إلغاء', 'Cancel')}
-          </button>
-          <button
-            className="btn btn-danger"
+          </Button>
+          <Button
+            variant="danger"
             disabled={busy}
             onClick={() =>
               void act(async () => {
@@ -275,7 +275,7 @@ export default function InboxSettings() {
             }
           >
             {t('تأكيد الحذف', 'Confirm deletion')}
-          </button>
+          </Button>
         </div>
       </Dialog>
     </main>
