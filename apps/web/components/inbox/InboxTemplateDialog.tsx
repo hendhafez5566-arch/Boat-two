@@ -10,20 +10,9 @@ import { useData } from '../business/useData';
 import { Dialog } from '../product/ProductUI';
 import { useLocale } from '../product/locale';
 
-type ReplyTemplate = ApprovedTemplate & { id: string; category: string };
+type ReplyTemplate = ApprovedTemplate & { id: string; category: string; parameter_settings?: {label:string;source:string}[] | null };
 const bindingKey = (raw: string) => /^\{\{\s*((?:contact|company|channel)\.name|order\.(?:id|status|total|currency)|booking\.(?:id|date|time|service|timezone)|contact\.field:[a-z][a-z0-9_]{0,99})\s*\}\}$/.exec(raw.trim())?.[1];
 function parameterCount(body: string) { return new Set(body.match(/\{\{\d+\}\}/g) ?? []).size; }
-type ParameterPreferences = { body: string; labels: string[]; sources: string[] };
-function preferenceKey(template: ReplyTemplate) { return 'bot-two.template-parameters.v1.' + template.id; }
-function loadPreferences(template: ReplyTemplate): ParameterPreferences | undefined {
-  if(template.category === 'AUTHENTICATION') return;
-  try {
-    const raw = JSON.parse(localStorage.getItem(preferenceKey(template)) ?? 'null');
-    if (!raw || raw.body !== template.body || !Array.isArray(raw.labels) || !Array.isArray(raw.sources)) return;
-    return {body: template.body, labels: raw.labels.slice(0,20).map((v:unknown)=>typeof v==='string'?v.slice(0,80):''), sources:raw.sources.slice(0,20).map((v:unknown)=>typeof v==='string'&&bindingKey(v)?v:'')};
-  } catch { return; }
-}
-
 export function InboxTemplateDialog({
   conversationId,
   close,
@@ -52,8 +41,6 @@ export function InboxTemplateDialog({
   const [id, setId] = useState('');
   const [search,setSearch]=useState('');
   const [value, setValue] = useState<TemplateValue>();
-  const [labels, setLabels] = useState<string[]>([]);
-  const [preferenceNotice, setPreferenceNotice] = useState('');
   const [review, setReview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -140,11 +127,8 @@ export function InboxTemplateDialog({
                 onChange={(event) => {
                   setId(event.target.value);
                   const template = options.data.templates.find(item => item.id === event.target.value);
-                  const preferences = template ? loadPreferences(template) : undefined;
-                  setLabels(preferences?.labels ?? []);
-                  setPreferenceNotice('');
                   setValue(template ? { name: template.name, language: template.language, bodyParams: Array.from({length:parameterCount(template.body)},(_,index)=>{
-                    const source=preferences?.sources[index]??'';
+                    const source=template.parameter_settings?.[index]?.source??'';
                     const key=bindingKey(source);
                     return key && fields[key]?.trim() ? source : '';
                   }) } : undefined);
@@ -163,27 +147,10 @@ export function InboxTemplateDialog({
               <>
                 <fieldset disabled={busy} className={styles.templateFields}>
                   <TemplateParameters definition={selected} value={value} bindings conversationFields={fields}
-                    conversationCustomFields={options.data.customFields} parameterLabels={labels}
+                    conversationCustomFields={options.data.customFields} parameterLabels={selected.parameter_settings?.map(p=>p.label)}
                     onChange={next => { setValue(next); setReview(false); }} />
                 </fieldset>
-                {selected.category !== 'AUTHENTICATION' && parameterCount(selected.body)>0 && <details>
-                  <summary>{t('تخصيص أسماء المتغيرات وحفظ الربط على هذا الجهاز','Customize variable names and save binding on this device')}</summary>
-                  <div className="stack">
-                    <small>{t('يحفظ أسماء الحقول ومصادرها فقط؛ لا يحفظ قيم العملاء. الإعداد خاص بهذا المتصفح.','Only labels and data sources are saved, not customer values. This setting is local to this browser.')}</small>
-                    {Array.from({length:parameterCount(selected.body)},(_,index)=><label className="field" key={index}>{t('اسم المتغير','Variable name')} {index+1}
-                      <input maxLength={80} disabled={busy} value={labels[index]??''} onChange={e=>{setLabels(prev=>Array.from({length:parameterCount(selected.body)},(_,i)=>i===index?e.target.value:prev[i]??''));setPreferenceNotice('');}}/>
-                    </label>)}
-                    <button type="button" className="btn" disabled={busy} onClick={()=>{
-                      try{
-                        const preferences:ParameterPreferences={body:selected.body,labels:Array.from({length:parameterCount(selected.body)},(_,i)=>labels[i]?.trim()??''),sources:value.bodyParams.map(raw=>bindingKey(raw)?raw:'')};
-                        localStorage.setItem(preferenceKey(selected),JSON.stringify(preferences));
-                        setPreferenceNotice(t('تم حفظ إعدادات المتغيرات على هذا الجهاز.','Variable settings saved on this device.'));
-                      }catch{setPreferenceNotice(t('تعذر الحفظ في المتصفح.','Could not save in this browser.'));}
-                    }}>{t('حفظ الإعدادات','Save settings')}</button>
-                    <button type="button" className="btn" disabled={busy} onClick={()=>{try{localStorage.removeItem(preferenceKey(selected));setLabels([]);setPreferenceNotice(t('تم حذف الإعدادات المحفوظة.','Saved settings cleared.'));}catch{setPreferenceNotice(t('تعذر حذف الإعدادات.','Could not clear settings.'));}}}>{t('حذف الإعدادات المحفوظة','Clear saved settings')}</button>
-                    {preferenceNotice&&<p role="status">{preferenceNotice}</p>}
-                  </div>
-                </details>}
+                {selected.category !== 'AUTHENTICATION' && selected.parameter_settings?.some((p,index)=>!!bindingKey(p.source)&&!fields[bindingKey(p.source)!]?.trim()&&!value.bodyParams[index]?.trim()) && <p role="status">{t('بعض البيانات المرتبطة غير متوفرة لهذا العميل. أدخل القيم الناقصة يدويًا.', 'Some linked data is unavailable for this contact. Enter the missing values manually.')}</p>}
                 {resolvedBody.some((text, index) => !text && !!value.bodyParams[index]?.trim()) && (
                   <p role="status">{t('قيمة أحد الحقول غير متاحة لهذه المحادثة.', 'A field value is unavailable for this conversation.')}</p>
                 )}
