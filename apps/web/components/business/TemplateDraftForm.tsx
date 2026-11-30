@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useId, useRef, useState } from 'react';
-import { Dialog } from '../product/ProductUI';
+import { Button, Dialog } from '../product/ProductUI';
 import { NavIcon } from '../product/NavIcon';
 import studio from './template-studio.module.css';
 import { templateLocales } from './template-locales';
@@ -335,7 +335,7 @@ export function TemplateDraftForm({
   );
   const contentFields = (
     <>
-      <div className={studio.messageEditor}><div className={studio.fieldTitle}><label htmlFor={mediaHintId+'-body'}>{t('نص الرسالة','Message text')}</label><button type="button" className="btn" disabled={!numbered||tokens.length>=20||body.length+8>1024} onClick={insertVariable}><NavIcon name="variable"/>{t('إضافة متغير','Add variable')}</button></div>
+      <div className={studio.messageEditor}><div className={studio.fieldTitle}><label htmlFor={mediaHintId+'-body'}>{t('نص الرسالة','Message text')}</label><Button type="button"  disabled={!numbered||tokens.length>=20||body.length+8>1024} onClick={insertVariable}><NavIcon name="variable"/>{t('إضافة متغير','Add variable')}</Button></div>
         <textarea ref={bodyRef} id={mediaHintId+'-body'}
           required
           value={body}
@@ -569,23 +569,23 @@ export function TemplateDraftForm({
                 />
               </label>
             )}
-            <button
+            <Button
               type="button"
-              className="btn"
+              
               onClick={() => setButtons(buttons.filter((_, n) => n !== i))}
             >
               <NavIcon name="trash"/>{t('حذف الزر', 'Remove button')} {i + 1}
-            </button>
+            </Button>
           </div>
         ))}
-        <button
+        <Button
           type="button"
-          className="btn"
+          
           disabled={buttons.length>=10}
           onClick={()=>setButtons(groupButtons([...buttons,{type:'QUICK_REPLY',text:''}]))}
         >
           <NavIcon name="plus"/>{t('إضافة زر', 'Add button')} · {buttons.length}/10
-        </button>
+        </Button>
       </fieldset>
     </>
   );
@@ -622,13 +622,13 @@ export function TemplateDraftForm({
       <label className="field">{t('رابط زر البطاقة', 'Card button URL')}
         <input dir="ltr" type="url" required maxLength={2000} value={card.url} onChange={event => patchCard(index, { url: event.target.value })} />
       </label>
-      <button type="button" className="btn" disabled={cards.length <= 2}
+      <Button type="button"  disabled={cards.length <= 2}
         onClick={() => setCards(current => current.filter((_, i) => i !== index))}>
         {t('حذف البطاقة', 'Remove card')}
-      </button>
+      </Button>
     </div>)}
-    <button type="button" className="btn" disabled={cards.length >= 10}
-      onClick={() => setCards(current => [...current, blankCard()])}>{t('إضافة بطاقة', 'Add card')}</button>
+    <Button type="button"  disabled={cards.length >= 10}
+      onClick={() => setCards(current => [...current, blankCard()])}>{t('إضافة بطاقة', 'Add card')}</Button>
     {!uploadMedia && <p className="notice">{t('ربط Meta مطلوب لرفع عينات جديدة.', 'A Meta connection is required to upload new samples.')}</p>}
     {uploading && <p role="status">{t('جارٍ رفع العينة…', 'Uploading sample…')}</p>}
     {uploadError && <p role="alert">{uploadError}</p>}
@@ -641,9 +641,9 @@ export function TemplateDraftForm({
           <h2>{t('معاينة واتساب', 'WhatsApp preview')}</h2>
           <small>{t('بيانات تجريبية', 'Sample data')}</small>
         </div>
-        {!expanded && <button type="button" className="btn" onClick={() => setPreviewOpen(true)}>
+        {!expanded && <Button type="button"  onClick={() => setPreviewOpen(true)}>
           {t('تكبير المعاينة', 'Enlarge preview')}
-        </button>}
+        </Button>}
       </header>
       <div className={studio.chatBubble} dir="auto">
         {authentication ? <>
@@ -819,7 +819,7 @@ export function TemplateDraftForm({
               </>
             )}
             {step === 2 && (
-              <section className={studio.reviewPanel}><h3><NavIcon name="shield"/>{t('مراجعة بيانات القالب','Review template details')}</h3><dl>{[[t('اسم القالب','Template name'),name],[t('اللغة','Language'),language],[t('التصنيف','Category'),authentication ? t('مصادقة','Authentication') : category==='UTILITY'?t('خدمي','Utility'):t('تسويقي','Marketing')],[t('المتغيرات','Variables'),String(authentication ? 1 : tokens.length)],[t('الأزرار','Buttons'),String(authentication ? 1 : productCarousel ? 2 : mediaFormat ? cards.length : buttons.length)],[t('الترويسة','Header'),mediaFormat || (authentication || productCarousel || format==='NONE'?t('بدون','None'):format)]].map(([label,value])=><div key={label}><dt>{label}</dt><dd><bdi>{value}</bdi></dd></div>)}</dl><p className={studio.reviewHint}><NavIcon name="circleCheck"/>{t('حفظ المسودة لا يرسل رسالة إلى العملاء. تقديم القالب للموافقة يتطلب تأكيدًا منفصلًا ومراجعة Meta.','Saving a draft does not message customers. Submission requires separate confirmation and Meta review.')}</p><button type="button" className="btn" onClick={()=>setStep(1)}><NavIcon name="edit"/>{t('تعديل الرسالة','Edit message')}</button></section>
+              <section className={studio.reviewPanel}><h3><NavIcon name="shield"/>{t('مراجعة بيانات القالب','Review template details')}</h3><dl>{[[t('اسم القالب','Template name'),name],[t('اللغة','Language'),language],[t('التصنيف','Category'),authentication ? t('مصادقة','Authentication') : category==='UTILITY'?t('خدمي','Utility'):t('تسويقي','Marketing')],[t('المتغيرات','Variables'),String(authentication ? 1 : tokens.length)],[t('الأزرار','Buttons'),String(authentication ? 1 : productCarousel ? 2 : mediaFormat ? cards.length : buttons.length)],[t('الترويسة','Header'),mediaFormat || (authentication || productCarousel || format==='NONE'?t('بدون','None'):format)]].map(([label,value])=><div key={label}><dt>{label}</dt><dd><bdi>{value}</bdi></dd></div>)}</dl><p className={studio.reviewHint}><NavIcon name="circleCheck"/>{t('حفظ المسودة لا يرسل رسالة إلى العملاء. تقديم القالب للموافقة يتطلب تأكيدًا منفصلًا ومراجعة Meta.','Saving a draft does not message customers. Submission requires separate confirmation and Meta review.')}</p><Button type="button"  onClick={()=>setStep(1)}><NavIcon name="edit"/>{t('تعديل الرسالة','Edit message')}</Button></section>
             )}
           </div>
           <aside className={studio.draftPreview}>{preview(false)}</aside>
@@ -827,28 +827,28 @@ export function TemplateDraftForm({
         <div className={studio.draftActions}>
           <div className="flex flex-wrap gap-2">
             {step > 0 && (
-              <button type="button" className="btn" onClick={() => setStep(step - 1)}>
+              <Button type="button"  onClick={() => setStep(step - 1)}>
                 <NavIcon name="chevron"/>{t('السابق', 'Back')}
-              </button>
+              </Button>
             )}
             {step < 2 ? (
-              <button className="btn btn-primary">{t('التالي', 'Next')}<NavIcon name="chevron"/></button>
+              <Button variant="primary">{t('التالي', 'Next')}<NavIcon name="chevron"/></Button>
             ) : (
               <>
-                <button className="btn btn-primary">
+                <Button variant="primary">
                   <NavIcon name="check"/>{busy ? t('جارٍ الحفظ…', 'Saving…') : t('حفظ المسودة', 'Save draft')}
-                </button>
+                </Button>
                 {saveAndReview && (
-                  <button type="submit" name="intent" value="review" className="btn">
+                  <Button type="submit" name="intent" value="review" >
                     <NavIcon name="delivery"/>{t('حفظ ثم مراجعة التقديم', 'Save and review submission')}
-                  </button>
+                  </Button>
                 )}
               </>
             )}
             {cancel && (
-              <button type="button" className="btn" onClick={cancel}>
+              <Button type="button"  onClick={cancel}>
                 {t('إلغاء', 'Cancel')}
-              </button>
+              </Button>
             )}
           </div>
         </div>
