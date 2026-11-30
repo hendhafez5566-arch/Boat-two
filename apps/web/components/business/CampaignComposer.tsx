@@ -1,4 +1,5 @@
 'use client';
+import { Button } from '../product/ProductUI';
 import { AudienceFilterSelect } from './AudienceFilterSelect';
 import styles from './campaign-configuration.module.css';
 import { useData } from './useData';
@@ -365,15 +366,15 @@ export function CampaignComposer({
                 onChange={setExcludeListIds}
                 disabled={lists.loading || !!lists.error}
               />
-              {labelOptions.error && <p role="alert">{labelOptions.error} <button type="button" className="btn" onClick={()=>void labelOptions.reload()}>{t('إعادة المحاولة','Retry')}</button></p>}
-              {lists.error && <p role="alert">{lists.error} <button type="button" className="btn" onClick={()=>void lists.reload()}>{t('إعادة المحاولة','Retry')}</button></p>}
+              {labelOptions.error && <p role="alert">{labelOptions.error} <Button type="button"  onClick={()=>void labelOptions.reload()}>{t('إعادة المحاولة','Retry')}</Button></p>}
+              {lists.error && <p role="alert">{lists.error} <Button type="button"  onClick={()=>void lists.reload()}>{t('إعادة المحاولة','Retry')}</Button></p>}
             </div>
           )}
-          <button type="button" className="btn" disabled={!channel || busy} onClick={checkAudience}>
+          <Button type="button"  disabled={!channel || busy} onClick={checkAudience}>
             {busy && !saving
               ? t('جارٍ مراجعة الجمهور…', 'Reviewing audience…')
               : t('مراجعة الجمهور', 'Review audience')}
-          </button>
+          </Button>
           {audience && (
             <>
               <AudienceSummary audience={audience} />
@@ -388,8 +389,8 @@ export function CampaignComposer({
             </>
           )}
           {!reference && (
-            <button
-              className="btn btn-primary"
+            <Button
+              variant="primary"
               disabled={
                 !name.trim() ||
                 !channel ||
@@ -402,7 +403,7 @@ export function CampaignComposer({
               onClick={() => move(1)}
             >
               {t('التالي', 'Next')}
-            </button>
+            </Button>
           )}
         </div>
       )}
@@ -465,7 +466,7 @@ export function CampaignComposer({
             </label>
           )}
           {loading && <p role="status">{t('تحميل القوالب…', 'Loading templates…')}</p>}
-          {templateError&&<p role="alert" className="notice error">{templateError} <button type="button" className="btn" disabled={busy||loading} onClick={()=>setTemplateAttempt(n=>n+1)}>{t('إعادة المحاولة','Retry')}</button></p>}
+          {templateError&&<p role="alert" className="notice error">{templateError} <Button type="button"  disabled={busy||loading} onClick={()=>setTemplateAttempt(n=>n+1)}>{t('إعادة المحاولة','Retry')}</Button></p>}
           {template ? (
             selectedTemplate && (
               <TemplateParameters bindings
@@ -479,14 +480,14 @@ export function CampaignComposer({
               {!reference && (
                 <div className="form-grid">
                   {copy.map(([ar, en, arText, enText]) => (
-                    <button
+                    <Button
                       type="button"
-                      className="btn"
+                      
                       key={en}
                       onClick={() => setText(t(arText, enText))}
                     >
                       {t(ar, en)}
-                    </button>
+                    </Button>
                   ))}
                 </div>
               )}
@@ -515,16 +516,16 @@ export function CampaignComposer({
           </p>
           {!reference && (
             <div className="form-actions">
-              <button className="btn" onClick={() => move(0)}>
+              <Button  onClick={() => move(0)}>
                 {t('السابق', 'Back')}
-              </button>
-              <button
-                className="btn btn-primary"
+              </Button>
+              <Button
+                variant="primary"
                 disabled={!validContent || loading}
                 onClick={() => move(2)}
               >
                 {t('معاينة الرسالة', 'Preview message')}
-              </button>
+              </Button>
             </div>
           )}
         </div>
@@ -556,12 +557,12 @@ export function CampaignComposer({
           </p>
           <div className="form-actions">
             {!reference && (
-              <button className="btn" disabled={busy} onClick={() => move(1)}>
+              <Button  disabled={busy} onClick={() => move(1)}>
                 {t('تعديل الرسالة', 'Edit message')}
-              </button>
+              </Button>
             )}
-            <button
-              className="btn btn-primary"
+            <Button
+              variant="primary"
               disabled={
                 busy ||
                 loading ||
@@ -573,7 +574,7 @@ export function CampaignComposer({
               onClick={save}
             >
               {saving ? t('جارٍ الحفظ…', 'Saving…') : t('حفظ المسودة', 'Save draft')}
-            </button>
+            </Button>
           </div>
         </div>
       )}
