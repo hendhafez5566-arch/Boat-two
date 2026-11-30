@@ -5,11 +5,12 @@ import {NavIcon} from '../product/NavIcon';
 import styles from './inbox-dialogs.module.css';
 import { useRef, useState } from 'react';
 import { api } from '../../lib/api';
+import { TemplateParameters, TemplatePreview, validTemplateValue, type ApprovedTemplate, type TemplateValue } from '../business/TemplateParameters';
 import { useData } from '../business/useData';
 import { Dialog } from '../product/ProductUI';
 import { useLocale } from '../product/locale';
 
-type ReplyTemplate = { id: string; name: string; language: string; body: string; category?: string; footer?: string };
+type ReplyTemplate = ApprovedTemplate & { id: string; category: string };
 
 export function InboxTemplateDialog({
   conversationId,
@@ -37,29 +38,21 @@ export function InboxTemplateDialog({
   const canManage = !!manageHref && !workspace.loading && !workspace.error && ['owner','admin'].includes(workspace.data.role);
   const [id, setId] = useState('');
   const [search,setSearch]=useState('');
-  const [values, setValues] = useState<Record<number, string>>({});
+  const [value, setValue] = useState<TemplateValue>();
   const [review, setReview] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const lock = useRef(false);
   const selected = options.data.templates.find((item) => item.id === id);
   const marketingBlocked = selected?.category === 'MARKETING' && options.data.marketingPolicyRequired;
-  const indices = [
-    ...new Set(
-      [...(selected?.body.matchAll(/\{\{(\d+)\}\}/g) ?? [])].map((match) => Number(match[1])),
-    ),
-  ].sort((a, b) => a - b);
   const fields = options.data.fields ?? {};
-  const resolve = (value: string | undefined) => {
-    const key = /^\{\{([a-z.]+)\}\}$/.exec(value?.trim() ?? '')?.[1];
-    return key ? fields[key]?.trim() : value?.trim();
-  };
-  const preview = selected?.body.replace(
-    /\{\{(\d+)\}\}/g,
-    (token, index) => resolve(values[Number(index)]) || token,
-  );
-  const complete =
-    !!selected && indices.every((index, i) => index === i + 1 && resolve(values[index]));
+  const resolvedBody = value?.bodyParams.map(raw => {
+    const key = /^\{\{\s*([a-z.]+)\s*\}\}$/.exec(raw.trim())?.[1];
+    if (key) return fields[key]?.trim() ?? '';
+    return /\{\{|\}\}/.test(raw) ? '' : raw.trim();
+  }) ?? [];
+  const complete = !!selected && !!value && validTemplateValue(selected, value)
+    && resolvedBody.every(text => !!text && text.length <= 1024);
   async function enableMarketing() {
     if (!canManage || !marketingBlocked || lock.current || !manageHref) return;
     const channelId = /^\/dashboard\/channels\/([0-9a-f-]{36})\/templates$/i.exec(manageHref)?.[1];
@@ -80,7 +73,7 @@ export function InboxTemplateDialog({
     finally { lock.current=false; setBusy(false); }
   }
   async function send() {
-    if (!selected || !review || !complete || !options.data.deliveryEnabled || marketingBlocked || options.loading || !!options.error || lock.current) return;
+    if (!selected || !value || !review || !complete || !options.data.deliveryEnabled || marketingBlocked || options.loading || !!options.error || lock.current) return;
     lock.current = true;
     setBusy(true);
     setError('');
@@ -88,11 +81,7 @@ export function InboxTemplateDialog({
       await api(path + '/messages', {
         method: 'POST',
         body: JSON.stringify({
-          template: {
-            name: selected.name,
-            language: selected.language,
-            bodyParams: indices.map((index) => values[index].trim()),
-          },
+          template: { ...value, bodyParams: value.bodyParams.map(text => text.trim()) },
         }),
       });
       close();
@@ -120,8 +109,8 @@ export function InboxTemplateDialog({
         {!options.loading && !options.error && !options.data.templates.length && (
           <p>
             {t(
-              'لا توجد قوالب نصية معتمدة لهذه القناة.',
-              'No approved text templates for this channel.',
+              'لا توجد قوالب مدعومة ومعتمدة لهذه القناة.',
+              'No supported approved templates for this channel.',
             )}
           </p>
         )}
@@ -135,7 +124,8 @@ export function InboxTemplateDialog({
                 disabled={busy}
                 onChange={(event) => {
                   setId(event.target.value);
-                  setValues({});
+                  const template = options.data.templates.find(item => item.id === event.target.value);
+                  setValue(template ? { name: template.name, language: template.language, bodyParams: [] } : undefined);
                   setReview(false);
                 }}
               >
@@ -147,53 +137,22 @@ export function InboxTemplateDialog({
                 ))}
               </select>
             </label>
-            {indices.map((index) => (
-              <div key={index} className={styles.variableRow}>
-                <label className="field">
-                  {t('متغير', 'Variable')} {index}
-                  <input
-                    maxLength={1024}
-                    disabled={busy}
-                    value={values[index] || ''}
-                    onChange={(event) => {
-                      setValues({ ...values, [index]: event.target.value });
-                      setReview(false);
-                    }}
-                  />
-                </label>
-                <label className="field">
-                  {t('ربط بحقل', 'Bind field')} {index}
-                  <select
-                    disabled={busy}
-                    value={/^\{\{[a-z.]+\}\}$/.test(values[index] ?? '') ? values[index] : ''}
-                    onChange={(event) => {
-                      setValues({ ...values, [index]: event.target.value });
-                      setReview(false);
-                    }}
-                  >
-                    <option value="">{t('قيمة ثابتة', 'Literal value')}</option>
-                    <option value="{{contact.name}}">{t('اسم العميل', 'Contact name')}</option>
-                    <option value="{{order.id}}">{t('رقم الطلب', 'Order ID')}</option>
-                    <option value="{{order.status}}">{t('حالة الطلب', 'Order status')}</option>
-                  </select>
-                </label>
-                {values[index] && !resolve(values[index]) && (
-                  <p role="status">
-                    {t(
-                      'قيمة الحقل غير متاحة لهذه المحادثة.',
-                      'This field is unavailable for this conversation.',
-                    )}
-                  </p>
+            {selected && value && (
+              <>
+                <fieldset disabled={busy} className={styles.templateFields}>
+                  <TemplateParameters definition={selected} value={value} bindings conversationFields={fields}
+                    onChange={next => { setValue(next); setReview(false); }} />
+                </fieldset>
+                {resolvedBody.some((text, index) => !text && !!value.bodyParams[index]?.trim()) && (
+                  <p role="status">{t('قيمة أحد الحقول غير متاحة لهذه المحادثة.', 'A field value is unavailable for this conversation.')}</p>
                 )}
-              </div>
-            ))}
-            {selected && (
-              <div className={styles.preview} aria-label={t('معاينة الرسالة', 'Message preview')}><header><NavIcon name="whatsapp"/>{t('معاينة الرسالة','Message preview')}</header><div className={styles.bubble}>
-                <p dir="auto" className="whitespace-pre-wrap">
-                  {preview}
-                </p>
-                {selected.footer && <small dir="auto">{selected.footer}</small>}</div>
-              </div>
+                <div className={styles.preview} aria-label={t('معاينة الرسالة', 'Message preview')}>
+                  <header><NavIcon name="whatsapp"/>{t('معاينة الرسالة','Message preview')}</header>
+                  <div className={styles.bubble}>
+                    <TemplatePreview definition={selected} value={{ ...value, bodyParams: resolvedBody }} />
+                  </div>
+                </div>
+              </>
             )}
             {marketingBlocked && <div className={styles.warning}><p role="status">{t(
               'القالب معتمد. فعّل التسويق في سياسة إرسال هذه القناة لإرساله.',

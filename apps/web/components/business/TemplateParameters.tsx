@@ -45,7 +45,7 @@ export function validTemplateValue(def: ApprovedTemplate, value: TemplateValue) 
   if (
     h &&
     ['IMAGE', 'VIDEO', 'DOCUMENT'].includes(h.format ?? '') &&
-    (!value.header || value.header.type === 'text' || !/^https:\/\//.test(value.header.url))
+    (!value.header || value.header.type === 'text' || value.header.type !== h.format?.toLowerCase() || !/^https:\/\//.test(value.header.url))
   )
     return false;
   return (def.components?.find((c) => c.type === 'BUTTONS')?.buttons ?? []).every(
@@ -60,11 +60,13 @@ export function TemplateParameters({
   value,
   onChange,
   bindings = false,
+  conversationFields,
 }: {
   definition: ApprovedTemplate;
   value: TemplateValue;
   onChange: (v: TemplateValue) => void;
   bindings?: boolean;
+  conversationFields?: Record<string, string | undefined>;
 }) {
   const { t } = useLocale(),
     h = definition.components?.find((c) => c.type === 'HEADER');
@@ -75,13 +77,13 @@ export function TemplateParameters({
   const [newFieldType, setNewFieldType] = useState<'text' | 'number' | 'date' | 'boolean'>('text');
   const [creatingField, setCreatingField] = useState(false);
   useEffect(() => {
-    if (!bindings) return;
+    if (!bindings || conversationFields) return;
     let mounted = true;
     api<CustomContactField[]>('/crm/fields')
       .then((rows) => { if (mounted) setCustomFields(rows); })
       .catch((error) => { if (mounted) setFieldsError((error as Error).message); });
     return () => { mounted = false; };
-  }, [bindings]);
+  }, [bindings, conversationFields]);
   async function addCustomField() {
     const label = newFieldLabel.trim();
     if (!label || creatingField) return;
@@ -112,8 +114,8 @@ export function TemplateParameters({
   }
   return (
     <div className="stack">
-      <p className="notice whitespace-pre-wrap">{definition.body}</p>
-      {bindings && (
+      {!conversationFields && <p className="notice whitespace-pre-wrap">{definition.body}</p>}
+      {bindings && !conversationFields && (
         <div className="stack">
           <p className="muted">{t('اختر مصدر البيانات من حقول شركتك؛ لا يلزم إدخال قيم كل عميل هنا.', 'Select a source from your company’s fields. No per-recipient values are entered here.')}</p>
           {fieldsError && <p role="alert" className="notice error">{fieldsError}</p>}
@@ -171,7 +173,7 @@ export function TemplateParameters({
                   <option value="">{t('قيمة ثابتة', 'Literal value')}</option>
                   {fields.map(([key, label]) => (
                     <option key={key} value={key}>
-                      {label}
+                      {label}{conversationFields && !conversationFields[key.slice(2, -2)]?.trim() ? t(' (غير متاح)', ' (unavailable)') : ''}
                     </option>
                   ))}
                 </select>
@@ -294,7 +296,7 @@ export function TemplatePreview({
       ) : h?.text ? (
         <strong>{h.text}</strong>
       ) : null}
-      <p>
+      <p dir="auto" className="whitespace-pre-wrap">
         {definition?.body.replace(
           /\{\{(\d+)\}\}/g,
           (m, n) =>

@@ -140,8 +140,7 @@ export class OutboundService implements OnModuleInit, OnModuleDestroy {
                  AND (t.category='UTILITY' OR (t.category='MARKETING' AND EXISTS (
                    SELECT 1 FROM channel_delivery_policy dp WHERE dp.channel_id=cv.channel_id AND dp.marketing_enabled
                  )))
-                 AND t.supported AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(t.components) part
-                   WHERE part->>'type' NOT IN ('BODY','FOOTER'))`,
+                 AND t.supported`,
               [message.conversation_id, message.content.template.name, message.content.template.language],
             )).rows[0];
           const previewDeliveryAllowed =

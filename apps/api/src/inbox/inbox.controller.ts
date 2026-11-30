@@ -460,14 +460,12 @@ export class InboxController {
     await this.assertConversationOwner(req, id);
     return this.db.withTenant(req.user.tenantId, async (c) => {
       const result = await c.query(
-        `SELECT t.id,t.name,t.language,t.body,t.category,
+        `SELECT t.id,t.name,t.language,t.body,t.category,t.status,t.supported,t.components,
           (SELECT part->>'text' FROM jsonb_array_elements(t.components) part WHERE part->>'type'='FOOTER') AS footer
           FROM conversations cv JOIN channels ch ON ch.id=cv.channel_id
           JOIN whatsapp_templates t ON t.channel_id=ch.id
           WHERE cv.id=$1 AND ch.type='whatsapp' AND ch.status='active'
             AND t.status='APPROVED' AND t.supported AND t.tenant_id=cv.tenant_id
-            AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(t.components) part
-              WHERE part->>'type' NOT IN ('BODY','FOOTER'))
           ORDER BY t.name,t.language`,
         [id],
       );
@@ -501,8 +499,7 @@ export class InboxController {
           const result = await c.query(
             `SELECT 1 FROM whatsapp_templates t JOIN conversations cv ON cv.channel_id=t.channel_id
              WHERE cv.id=$1 AND t.name=$2 AND t.language=$3 AND (t.category='UTILITY' OR ($4 AND t.category='MARKETING')) AND t.status='APPROVED'
-               AND t.supported AND NOT EXISTS (SELECT 1 FROM jsonb_array_elements(t.components) part
-                 WHERE part->>'type' NOT IN ('BODY','FOOTER'))`,
+               AND t.supported`,
             [id, template.name, template.language, delivery.marketing],
           );
           return !!result.rowCount;
