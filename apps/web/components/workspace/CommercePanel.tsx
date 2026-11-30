@@ -1,6 +1,6 @@
 'use client';
 import { statusTone } from '../product/status';
-import { Button } from '../product/ProductUI';
+import { FieldInput, FieldSelect, LoadingState, Button } from '../product/ProductUI';
 import { NavIcon } from '../product/NavIcon';
 import { useTransientNotice } from '../product/useTransientNotice';
 import ProductCatalog from './ProductCatalog';
@@ -161,7 +161,7 @@ export default function Commerce({
           <nav className={catalogStyles.appointmentNav} aria-label={t('إدارة المواعيد','Appointment management')}>{([['bookings',t('الحجوزات','Bookings')],['book',t('حجز موعد','Book appointment')],['services',t('الخدمات','Services')]] as const).map(([key,label])=><button key={key} type="button" aria-pressed={appointmentTab===key} onClick={()=>setAppointmentTab(key)}><NavIcon name={key==='bookings'?'list':key==='book'?'calendar':'settings'}/>{label}</button>)}</nav>
           <section className={catalogStyles.appointmentPanel} hidden={appointmentTab!=='services'}>
             <div className={catalogStyles.appointmentToolbar}><h2><NavIcon name="calendar"/>{t('الخدمات الحالية','Existing services')}</h2><Button type="button" variant="primary" aria-expanded={serviceFormOpen} onClick={()=>setServiceFormOpen(v=>!v)}><NavIcon name="plus"/>{serviceFormOpen?t('إخفاء النموذج','Hide form'):t('خدمة جديدة','New service')}</Button></div>
-            {services.loading&&<p role="status">{t('جارٍ التحميل…','Loading…')}</p>}
+            {services.loading&&<LoadingState>{t('جارٍ التحميل…','Loading…')}</LoadingState>}
             {!services.loading&&!services.error&&!services.data.length&&<p className="muted">{t('لم تُضف خدمات بعد','No services yet')}</p>}
             {services.data.map(s=><div key={s.id} className={catalogStyles.serviceRow}><strong><NavIcon name="calendar"/>{s.name}</strong><span><NavIcon name="stopwatch"/>{s.duration_minutes} {t('دقيقة','min')} · {s.timezone}</span><span className="workbench-state" data-active={s.enabled}>{s.enabled?t('مفعّلة','Enabled'):t('متوقفة','Disabled')}</span></div>)}
           </section>
@@ -189,11 +189,11 @@ export default function Commerce({
             <h2><NavIcon name="plus"/>{t('إنشاء خدمة مواعيد', 'Create appointment service')}</h2><div className={catalogStyles.serviceBasics}>
             <label className="field">
               {t('اسم الخدمة', 'Service name')}
-              <input required name="name" maxLength={120} />
+              <FieldInput required name="name" maxLength={120} />
             </label>
             <label className="field">
               {t('المدة بالدقائق', 'Duration in minutes')}
-              <input name="duration" type="number" min={5} max={1440} defaultValue={30} required />
+              <FieldInput name="duration" type="number" min={5} max={1440} defaultValue={30} required />
             </label>
             </div><AppointmentHours />
             <div className={catalogStyles.serviceBasics}><label className="field">
@@ -201,7 +201,7 @@ export default function Commerce({
                 'حساب Calendar اختياري — المزامنة تحتاج أمرًا منفصلًا',
                 'Optional Calendar account — synchronization requires a separate action',
               )}
-              <select name="connection" value={calendarConnection} onChange={e=>setCalendarConnection(e.target.value)}>
+              <FieldSelect name="connection" value={calendarConnection} onChange={e=>setCalendarConnection(e.target.value)}>
                 <option value="">{t('حجز محلي فقط', 'Local booking only')}</option>
                 {connections.data
                   .filter((c) => c.provider === 'google' && c.enabled)
@@ -210,9 +210,9 @@ export default function Commerce({
                       {c.name}
                     </option>
                   ))}
-              </select>
+              </FieldSelect>
             </label>
-            <label hidden={!calendarConnection} className="field">Calendar ID<input name="calendar" defaultValue="primary"/></label></div>
+            <label hidden={!calendarConnection} className="field">Calendar ID<FieldInput name="calendar" defaultValue="primary"/></label></div>
             <Button variant="primary" disabled={busy}><NavIcon name="check"/>{t('حفظ الخدمة', 'Save service')}</Button>
           </form>
           <form hidden={appointmentTab!=='book'}
@@ -241,7 +241,7 @@ export default function Commerce({
             <h2><NavIcon name="calendar"/>{t('فحص وحجز موعد', 'Check and book an appointment')}</h2><div className={catalogStyles.bookingFields}>
             <label className="field">
               {t('الخدمة', 'Service')}
-              <select required name="service">
+              <FieldSelect required name="service">
                 <option value="">{t('اختر', 'Choose')}</option>
                 {services.data
                   .filter((s) => s.enabled)
@@ -250,12 +250,12 @@ export default function Commerce({
                       {s.name} · {s.duration_minutes}m · {s.timezone}
                     </option>
                   ))}
-              </select>
+              </FieldSelect>
             </label>
             <ContactPicker disabled={busy} onSelectionChange={()=>{setResult('');setError('');}}/>
             <label className="field">
               {t('وقت البدء حسب المنطقة الزمنية لجهازك', 'Start time in your device timezone')}
-              <input name="start" type="datetime-local" required />
+              <FieldInput name="start" type="datetime-local" required />
             </label>
             </div> <div className="form-actions">
               <Button  value="preview" disabled={busy}>
@@ -269,8 +269,8 @@ export default function Commerce({
           <section hidden={appointmentTab!=='bookings'} className={catalogStyles.appointmentPanel}>
             <div className={catalogStyles.appointmentToolbar}><h2><NavIcon name="calendar"/>{t('الحجوزات', 'Bookings')}</h2><Button variant="primary" type="button" onClick={()=>setAppointmentTab('book')}><NavIcon name="plus"/>{t('حجز موعد','Book appointment')}</Button></div>
             <div className={catalogStyles.bookingMetrics}>{['all','confirmed','cancelled'].map(key=><button type="button" key={key} data-state={key} aria-pressed={bookingFilter===key} onClick={()=>setBookingFilter(key)}><NavIcon name={key==='all'?'calendar':key==='confirmed'?'circleCheck':'circleClose'}/><span>{key==='all'?t('كل الحجوزات','All bookings'):statusLabel(key)}<strong>{bookings.loading||bookings.error?'—':bookings.data.filter(b=>key==='all'||b.status===key).length}</strong></span></button>)}</div>
-            <input className={catalogStyles.bookingSearch} type="search" aria-label={t('بحث الحجوزات','Search bookings')} placeholder={t('ابحث بالخدمة أو العميل…','Search service or customer…')} value={bookingSearch} onChange={e=>setBookingSearch(e.target.value)}/>
-            {bookings.loading&&<p role="status">{t('جارٍ التحميل…','Loading…')}</p>}
+            <FieldInput className={catalogStyles.bookingSearch} type="search" aria-label={t('بحث الحجوزات','Search bookings')} placeholder={t('ابحث بالخدمة أو العميل…','Search service or customer…')} value={bookingSearch} onChange={e=>setBookingSearch(e.target.value)}/>
+            {bookings.loading&&<LoadingState>{t('جارٍ التحميل…','Loading…')}</LoadingState>}
             {!bookings.loading&&!bookings.error&&bookings.data.length>0&&!bookings.data.some(b=>(bookingFilter==='all'||b.status===bookingFilter)&&[b.service_name,b.contact_name].join(' ').toLowerCase().includes(bookingSearch.trim().toLowerCase()))&&<p>{t('لا توجد حجوزات مطابقة.','No matching bookings.')}</p>}
             {!bookings.loading&&!bookings.error&&!bookings.data.length&&<p className="muted">{t('لا توجد حجوزات مسجلة','No bookings recorded')}</p>}
             {bookings.error && <p role="alert">{bookings.error}</p>}
