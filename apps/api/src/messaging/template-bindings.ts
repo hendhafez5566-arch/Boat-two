@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 
-const paths = ['contact.name', 'company.name', 'channel.name', 'order.id', 'order.status', 'order.total', 'order.currency'] as const;
+const paths = ['contact.name', 'company.name', 'channel.name', 'order.id', 'order.status', 'order.total', 'order.currency', 'booking.id', 'booking.date', 'booking.time', 'booking.service', 'booking.timezone'] as const;
 type StandardBinding = (typeof paths)[number];
 type Binding = StandardBinding | `contact.field:${string}`;
 const TOKEN = /^\{\{\s*([a-z.]+)\s*\}\}$/;
@@ -30,6 +30,7 @@ export async function conversationTemplateFields(
   conversationId: string,
   includeOrder: boolean,
   customKeys: string[] = [],
+  includeBooking = false,
 ) {
   const result = await c.query<{
     name: string;
@@ -87,6 +88,26 @@ export async function conversationTemplateFields(
       }
     }
   }
+  if (includeBooking) {
+    const bookings = await c.query<{id:string; starts_at: Date | string; service_name:string; timezone:string}>(
+      `SELECT a.id,a.starts_at,s.name AS service_name,s.timezone
+        FROM appointments a JOIN appointment_services s ON (a.tenant_id,a.service_id)=(s.tenant_id,s.id)
+        WHERE a.tenant_id=$1 AND a.contact_id=$2 AND a.status='confirmed' AND a.starts_at>=now()
+        ORDER BY a.starts_at,a.id LIMIT 2`, [contact.tenant_id,contact.contact_id]);
+    if (bookings.rows.length === 1) {
+      const booking = bookings.rows[0];
+      const start = new Date(booking.starts_at);
+      try {
+        const parts = new Intl.DateTimeFormat('en-GB', {timeZone: booking.timezone, year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(start);
+        const get = (type:string) => parts.find(part => part.type === type)?.value ?? '';
+        fields['booking.id'] = booking.id;
+        fields['booking.service'] = booking.service_name;
+        fields['booking.timezone'] = booking.timezone;
+        fields['booking.date'] = get('day') + '/' + get('month') + '/' + get('year');
+        fields['booking.time'] = get('hour') + ':' + get('minute');
+      } catch { /* Invalid service timezone: do not guess a customer appointment time. */ }
+    }
+  }
   return fields;
 }
 
@@ -99,6 +120,7 @@ export async function resolveTemplateBody(c: PoolClient, conversationId: string,
     conversationId,
     bindings.some((key) => key?.startsWith('order.')),
     bindings.filter((key): key is Binding => !!key && key.startsWith('contact.field:')).map((key) => key.slice('contact.field:'.length)),
+    bindings.some(key => key?.startsWith('booking.')),
   );
   return values.map((value, index) => {
     const field = bindings[index];
@@ -107,7 +129,7 @@ export async function resolveTemplateBody(c: PoolClient, conversationId: string,
     if (!resolved)
       throw new BadRequestException({
         code: 'TEMPLATE_BINDING_MISSING',
-        message: 'Required template field is missing or the order is ambiguous',
+        message: 'Required template field is missing or the order or appointment is ambiguous',
         field,
       });
     return resolved;
