@@ -14,7 +14,7 @@ import { NavIcon } from '../../../components/product/NavIcon';
 import SubscriberProfile from '../../../components/business/SubscriberProfile';
 import styles from '../../../components/business/subscribers.module.css';
 import { useChannelContext } from '../../../components/product/useChannelContext';
-import { SearchInput, Button, Dialog } from '../../../components/product/ProductUI';
+import { ConfirmDialog, SearchInput, Button, Dialog } from '../../../components/product/ProductUI';
 import { statusLabel } from '../../../components/product/status';
 import { CrmJobs } from '../../../components/business/CrmJobs';
 import { ContactLifecycle } from '../../../components/business/ContactLifecycle';
@@ -136,6 +136,7 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
     [],
   );
   const bulkPending = useRef(false);
+  const [bulkConfirmation,setBulkConfirmation]=useState<{scope:string;names:string[];path:string;ids:string[];run:()=>Promise<void>}|null>(null);
   const [selectedBulkIds, setBulkIds] = useState<string[]>([]);
   const [stage, setStage] = useState('');
   const [quickFilter, setQuickFilter] = useState('');
@@ -304,6 +305,7 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
   }
   useEffect(() => {
     setBulkIds([]);
+    setBulkConfirmation(null);
   }, [contactsPath]);
   const editContact = (contact: Contact) => {
     setEdit(contact.id);
@@ -951,7 +953,8 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                       `تطبيق التعديلات على ${bulkIds.length} عميل محدد في الصفحة ${page}؟`,
                       `Apply changes to ${bulkIds.length} selected customers on page ${page}?`,
                     );
-                    if (!window.confirm(scope + '\n' + bulkContacts.map((contact) => contact.name).join('، '))) return;
+                    setBulkConfirmation({scope,names:bulkContacts.map(contact=>contact.name),path:contactsPath,ids:[...bulkIds],run:async()=>{
+                    if(bulkPending.current)return;
                     bulkPending.current = true;
                     try {
                       await act('/crm/contacts/bulk', {
@@ -987,6 +990,7 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                     } finally {
                       bulkPending.current = false;
                     }
+                    }});
                   }}
                 >
                   <h2>
@@ -1066,6 +1070,15 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                 </form>
               )}
             </Dialog>
+            {bulkConfirmation && <ConfirmDialog open title={t('تأكيد التعديل الجماعي','Confirm bulk edit')} confirmLabel={t('تطبيق التعديلات','Apply changes')} onClose={()=>setBulkConfirmation(null)} onConfirm={()=>{
+              const selected=bulkConfirmation;
+              setBulkConfirmation(null);
+              if(!canSelect||busy||selected.path!==contactsPath||JSON.stringify(selected.ids)!==JSON.stringify(bulkIds))return;
+              void selected.run();
+            }}>
+              <p>{bulkConfirmation.scope}</p>
+              <ul className="product-confirm-list">{bulkConfirmation.names.map((name,i)=><li key={bulkConfirmation.ids[i]}>{name}</li>)}</ul>
+            </ConfirmDialog>}
             <div className={styles.workspace}>
               <section
                 className={styles.subscriberList}
@@ -1118,7 +1131,7 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                     {t('تحديد عملاء الصفحة', 'Select this page')}
                   </label>
                   <span>
-                    {bulkIds.length > 0 ? `${bulkIds.length} ${t('محدد', 'selected')}` : ''}
+                    <span role="status">{bulkIds.length > 0 ? `${bulkIds.length} ${t('محدد', 'selected')}` : ''}</span>
                   </span>
                   {canManage && bulkIds.length > 0 && (
                     <Button  onClick={() => setToolsOpen(true)}>
