@@ -14,7 +14,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import Link from 'next/link';
 import { ConversationDrafts, sameConversationDraft } from '../../../lib/conversation-drafts';
 import { useLocale } from '../../../components/product/locale';
-import { Button, Dialog } from '../../../components/product/ProductUI';
+import { SearchInput, Button, Dialog } from '../../../components/product/ProductUI';
 import { NavIcon } from '../../../components/product/NavIcon';
 import MessageBubble from '../../../components/inbox/MessageBubble';
 import { api, getSession } from '../../../lib/api';
@@ -737,8 +737,7 @@ export default function Inbox() {
                 e.preventDefault();
               }}
             >
-              <input
-                type="search"
+              <SearchInput
                 value={q}
                 onChange={(e) => setQ(e.target.value)}
                 aria-label={t('بحث المحادثات', 'Search conversations')}
@@ -1149,9 +1148,8 @@ export default function Inbox() {
                   </div>
                 </header>
                 {searchMessages && (
-                  <input
+                  <SearchInput
                     className={styles.messageSearch}
-                    type="search"
                     aria-label={t('بحث داخل الرسائل المحملة', 'Search loaded messages')}
                     placeholder={t('بحث داخل الرسائل المحملة…', 'Search loaded messages…')}
                     value={messageSearch}
