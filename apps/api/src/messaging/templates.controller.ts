@@ -1,4 +1,5 @@
 import { carouselFormat, TemplateComponent } from './template-contract';
+import { templateBinding } from './template-bindings';
 import { parseTemplateDraft } from './template-draft';
 import { canManageWhatsAppTemplates, syncWhatsAppTemplates } from './whatsapp-template-sync';
 import {
@@ -437,6 +438,37 @@ export class TemplatesController {
       return row;
     });
   }
+  @Get(':id/parameter-settings')
+  async parameterSettings(@Req() r: AuthedRequest, @Param('channelId', ParseUUIDPipe) channelId: string, @Param('id', ParseUUIDPipe) id: string) {
+    const channel = await this.channel(r, channelId);
+    return this.db.withTenant(r.user.tenantId, async c => {
+      const row = (await c.query('SELECT body,category FROM whatsapp_templates WHERE id=$1 AND channel_id=$2 AND tenant_id=$3', [id,channelId,r.user.tenantId])).rows[0];
+      if (!row) throw new NotFoundException('Template not found');
+      const config = channel.settings?.templateParameters?.[id];
+      return {parameters: row.category !== 'AUTHENTICATION' && config?.body === row.body ? config.parameters : []};
+    });
+  }
+
+  @Patch(':id/parameter-settings')
+  async saveParameterSettings(@Req() r: AuthedRequest, @Param('channelId', ParseUUIDPipe) channelId: string, @Param('id', ParseUUIDPipe) id: string, @Body() input: unknown) {
+    await this.channel(r, channelId);
+    const config = parse(z.object({
+      body:z.string().max(4096),
+      parameters:z.array(z.object({label:z.string().trim().max(80),source:z.string().trim().max(150).refine(v=>!v||!!templateBinding(v),'Invalid data source')}).strict()).max(20),
+    }).strict(),input);
+    return this.db.withTenant(r.user.tenantId, async c => {
+      const row = (await c.query("SELECT body,category FROM whatsapp_templates WHERE id=$1 AND channel_id=$2 AND tenant_id=$3 AND status<>'ARCHIVED' FOR SHARE", [id,channelId,r.user.tenantId])).rows[0];
+      if (!row) throw new NotFoundException('Template not found');
+      if (row.category === 'AUTHENTICATION' || row.body !== config.body || new Set(row.body.match(/\{\{\d+\}\}/g) ?? []).size !== config.parameters.length)
+        throw new ConflictException('Template changed or variable settings are unavailable');
+      const result = await c.query(
+        `UPDATE channels SET settings=COALESCE(settings,'{}'::jsonb)||jsonb_build_object('templateParameters',COALESCE(settings->'templateParameters','{}'::jsonb)||jsonb_build_object($2::text,$3::jsonb))
+         WHERE id=$1 AND tenant_id=$4 AND type='whatsapp'`,[channelId,id,JSON.stringify(config),r.user.tenantId]);
+      if (!result.rowCount) throw new NotFoundException('WhatsApp channel not found');
+      return {parameters:config.parameters};
+    });
+  }
+
   @Patch(':id/organization')
   async organize(
     @Req() r: AuthedRequest,
