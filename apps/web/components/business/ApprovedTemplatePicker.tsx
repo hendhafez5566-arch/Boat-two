@@ -1,4 +1,5 @@
 'use client';
+import { Button } from '../product/ProductUI';
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api';
 import { useLocale } from '../product/locale';
@@ -77,7 +78,7 @@ export function ApprovedTemplatePicker({
         {t(
           'تعذّر تحميل القوالب المعتمدة لهذه القنوات.',
           'Could not load approved templates for these channels.',
-        )} <button type="button" className="btn" onClick={()=>{setResult(undefined);setAttempt(n=>n+1)}}>{t('إعادة المحاولة','Retry')}</button>
+        )} <Button type="button"  onClick={()=>{setResult(undefined);setAttempt(n=>n+1)}}>{t('إعادة المحاولة','Retry')}</Button>
       </p>
     );
   return (
