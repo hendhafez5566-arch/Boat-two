@@ -1,4 +1,5 @@
 'use client';
+import { Button } from '../../../components/product/ProductUI';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../../lib/api';
@@ -390,7 +391,7 @@ export default function ManagerSettings({
           className={error ? styles.settingsError : styles.settingsNotice}
           role={error ? 'alert' : 'status'}
         >
-          {error || notice} {error&&!ready&&<button type="button" className="btn" disabled={loading||busy} onClick={()=>void load()}>{t('إعادة المحاولة','Retry')}</button>}
+          {error || notice} {error&&!ready&&<Button type="button"  disabled={loading||busy} onClick={()=>void load()}>{t('إعادة المحاولة','Retry')}</Button>}
         </p>
       )}
       <nav
@@ -755,20 +756,20 @@ export default function ManagerSettings({
         )}
       </fieldset>
       <div className={styles.settingsActions}>
-        <button
+        <Button
           type="button"
-          className="btn"
+          
           disabled={!canManage || !channelId || dirty || loading || busy || !ready}
           onClick={() => void activateSupported()}
         >
           {t('تفعيل الخيارات المدعومة المحفوظة', 'Activate saved supported options')}
-        </button>
+        </Button>
       </div>
       {dirty && (
         <div className={styles.settingsActions}>
-          <button type="button" className="btn" disabled={busy} onClick={cancel}>
+          <Button type="button"  disabled={busy} onClick={cancel}>
             {t('إلغاء التغييرات', 'Discard changes')}
-          </button>
+          </Button>
         </div>
       )}
     </form>
