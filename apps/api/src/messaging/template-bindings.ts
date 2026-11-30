@@ -96,7 +96,7 @@ export async function conversationTemplateFields(
         ORDER BY a.starts_at,a.id LIMIT 2`, [contact.tenant_id,contact.contact_id]);
     if (bookings.rows.length === 1) {
       const booking = bookings.rows[0];
-      const start = new Date(booking.starts_at);
+      const start = booking.starts_at instanceof Date ? booking.starts_at : new Date(booking.starts_at);
       try {
         const parts = new Intl.DateTimeFormat('en-GB', {timeZone: booking.timezone, year:'numeric',month:'2-digit',day:'2-digit',hour:'2-digit',minute:'2-digit',hourCycle:'h23'}).formatToParts(start);
         const get = (type:string) => parts.find(part => part.type === type)?.value ?? '';
