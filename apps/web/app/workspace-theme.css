@@ -220,3 +220,26 @@ body { font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif; f
 .product-status[data-tone="warning"] {background:var(--warning-soft);color:var(--warning)}
 .product-status[data-tone="danger"] {background:var(--danger-soft);color:var(--danger)}
 .product-status[data-tone="info"] {background:#eaf2ff;color:#2456a6}
+
+
+/* Shared search and data-table controls: preserve specialized canvas and conversation geometry. */
+.bs-shell .product-search-input,.product-dialog .product-search-input {
+  min-width:0;max-width:100%;font:inherit;font-size:14px;line-height:1.5;
+}
+.bs-shell .field > .product-search-input,.product-dialog .field > .product-search-input {
+  width:100%;min-height:40px;padding:8px 12px;border:1px solid var(--line-strong);border-radius:var(--radius-sm);background:var(--surface);color:var(--ink);
+}
+.bs-shell .product-search-input:focus-visible,.product-dialog .product-search-input:focus-visible {
+  outline:2px solid var(--primary);outline-offset:2px;
+}
+.bs-shell .product-table-region {max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-inline:contain}
+.bs-shell .product-table-region:focus-visible {outline:2px solid var(--primary);outline-offset:2px}
+.bs-shell .product-data-table {width:100%;font-size:13px;border-collapse:collapse}
+.bs-shell .product-data-table thead th {background:var(--surface-muted);color:var(--ink-2);font-size:12px;font-weight:650}
+.bs-shell .product-data-table :is(th,td) {padding:8px 12px;border-block-end:1px solid var(--line);text-align:start;vertical-align:middle}
+.bs-shell .product-data-table tbody tr:hover {background:var(--surface-muted)}
+.bs-shell .workbench-tabs > button {min-height:38px}
+.bs-shell .workbench-tabs > button:focus-visible {outline:2px solid var(--primary);outline-offset:2px}
+@media (pointer:coarse) {
+  .bs-shell .workbench-tabs > button,.bs-shell .field > .product-search-input,.product-dialog .field > .product-search-input {min-height:44px}
+}
