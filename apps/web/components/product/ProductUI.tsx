@@ -1,28 +1,29 @@
 'use client';
-import { ButtonHTMLAttributes, ReactNode, useEffect, useRef, useId } from 'react';
+import { ButtonHTMLAttributes, ReactNode, useEffect, useRef, useId, forwardRef } from 'react';
 import { useLocale } from './locale';
 import { NavIcon } from './NavIcon';
-export function Button({
-  busy,
-  children,
-  variant = 'secondary',
-  ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & {
+type ProductButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   busy?: boolean;
-  variant?: 'primary' | 'secondary' | 'danger';
-}) {
+  variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
+  icon?: string;
+};
+
+export const Button = forwardRef<HTMLButtonElement, ProductButtonProps>(function Button({
+  busy, children, variant = 'secondary', icon, className = '', ...props
+}, ref) {
   return (
     <button
       {...props}
+      ref={ref}
       disabled={props.disabled || busy}
-      aria-busy={busy}
-      className={`btn ${variant === 'primary' ? 'btn-primary' : variant === 'danger' ? 'btn-danger' : ''} ${props.className ?? ''}`}
+      aria-busy={busy || props['aria-busy']}
+      className={['btn', variant !== 'secondary' ? 'btn-' + variant : '', className].filter(Boolean).join(' ')}
     >
-      {busy && <span className="spinner" aria-hidden="true" />}
+      {busy ? <span className="spinner" aria-hidden="true" /> : icon ? <NavIcon name={icon} /> : null}
       {children}
     </button>
   );
-}
+});
 export function EmptyState({
   icon = 'inbox',
   title,
@@ -91,9 +92,7 @@ export function Dialog({
     >
       <header>
         <h2 id={heading}>{title}</h2>
-        <button type="button" className="btn dialog-close" aria-label={t('إغلاق', 'Close')} onClick={onClose}>
-          ×
-        </button>
+        <Button type="button" className="dialog-close" aria-label={t('إغلاق', 'Close')} onClick={onClose} icon="close" />
       </header>
       <div className="dialog-body">{children}</div>
     </dialog>
