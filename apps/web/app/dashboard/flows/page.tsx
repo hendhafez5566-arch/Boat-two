@@ -623,8 +623,8 @@ export default function BotManager() {
                   </label>
                   <Button  type="button" disabled={!search&&folder==='*'&&statusFilter==='all'} onClick={()=>{setSearch('');setFolder('*');setStatusFilter('all');}}><NavIcon name="filter"/>{t('مسح الفلاتر','Clear filters')}</Button>
                 </div>
-                <div className={styles.tableScroll}>
-                  <table className={styles.table}>
+                <div className={`${styles.tableScroll} product-table-region`} tabIndex={0} role="region" aria-label={t('جدول التدفقات','Flows table')}>
+                  <table className={`${styles.table} product-data-table`}>
                     <thead>
                       <tr>
                         <th scope="col">#</th>
