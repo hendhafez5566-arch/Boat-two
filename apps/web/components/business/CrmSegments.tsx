@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { api } from '../../lib/api';
 import { useData } from './useData';
 import { useLocale } from '../product/locale';
-import { Button } from '../product/ProductUI';
+import { LoadingState, Button } from '../product/ProductUI';
 import { statusLabel } from '../product/status';
 import { NavIcon } from '../product/NavIcon';
 import styles from './crm-workspace.module.css';
@@ -249,7 +249,7 @@ export function CrmSegments() {
       )}
       <section hidden={segmentTab!=='saved'} aria-label={t('العروض المحفوظة', 'Saved views')} className={styles.savedViews}>
         <h3>{t('العروض المحفوظة', 'Saved views')}</h3>
-        {list.loading && <p role="status">{t('جارٍ تحميل العروض…', 'Loading views…')}</p>}
+        {list.loading && <LoadingState>{t('جارٍ تحميل العروض…', 'Loading views…')}</LoadingState>}
         {!list.loading && !list.error && !list.data.length && (
           <p className={styles.hint}>
             {t(
