@@ -5,7 +5,7 @@ import { api } from '../../../../lib/api';
 import { useData } from '../../../../components/business/useData';
 import { useLocale } from '../../../../components/product/locale';
 import { NavIcon } from '../../../../components/product/NavIcon';
-import { LoadingState, SearchInput, Button, Dialog, EmptyState, Feedback } from '../../../../components/product/ProductUI';
+import { LoadingState, SearchInput, Button, Dialog, EmptyState, Feedback, ConfirmDialog } from '../../../../components/product/ProductUI';
 import styles from './lists.module.css';
 
 type Member = { id: string; name: string; email: string | null; phone: string | null };
@@ -26,6 +26,7 @@ export default function ContactLists() {
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+  const [removeMember,setRemoveMember]=useState<{id:string;listId:string;name:string}|null>(null);
   const selectedList = lists.data.find((list) => list.id === selected);
 
   async function load(id: string) {
@@ -85,12 +86,8 @@ export default function ContactLists() {
     }
   }
 
-  async function change(id: string, remove = false) {
-    if (
-      remove &&
-      !window.confirm(t('إزالة العميل من هذه القائمة؟', 'Remove this customer from this list?'))
-    )
-      return;
+  async function change(id: string, remove = false, confirmed = false) {
+    if(remove&&!confirmed){if(selected&&!mutationLock.current)setRemoveMember({id,listId:selected,name:members.find(member=>member.id===id)?.name??id});return;}
     if(mutationLock.current||!selected)return;mutationLock.current=true;
     setBusy(true);
     setError('');
@@ -117,6 +114,9 @@ export default function ContactLists() {
 
   return (
     <main className={`stack ${styles.page}`}>
+      {removeMember&&<ConfirmDialog open danger title={t('إزالة عضو من القائمة','Remove list member')} confirmLabel={t('إزالة من القائمة','Remove from list')} onClose={()=>setRemoveMember(null)} onConfirm={()=>{const item=removeMember;setRemoveMember(null);if(selected===item.listId&&members.some(member=>member.id===item.id))void change(item.id,true,true);}}>
+        <p>{t('سيتم إزالة العميل من هذه القائمة فقط، دون حذف ملفه.','This removes the customer from this list only, not their profile.')}</p><strong>{removeMember.name}</strong>
+      </ConfirmDialog>}
       <header className="page-heading">
         <div>
           <h1>{t('قوائم العملاء', 'Customer lists')}</h1><p>{t('أنشئ مجموعات ثابتة ونظّم أعضاء كل قائمة','Create fixed audiences and manage their members')}</p>
