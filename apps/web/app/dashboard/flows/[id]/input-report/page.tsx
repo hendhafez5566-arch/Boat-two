@@ -1,4 +1,5 @@
 'use client';
+import { Button, LoadingState, SearchInput } from '../../../../../components/product/ProductUI';
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
@@ -86,8 +87,8 @@ export default function InputFlowReportPage() {
         </Link>
       </header>
 
-      {loading && <p role="status">{t('جارٍ تحميل الإجابات…', 'Loading responses…')}</p>}
-      {error && <p role="alert" className={styles.error}>{error} <button className="btn" disabled={loading} onClick={()=>setAttempt(n=>n+1)}><NavIcon name="refresh" />{t('إعادة المحاولة','Retry')}</button></p>}
+      {loading && <LoadingState>{t('جارٍ تحميل الإجابات…', 'Loading responses…')}</LoadingState>}
+      {error && <p role="alert" className={styles.error}>{error} <Button  disabled={loading} onClick={()=>setAttempt(n=>n+1)}><NavIcon name="refresh" />{t('إعادة المحاولة','Retry')}</Button></p>}
       {report && (
         <section className={styles.report} aria-label={t('تقرير إجابات التدفق', 'Flow response report')}>
           <div className={styles.summary}>
@@ -96,7 +97,7 @@ export default function InputFlowReportPage() {
             <span>{t('حقول محفوظة في CRM', 'Fields saved to CRM')}</span>
             <strong>{report.fields.length}</strong>
           </div>
-          <div className="workbench-toolbar"><label className="field">{t('بحث في جميع الإجابات','Search all responses')}<input type="search" value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}} /></label><label className="field">{t('الحالة','Status')}<select value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}><option value="">{t('كل الحالات','All statuses')}</option>{report.statuses.map(value=><option key={value} value={value}>{statusText(value)}</option>)}</select></label><button className="btn" onClick={()=>{setQuery('');setStatus('');setPage(1);}}>{t('مسح الفلاتر','Clear filters')}</button></div>
+          <div className="workbench-toolbar"><label className="field">{t('بحث في جميع الإجابات','Search all responses')}<SearchInput value={query} onChange={e=>{setQuery(e.target.value);setPage(1);}} /></label><label className="field">{t('الحالة','Status')}<select value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}><option value="">{t('كل الحالات','All statuses')}</option>{report.statuses.map(value=><option key={value} value={value}>{statusText(value)}</option>)}</select></label><Button  onClick={()=>{setQuery('');setStatus('');setPage(1);}}>{t('مسح الفلاتر','Clear filters')}</Button></div>
           <div className={styles.tableWrap} tabIndex={0} role="region" aria-label={t('الإجابات','Responses')}>
             <table>
               <thead>
@@ -141,7 +142,7 @@ export default function InputFlowReportPage() {
               </tbody>
             </table>
           </div>
-          <div className="workbench-toolbar"><small>{filtered.length?t('النتائج','Results')+' '+((current-1)*50+1)+'–'+Math.min(current*50,report.total)+' / '+report.total:t('لا نتائج','No results')}</small><div className="form-actions"><button className="btn" disabled={loading||current===1} onClick={()=>setPage(current-1)}>{t('السابق','Previous')}</button><button className="btn" disabled={loading||current>=pages} onClick={()=>setPage(current+1)}>{t('التالي','Next')}</button></div></div>
+          <div className="workbench-toolbar"><small>{filtered.length?t('النتائج','Results')+' '+((current-1)*50+1)+'–'+Math.min(current*50,report.total)+' / '+report.total:t('لا نتائج','No results')}</small><div className="form-actions"><Button  disabled={loading||current===1} onClick={()=>setPage(current-1)}>{t('السابق','Previous')}</Button><Button  disabled={loading||current>=pages} onClick={()=>setPage(current+1)}>{t('التالي','Next')}</Button></div></div>
         </section>
       )}
     </main>
