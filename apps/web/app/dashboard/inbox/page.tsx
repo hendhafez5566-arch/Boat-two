@@ -14,7 +14,7 @@ import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'rea
 import Link from 'next/link';
 import { ConversationDrafts, sameConversationDraft } from '../../../lib/conversation-drafts';
 import { useLocale } from '../../../components/product/locale';
-import { Dialog } from '../../../components/product/ProductUI';
+import { Button, Dialog } from '../../../components/product/ProductUI';
 import { NavIcon } from '../../../components/product/NavIcon';
 import MessageBubble from '../../../components/inbox/MessageBubble';
 import { api, getSession } from '../../../lib/api';
@@ -714,7 +714,7 @@ export default function Inbox() {
       <div className={styles.body}>
         {(offline||syncError||listError||countsError||metadataErrors.length>0||snapshot?.connected===false)&&<div role="status" className="notice" style={{padding:'6px 10px',fontSize:12}}>
           {offline?t('لا يوجد اتصال بالإنترنت. احتفظ بالمسودة وحاول بعد عودة الاتصال.','Offline. Keep your draft and retry when connected.'):syncError||listError||countsError?t('قد تكون المحادثات أو العدادات غير محدثة.','Conversations or counters may be out of date.'):metadataErrors.length?t('تعذر تحميل بعض بيانات صندوق الوارد.','Some inbox data could not be loaded.'):t('الاتصال اللحظي غير متاح؛ يجري التحديث الدوري.','Live connection unavailable; periodic refresh is active.')}
-          {!offline&&<button type="button" className="btn" onClick={()=>{void loadMetadata();syncNow.current();}}>{t('إعادة المحاولة','Retry sync')}</button>}
+          {!offline&&<Button type="button"  onClick={()=>{void loadMetadata();syncNow.current();}}>{t('إعادة المحاولة','Retry sync')}</Button>}
         </div>}
         {error && (
           <p role="alert" className="bg-red-50 px-4 py-2 text-red-700">
@@ -909,8 +909,8 @@ export default function Inbox() {
                           'No conversations match these filters.',
                         )}
                       </p>
-                      <button
-                        className="btn"
+                      <Button
+                        
                         onClick={() => {
                           setQ('');
                           setFilters(EMPTY_INBOX_FILTERS);
@@ -919,10 +919,10 @@ export default function Inbox() {
                         }}
                       >
                         {t('مسح البحث والفلاتر', 'Clear search and filters')}
-                      </button>
+                      </Button>
                       {Number(counts.closed) > 0 && (
-                        <button
-                          className="btn"
+                        <Button
+                          
                           onClick={() => {
                             setQ('');
                             setChannelId('');
@@ -930,7 +930,7 @@ export default function Inbox() {
                           }}
                         >
                           {t('عرض المحادثات المغلقة', 'View closed conversations')}
-                        </button>
+                        </Button>
                       )}
                     </div>
                   ) : (
@@ -1235,9 +1235,9 @@ export default function Inbox() {
                     </button>
                   </div>
                   {!internal && selId && (
-                    <button type="button" className="btn" onClick={() => setQuoteConversation(selId)}>
+                    <Button type="button"  onClick={() => setQuoteConversation(selId)}>
                       <NavIcon name="commerce" />{t('عرض سعر من الكتالوج', 'Catalog quote')}
-                    </button>
+                    </Button>
                   )}
                   {quoteConversation && quoteConversation === selId && (
                     <InboxQuoteDialog key={quoteConversation} conversationId={quoteConversation} customer={title(detail)}
@@ -1251,9 +1251,9 @@ export default function Inbox() {
                     />
                   )}
                   {!internal && !detail.blocked && detail.channel_type === 'whatsapp' && selId && (
-                    <button type="button" className="btn" onClick={() => setTemplateConversation(selId)}>
+                    <Button type="button"  onClick={() => setTemplateConversation(selId)}>
                       <NavIcon name="whatsapp"/>{t('قالب واتساب', 'WhatsApp template')}
-                    </button>
+                    </Button>
                   )}
                   {templateConversation && templateConversation === selId && (
                     <InboxTemplateDialog key={selId} conversationId={selId}
