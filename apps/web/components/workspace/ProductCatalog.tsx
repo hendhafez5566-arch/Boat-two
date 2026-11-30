@@ -2,7 +2,7 @@
 import { CheckoutEditor, checkoutEnabled, defaultCheckout, type CheckoutConfig } from './CheckoutEditor';
 import { DisclosureSummary } from '../product/DisclosureSummary';
 import { NavIcon } from '../product/NavIcon';
-import { FieldInput, FieldSelect, LoadingState, SearchInput, Button, Dialog } from '../product/ProductUI';
+import { FieldTextarea, FieldInput, FieldSelect, LoadingState, SearchInput, Button, Dialog } from '../product/ProductUI';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { api } from '../../lib/api';
 import { productDecimal, productMinorUnits, productPrice } from '../../lib/product-money';
@@ -1076,7 +1076,7 @@ export default function ProductCatalog({ navigation }: { navigation?: ReactNode 
                 </div>
                 <label className="field">
                   {t('وصف المنتج (اختياري)', 'Description (optional)')}
-                  <textarea
+                  <FieldTextarea
                     name="description"
                     rows={3}
                     maxLength={1000}
