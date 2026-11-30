@@ -1,5 +1,5 @@
 'use client';
-import { ButtonHTMLAttributes, ReactNode, useEffect, useRef, useId, forwardRef } from 'react';
+import { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, useEffect, useRef, useId, forwardRef } from 'react';
 import { useLocale } from './locale';
 import { NavIcon } from './NavIcon';
 type ProductButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
@@ -23,6 +23,10 @@ export const Button = forwardRef<HTMLButtonElement, ProductButtonProps>(function
       {children}
     </button>
   );
+});
+/** Keep native search input semantics and existing change/submit handlers. */
+export const SearchInput = forwardRef<HTMLInputElement, Omit<InputHTMLAttributes<HTMLInputElement>, 'type'>>(function SearchInput({className='',...props}, ref) {
+  return <input {...props} ref={ref} type="search" className={['product-search-input',className].filter(Boolean).join(' ')} />;
 });
 export function EmptyState({
   icon = 'inbox',
