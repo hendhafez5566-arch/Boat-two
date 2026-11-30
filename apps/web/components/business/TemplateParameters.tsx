@@ -54,7 +54,7 @@ export function validTemplateValue(def: ApprovedTemplate, value: TemplateValue) 
   if (def.category === 'AUTHENTICATION')
     return value.bodyParams.length === 1 && /^[a-zA-Z0-9]{1,15}$/.test(value.bodyParams[0]) &&
       !value.header && !value.products && !value.productCarousel && !value.mediaCarousel && !value.buttonParams?.length;
-  if (value.bodyParams.some((v) => /\{\{|\}\}/.test(v) && !/^\{\{\s*(?:(?:contact|company|channel)\.name|order\.(?:id|status|total|currency)|contact\.field:[a-z][a-z0-9_]{0,99})\s*\}\}$/.test(v.trim())))
+  if (value.bodyParams.some((v) => /\{\{|\}\}/.test(v) && !/^\{\{\s*(?:(?:contact|company|channel)\.name|order\.(?:id|status|total|currency)|booking\.(?:id|date|time|service|timezone)|contact\.field:[a-z][a-z0-9_]{0,99})\s*\}\}$/.test(v.trim())))
     return false;
   if (count(def.body) !== value.bodyParams.length || value.bodyParams.some((v) => !v.trim()))
     return false;
@@ -109,6 +109,7 @@ export function TemplateParameters({
   bindings = false,
   conversationFields,
   conversationCustomFields,
+  parameterLabels,
 }: {
   definition: ApprovedTemplate;
   value: TemplateValue;
@@ -116,6 +117,7 @@ export function TemplateParameters({
   bindings?: boolean;
   conversationFields?: Record<string, string | undefined>;
   conversationCustomFields?: Pick<CustomContactField, 'key' | 'label'>[];
+  parameterLabels?: string[];
 }) {
   const { t } = useLocale(),
     h = definition.components?.find((c) => c.type === 'HEADER');
@@ -216,6 +218,13 @@ export function TemplateParameters({
           ],
           ['{{order.total}}', t('إجمالي الطلب', 'Order total')],
           ['{{order.currency}}', t('عملة الطلب', 'Order currency')],
+          ...(conversationFields ? [
+            ['{{booking.id}}', t('رقم الحجز القادم', 'Upcoming booking ID')],
+            ['{{booking.date}}', t('تاريخ الحجز القادم', 'Upcoming booking date')],
+            ['{{booking.time}}', t('ساعة الحجز القادم', 'Upcoming booking time')],
+            ['{{booking.service}}', t('الخدمة المحجوزة', 'Booked service')],
+            ['{{booking.timezone}}', t('المنطقة الزمنية للحجز', 'Booking timezone')],
+          ] : []),
           ...(conversationCustomFields ?? customFields).filter((f) => /^[a-z][a-z0-9_]{0,99}$/.test(f.key)).map((f) => [
             `{{contact.field:${f.key}}}`,
             f.label,
@@ -231,11 +240,12 @@ export function TemplateParameters({
         return (
           <div className="stack" key={index}>
             <label className="field">
-              {authentication ? t('رمز التحقق', 'Verification code') : t('قيمة المتغير', 'Variable value') + ' ' + (index + 1)}
+              {authentication ? t('رمز التحقق', 'Verification code') : (parameterLabels?.[index]?.trim() || (t('قيمة المتغير', 'Variable value') + ' ' + (index + 1)))}
               {!currentBinding ? <input value={raw} maxLength={authentication ? 15 : 1024}
                 onChange={event => update(event.target.value)} /> :
                 <input readOnly value={conversationFields ? (conversationFields[currentBinding.slice(2,-2)] ?? '') : (fields.find(([key]) => key === currentBinding)?.[1] ?? '')}
                   placeholder={t('لا توجد قيمة لهذا العميل', 'No value for this contact')} />}
+              {currentBinding && conversationFields && <button type="button" className="btn" onClick={() => update(conversationFields[currentBinding.slice(2,-2)] ?? '')}>{t('تعديل القيمة يدويًا','Edit value manually')}</button>}
               {!authentication && <small className="muted" dir="auto">{definition.body.split(/\{\{\d+\}\}/)[index]?.trim().slice(-70)} { '{{' + (index + 1) + '}}' } {definition.body.split(/\{\{\d+\}\}/)[index+1]?.trim().slice(0,70)}</small>}
             </label>
             {bindings && (
@@ -445,6 +455,11 @@ export function TemplatePreview({
                 '{{order.status}}': t('[حالة الطلب]', '[Order status]'),
                 '{{order.total}}': t('[إجمالي الطلب]', '[Order total]'),
                 '{{order.currency}}': t('[عملة الطلب]', '[Order currency]'),
+                '{{booking.id}}': t('[رقم الحجز]', '[Booking ID]'),
+                '{{booking.date}}': t('[تاريخ الحجز]', '[Booking date]'),
+                '{{booking.time}}': t('[ساعة الحجز]', '[Booking time]'),
+                '{{booking.service}}': t('[الخدمة]', '[Service]'),
+                '{{booking.timezone}}': t('[المنطقة الزمنية]', '[Timezone]'),
               }) as Record<string, string>
             )[value.bodyParams[Number(n) - 1]] ||
             (/^\{\{contact\.field:[a-z][a-z0-9_]{0,99}\}\}$/.test(value.bodyParams[Number(n) - 1] ?? '')
