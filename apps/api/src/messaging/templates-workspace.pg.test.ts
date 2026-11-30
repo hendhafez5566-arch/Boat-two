@@ -46,7 +46,7 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     const schema = readFileSync(resolve(__dirname, '../database/migrations', name), 'utf8');
     await pg.exec(name.startsWith('011') ? schema.split('ALTER TABLE domain_events')[0] : schema);
   }
-  await pg.exec(`CREATE TABLE messages(tenant_id uuid, channel_id uuid, direction text, is_internal boolean, content jsonb, status text, created_at timestamptz DEFAULT now());
+  await pg.exec(`CREATE TABLE messages(tenant_id uuid, channel_id uuid, direction text, is_internal boolean, content jsonb, status text, error text, created_at timestamptz DEFAULT now());
     ALTER TABLE messages ENABLE ROW LEVEL SECURITY;
     CREATE POLICY messages_isolated ON messages USING (tenant_id = current_setting('app.tenant_id', true)::uuid);
     GRANT SELECT ON messages TO app_user;
@@ -194,6 +194,11 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     await assert.rejects(controller.references(other, foreign, first.id), /template not found/i);
     const usage = await controller.usage(owner, channel, first.id, '30');
     assert.equal(usage.rows.length, 1);
+    assert.deepEqual(usage.failures, [{ reason: 'UNKNOWN', count: 1 }]);
+    await pg.exec("UPDATE messages SET error='private provider detail' WHERE status='failed'");
+    assert.deepEqual((await controller.usage(owner, channel, first.id, '30')).failures, [{ reason: 'OTHER', count: 1 }]);
+    await pg.exec("UPDATE messages SET error='TEMPLATE_DEFINITION_INVALID' WHERE status='failed'");
+    assert.deepEqual((await controller.usage(owner, channel, first.id, '30')).failures, [{ reason: 'TEMPLATE_DEFINITION_INVALID', count: 1 }]);
     assert.deepEqual({ ...usage.rows[0], day: undefined },
       { day: undefined, total: 2, queued: 0, sent: 1, delivered: 1, read: 1, failed: 1 });
     await assert.rejects(controller.usage(other, foreign, first.id, '30'), /template not found/i);

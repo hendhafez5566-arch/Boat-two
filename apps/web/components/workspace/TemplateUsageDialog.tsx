@@ -8,6 +8,7 @@ import { useLocale } from '../product/locale';
 import styles from './templates-center.module.css';
 
 const metrics = ['total', 'queued', 'sent', 'delivered', 'read', 'failed'] as const;
+type FailureRow = { reason: string; count: number };
 type UsageRow = { day: string } & Record<(typeof metrics)[number], number>;
 
 export function TemplateUsageDialog({ name, path, onClose }: {
@@ -18,11 +19,21 @@ export function TemplateUsageDialog({ name, path, onClose }: {
   const { t } = useLocale();
   const [days, setDays] = useState(30);
   const query = path + '?days=' + days;
-  const report = useData<{ days: number; rows: UsageRow[] }>(query, { days, rows: [] });
+  const report = useData<{ days: number; rows: UsageRow[]; failures?: FailureRow[] }>(query, { days, rows: [] });
   const ready = report.loadedPath === query && !report.loading && !report.error;
   const labels = [t('الإجمالي', 'Total'), t('بالانتظار', 'Queued'), t('أُرسلت', 'Sent'),
     t('تم التسليم', 'Delivered'), t('تمت القراءة', 'Read'), t('فشلت', 'Failed')];
   const dayLabel = t('اليوم (UTC)', 'Day (UTC)');
+
+  const failures = report.data.failures ?? [];
+  const reasonLabel = (reason: string) => ({
+    WINDOW_EXPIRED: t('انتهت نافذة المراسلة', 'Messaging window expired'),
+    TEMPLATE_DEFINITION_INVALID: t('تغيّر القالب أو قيمه غير صالحة', 'Template changed or parameters are invalid'),
+    MARKETING_PERMISSION_REVOKED: t('أُلغي إذن الرسائل التسويقية', 'Marketing permission revoked'),
+    UNKNOWN: t('السبب غير مسجل', 'Reason unavailable'),
+  } as Record<string, string>)[reason] ?? t('أسباب أخرى', 'Other reasons');
+  const reasonColumn = t('سبب الفشل', 'Failure reason');
+  const countColumn = t('عدد الرسائل', 'Message count');
 
   return <Dialog open title={t('سجل استخدام القالب', 'Template usage history')} onClose={onClose}>
     <div className="stack">
@@ -54,6 +65,18 @@ export function TemplateUsageDialog({ name, path, onClose }: {
           </tr>)}</tbody>
         </table>
       </div>}
+      {ready && failures.length > 0 && <section className="stack" aria-label={t('أسباب فشل الإرسال', 'Delivery failure reasons')}>
+        <h3>{t('أسباب فشل الإرسال', 'Delivery failure reasons')}</h3>
+        <div className={styles.usageTable}><table>
+          <thead><tr><th scope="col">{reasonColumn}</th><th scope="col">{countColumn}</th></tr></thead>
+          <tbody>{failures.map(row => <tr key={row.reason}>
+            <th scope="row">{reasonLabel(row.reason)}</th><td>{row.count}</td>
+          </tr>)}</tbody>
+        </table></div>
+        <div><Button onClick={() => download(`template-failures-${days}d.csv`,
+          exportCsv(failures.map(row => ({ [reasonColumn]: reasonLabel(row.reason), [countColumn]: row.count })),
+            [reasonColumn, countColumn]))}>{t('تصدير أسباب الفشل', 'Export failure reasons')}</Button></div>
+      </section>}
       <small>{t('الإرسال يشمل المسلّم والمقروء، والتسليم يشمل المقروء.',
         'Sent includes delivered and read. Delivered includes read.')}</small>
     </div>

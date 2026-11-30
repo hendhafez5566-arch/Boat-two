@@ -186,15 +186,27 @@ export class TemplatesController {
       )).rows[0];
       if (!template) throw new NotFoundException('Template not found');
       const result = await c.query(
-        `SELECT (created_at AT TIME ZONE 'UTC')::date::text AS day, ${templateDeliveryCounts}
-         FROM messages
-         WHERE tenant_id=$1 AND channel_id=$2 AND direction='out' AND NOT is_internal
-           AND content->'template'->>'name'=$3 AND content->'template'->>'language'=$4
-           AND created_at >= now()-($5::int * interval '1 day')
-         GROUP BY 1 ORDER BY 1 DESC`,
+        `WITH selected AS (
+           SELECT created_at,status,error FROM messages
+           WHERE tenant_id=$1 AND channel_id=$2 AND direction='out' AND NOT is_internal
+             AND content->'template'->>'name'=$3 AND content->'template'->>'language'=$4
+             AND created_at >= now()-($5::int * interval '1 day')
+         ), daily AS (
+           SELECT (created_at AT TIME ZONE 'UTC')::date::text AS day, ${templateDeliveryCounts}
+           FROM selected GROUP BY 1
+         ), failures AS (
+           SELECT CASE
+             WHEN error IN ('WINDOW_EXPIRED','TEMPLATE_DEFINITION_INVALID','MARKETING_PERMISSION_REVOKED') THEN error
+             WHEN NULLIF(btrim(error),'') IS NULL THEN 'UNKNOWN'
+             ELSE 'OTHER'
+           END AS reason, count(*)::int AS count
+           FROM selected WHERE status='failed' GROUP BY 1
+         )
+         SELECT COALESCE((SELECT jsonb_agg(daily ORDER BY day DESC) FROM daily),'[]') AS rows,
+                COALESCE((SELECT jsonb_agg(failures ORDER BY count DESC,reason) FROM failures),'[]') AS failures`,
         [r.user.tenantId, channelId, template.name, template.language, days],
       );
-      return { days, rows: result.rows };
+      return { days, ...result.rows[0] };
     });
   }
   @Get('analytics') async analytics(
