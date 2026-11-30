@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 'use client';
+import { Button } from '../product/ProductUI';
 import { DisclosureSummary } from '../product/DisclosureSummary';
 import { ApprovedTemplatePicker } from '../business/ApprovedTemplatePicker';
 import { SavedTextPicker } from '../business/SavedTextPicker';
@@ -328,7 +329,7 @@ function SequenceWorkspace({
       </div>
       {dirty&&<p className="notice" role="status">{t('تغييرات غير محفوظة — احفظ قبل تغيير الحالة.','Unsaved changes — save before changing status.')}</p>}
       {statsLoading&&cur.id&&<p role="status">{t('جارٍ تحميل الإحصائيات…','Loading statistics…')}</p>}
-      {statsError&&cur.id&&<p role="alert" className="notice error">{statsError} <button className="btn" onClick={()=>setStatsAttempt(n=>n+1)}>{t('إعادة المحاولة','Retry')}</button></p>}
+      {statsError&&cur.id&&<p role="alert" className="notice error">{statsError} <Button  onClick={()=>setStatsAttempt(n=>n+1)}>{t('إعادة المحاولة','Retry')}</Button></p>}
       {msg && (
         <p className={success?'sq-msg notice':'sq-msg notice error'} role={success?'status':'alert'}>
           {msg}
