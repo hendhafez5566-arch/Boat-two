@@ -1,4 +1,5 @@
 'use client';
+import { Button, Feedback } from '../product/ProductUI';
 import product from './crm-product.module.css';
 import { DisclosureSummary } from '../product/DisclosureSummary';
 
@@ -295,30 +296,30 @@ export function CrmIntelligence({ report = false }: { report?: boolean }) {
             />
           </>
         )}
-        <button
-          className="btn"
+        <Button
+          
           disabled={r?.role==='agent'||data.loading}
           aria-pressed={mine || r?.role === 'agent'}
           onClick={() => setMine(!mine)}
         >
           <NavIcon name="user" />
           {mine || r?.role === 'agent' ? t('عملي فقط', 'My work') : t('الفريق كله', 'All team')}
-        </button>
-        <button className="btn" disabled={data.loading||!validRange} onClick={() => void data.reload()}>
+        </Button>
+        <Button  disabled={data.loading||!validRange} onClick={() => void data.reload()}>
           <NavIcon name="refresh" />
           {t('تحديث', 'Refresh')}
-        </button>
+        </Button>
         {report && (
-          <button className="btn" disabled={!r || data.loading} onClick={exportReport}>
+          <Button  disabled={!r || data.loading} onClick={exportReport}>
             <NavIcon name="export" />
             {t('تصدير CSV', 'Export CSV')}
-          </button>
+          </Button>
         )}
       </div>
-      {!validRange && <p className="notice error" role="alert">{t('حدد تاريخ بداية ونهاية صالحين.','Choose a valid start and end date.')}</p>}
+      {!validRange && <Feedback error>{t('حدد تاريخ بداية ونهاية صالحين.','Choose a valid start and end date.')}</Feedback>}
       {data.error && validRange && (
         <p className="notice error" role="alert">
-          {data.error} <button className="btn" disabled={data.loading} onClick={()=>void data.reload()}>{t('إعادة المحاولة','Retry')}</button>
+          {data.error} <Button  disabled={data.loading} onClick={()=>void data.reload()}>{t('إعادة المحاولة','Retry')}</Button>
         </p>
       )}
       {data.loading && (
@@ -343,7 +344,7 @@ export function CrmIntelligence({ report = false }: { report?: boolean }) {
             : {r.conversations.needs_reply}
           </Link>
           <nav className={product.sectionLinks} aria-label={t('أقسام التقرير','Report sections')}>
-            {[['overview',t('نظرة عامة','Overview'),'reports'],['growth',t('نمو العملاء والمبيعات','Customer growth & sales'),'coins'],['attention',t('المتابعات والمصادر','Follow-ups & sources'),'calendar'],...(report?[['team',t('أداء الفريق','Team performance'),'team']]:[])].map(([key,label,icon])=><button type="button" className="btn" key={key} aria-pressed={reportTab===key} onClick={()=>setReportTab(key)}><NavIcon name={icon}/>{label}</button>)}
+            {[['overview',t('نظرة عامة','Overview'),'reports'],['growth',t('نمو العملاء والمبيعات','Customer growth & sales'),'coins'],['attention',t('المتابعات والمصادر','Follow-ups & sources'),'calendar'],...(report?[['team',t('أداء الفريق','Team performance'),'team']]:[])].map(([key,label,icon])=><Button type="button"  key={key} aria-pressed={reportTab===key} onClick={()=>setReportTab(key)}><NavIcon name={icon}/>{label}</Button>)}
           </nav>
           <div id="crm-metrics" className={styles.metrics} hidden={reportTab!=='overview'}>
             {metrics.map((m) => (
