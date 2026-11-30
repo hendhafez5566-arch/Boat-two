@@ -42,3 +42,19 @@
   border-radius: 8px;
   overflow-wrap: anywhere;
 }
+
+
+/* Templates center: one compact heading and one account/view toolbar. */
+.center{display:grid;gap:10px;min-width:0;align-content:start}
+.centerHeading{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;min-width:0}
+.centerHeading :global(.workspace-heading){margin:0;padding:0;min-width:0}
+.sectionSwitch,.viewSwitch{display:flex;flex-wrap:wrap;align-items:center;gap:4px;min-width:0}
+.sectionSwitch :global(.btn),.viewSwitch :global(.btn){min-height:36px;white-space:normal;text-align:start}
+.sectionSwitch button[aria-pressed=true],.viewSwitch button[aria-pressed=true]{background:var(--primary-soft);border-color:var(--primary-line);color:var(--primary-deep);font-weight:700}
+.accountToolbar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface);min-width:0}
+.accountControl{display:flex;align-items:center;gap:8px;min-width:0;flex:0 1 340px}
+.accountControl>svg{width:19px;height:19px;flex:none;color:var(--primary)}
+.accountControl>label{font-size:13px;font-weight:650;white-space:nowrap}
+.accountControl>select{min-width:0;width:100%;min-height:36px;font-size:13px}
+.accountHint{margin:0;color:var(--muted);font-size:13px}
+@media(max-width:700px){.center{gap:8px}.centerHeading{gap:8px}.sectionSwitch{width:100%}.sectionSwitch>button,.viewSwitch>button{flex:1 1 auto;justify-content:center}.accountControl{flex:1 1 100%}.viewSwitch{width:100%}.accountToolbar{padding:8px}.accountControl>select,.sectionSwitch>button,.viewSwitch>button{min-height:44px}}
