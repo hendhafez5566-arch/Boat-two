@@ -1,4 +1,5 @@
 'use client';
+import { Button } from '../../../../components/product/ProductUI';
 import { statusLabel } from '../../../../components/product/status';
 import { useState } from 'react';
 import { api } from '../../../../lib/api';
@@ -179,11 +180,11 @@ export default function WorkPage() {
       )}
       {message && <p className="notice">{message}</p>}
       <div className="form-actions">
-        <button className="btn" onClick={() => data.reload()}>
+        <Button  onClick={() => data.reload()}>
           {t('تحديث', 'Refresh')}
-        </button>
-        <button
-          className="btn"
+        </Button>
+        <Button
+          
           disabled={busy}
           onClick={() =>
             void run(async () => {
@@ -212,7 +213,7 @@ export default function WorkPage() {
           }
         >
           {t('تصدير النتائج CSV', 'Export filtered CSV')}
-        </button>
+        </Button>
         <span>
           {data.data.total} {t('نتيجة', 'records')}
         </span>
@@ -242,9 +243,9 @@ export default function WorkPage() {
                     : new Date(row.due_at!).toLocaleString()}
                 </td>
                 <td>
-                  <button className="btn" onClick={() => setEdit(row)}>
+                  <Button  onClick={() => setEdit(row)}>
                     {t('تعديل', 'Edit')}
-                  </button>
+                  </Button>
                 </td>
               </tr>
             ))}
@@ -259,17 +260,17 @@ export default function WorkPage() {
         )}
       </section>
       <div className="form-actions">
-        <button className="btn" disabled={page === 1} onClick={() => setPage(page - 1)}>
+        <Button  disabled={page === 1} onClick={() => setPage(page - 1)}>
           {t('السابق', 'Previous')}
-        </button>
+        </Button>
         <span>{page}</span>
-        <button
-          className="btn"
+        <Button
+          
           disabled={page * 25 >= data.data.total}
           onClick={() => setPage(page + 1)}
         >
           {t('التالي', 'Next')}
-        </button>
+        </Button>
       </div>
       {edit && (
         <form
@@ -365,12 +366,12 @@ export default function WorkPage() {
             </label>
           )}
           <div className="form-actions">
-            <button className="btn btn-primary" disabled={busy}>
+            <Button variant="primary" disabled={busy}>
               {t('حفظ', 'Save')}
-            </button>
-            <button className="btn" type="button" onClick={() => setEdit(null)}>
+            </Button>
+            <Button  type="button" onClick={() => setEdit(null)}>
               {t('إغلاق', 'Close')}
-            </button>
+            </Button>
           </div>
         </form>
       )}
