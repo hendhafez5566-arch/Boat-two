@@ -2,7 +2,7 @@
 import { statusTone } from '../product/status';
 import { OrderWorkflowProgress, OrderWorkflowSettings, WorkflowWorkspace } from './OrderWorkflow';
 import { QuoteDetails } from '../inbox/InboxQuoteDialog';
-import { Button, Dialog } from '../product/ProductUI';
+import { SearchInput, Button, Dialog } from '../product/ProductUI';
 import { useEffect, useRef, useState } from 'react';
 import { NavIcon } from '../product/NavIcon';
 import { useTransientNotice } from '../product/useTransientNotice';
@@ -393,7 +393,7 @@ export default function CommerceOrders({ origin, orderId }: { origin?: Origin; o
     </div>}
     {!origin && <div className={styles.filters}>
       <label><NavIcon name="search"/> {t('بحث في الطلبات', 'Search orders')}
-        <input type="search" value={orderQuery} maxLength={120} placeholder={t('العميل أو المنتج أو رقم الطلب', 'Customer, product or order ID')}
+        <SearchInput value={orderQuery} maxLength={120} placeholder={t('العميل أو المنتج أو رقم الطلب', 'Customer, product or order ID')}
           onChange={(e) => { setOrderQuery(e.target.value); setSelectedId(null); setPage(1); }}/>
       </label>
       <label>{t('الحالة', 'Status')} <select value={orderStatus} onChange={(e) => { setOrderStatus(e.target.value); setSelectedId(null); setPage(1); }}>
