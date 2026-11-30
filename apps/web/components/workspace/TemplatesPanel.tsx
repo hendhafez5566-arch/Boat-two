@@ -1,4 +1,5 @@
 'use client';
+import { statusTone } from '../product/status';
 import { useTransientNotice } from '../product/useTransientNotice';
 import { NavIcon } from '../product/NavIcon';
 import { useRef, useState } from 'react';
@@ -469,7 +470,7 @@ export default function Templates({
       <div className={styles.list}>
         {visible.slice((currentPage - 1) * 12, currentPage * 12).map((x) => (
           <section className={styles.template} key={x.id}>
-            <div className={styles.cardHeading}><h2><bdi>{x.name}</bdi></h2><span className={styles.state} data-status={x.status}><NavIcon name={x.status==='APPROVED'?'circleCheck':x.status==='REJECTED'?'circleClose':x.status==='DRAFT'?'edit':'stopwatch'}/>{label(x.status)}</span></div>
+            <div className={styles.cardHeading}><h2><bdi>{x.name}</bdi></h2><span className="product-status" data-tone={statusTone(x.status)}><NavIcon name={x.status==='APPROVED'?'circleCheck':x.status==='REJECTED'?'circleClose':x.status==='DRAFT'?'edit':'stopwatch'}/>{label(x.status)}</span></div>
             {x.error && x.status !== 'REJECTED' && (
               <p className="notice" role="status">
                 {t(
