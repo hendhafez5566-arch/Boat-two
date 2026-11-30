@@ -7,7 +7,7 @@ import { useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { TemplateParameters, TemplatePreview, validTemplateValue, type ApprovedTemplate, type TemplateValue } from '../business/TemplateParameters';
 import { useData } from '../business/useData';
-import { Dialog } from '../product/ProductUI';
+import { Button, Dialog } from '../product/ProductUI';
 import { useLocale } from '../product/locale';
 
 type ReplyTemplate = ApprovedTemplate & { id: string; category: string; parameter_settings?: {label:string;source:string}[] | null };
@@ -165,32 +165,32 @@ export function InboxTemplateDialog({
             {marketingBlocked && <div className={styles.warning}><p role="status">{t(
               'القالب معتمد. فعّل التسويق في سياسة إرسال هذه القناة لإرساله.',
               'This template is approved. Enable marketing in this channel’s delivery policy to send it.',
-            )}</p>{canManage ? <div className="form-actions"><button type="button" className="btn btn-primary" disabled={busy || options.loading} onClick={()=>void enableMarketing()}>{busy?t('جارٍ الحفظ…','Saving…'):t('تفعيل التسويق لهذه القناة','Enable marketing for this channel')}</button><Link className="btn" href="/dashboard/delivery">{t('سياسات الإرسال','Delivery policies')}</Link></div> : !workspace.loading && <small>{t('اطلب من مدير الحساب تفعيل التسويق.','Ask an account administrator to enable marketing.')}</small>}</div>}
+            )}</p>{canManage ? <div className="form-actions"><Button type="button" variant="primary" disabled={busy || options.loading} onClick={()=>void enableMarketing()}>{busy?t('جارٍ الحفظ…','Saving…'):t('تفعيل التسويق لهذه القناة','Enable marketing for this channel')}</Button><Link className="btn" href="/dashboard/delivery">{t('سياسات الإرسال','Delivery policies')}</Link></div> : !workspace.loading && <small>{t('اطلب من مدير الحساب تفعيل التسويق.','Ask an account administrator to enable marketing.')}</small>}</div>}
             {options.data.deliveryEnabled && !options.loading && !options.error && !marketingBlocked &&
               (review ? (
-                <button
+                <Button
                   type="button"
-                  className="btn btn-primary"
+                  variant="primary"
                   disabled={busy || !complete}
                   onClick={() => void send()}
                 >
                   <NavIcon name="delivery"/>{busy?t('جارٍ الإرسال…','Sending…'):t('تأكيد إرسال القالب', 'Confirm template send')}
-                </button>
+                </Button>
               ) : (
-                <button
+                <Button
                   type="button"
-                  className="btn btn-primary"
+                  variant="primary"
                   disabled={!complete}
                   onClick={() => setReview(true)}
                 >
                   <NavIcon name="eye"/>{t('مراجعة الإرسال للعميل', 'Review customer delivery')}
-                </button>
+                </Button>
               ))}
           </>
         )}
         {error && <p role="alert">{error}</p>}
       </div>
-      <footer className={styles.footer}>{manageHref&&<Link className="btn" href={manageHref}><NavIcon name="settings"/>{t('إدارة قوالب واتساب','Manage WhatsApp templates')}</Link>}<button type="button" className="btn" disabled={busy} onClick={close}><NavIcon name="close"/>{t('إغلاق','Close')}</button></footer>
+      <footer className={styles.footer}>{manageHref&&<Link className="btn" href={manageHref}><NavIcon name="settings"/>{t('إدارة قوالب واتساب','Manage WhatsApp templates')}</Link>}<Button type="button"  disabled={busy} onClick={close}><NavIcon name="close"/>{t('إغلاق','Close')}</Button></footer>
     </Dialog>
   );
 }
