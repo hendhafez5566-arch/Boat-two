@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../lib/api';
 import { useLocale } from '../product/locale';
-import { Dialog } from '../product/ProductUI';
+import { Button, Dialog } from '../product/ProductUI';
 import styles from './inbox-customer-panel.module.css';
 import dialogStyles from './inbox-dialogs.module.css';
 export function InboxContactDialog({
@@ -93,12 +93,12 @@ export function InboxContactDialog({
           <button type="button" className={styles.secondary} disabled={busy} onClick={onClose}>
             {t('إلغاء', 'Cancel')}
           </button>
-          <button
-            className="btn btn-primary"
+          <Button
+            variant="primary"
             disabled={!version || busy || (field === 'name' && !value.trim())}
           >
             {busy ? t('جارٍ الحفظ…', 'Saving…') : t('حفظ', 'Save')}
-          </button>
+          </Button>
         </footer>
       </form>
     </Dialog>
