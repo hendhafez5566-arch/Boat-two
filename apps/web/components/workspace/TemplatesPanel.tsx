@@ -39,6 +39,7 @@ export default function Templates({
     nextCursor?: string | null;
   }>({});
   const [referenceTemplate, setReferenceTemplate] = useState<TemplateRow>();
+  const [parameterTemplate, setParameterTemplate] = useState<TemplateRow>();
   const [usageTemplate, setUsageTemplate] = useState<TemplateRow>();
   const [historyTemplate, setHistoryTemplate] = useState<TemplateRow>();
   const [search, setSearch] = useState('');
@@ -550,6 +551,7 @@ export default function Templates({
               </div>
             )}
             <div className={styles.cardActions}>
+              {x.status !== 'ARCHIVED' && x.category !== 'AUTHENTICATION' && /\{\{\d+\}\}/.test(x.body) && <button type="button" className="btn" onClick={()=>setParameterTemplate(x)}>{t('إعداد المتغيرات','Variable settings')}</button>}
               <button type="button" className="btn" onClick={() => setReferenceTemplate(x)}>
                 {t('أماكن الاستخدام', 'Where used')}
               </button>
@@ -687,6 +689,7 @@ export default function Templates({
           </button>
         </nav>
       )}
+      {parameterTemplate && <SharedParameterDialog key={parameterTemplate.id} template={parameterTemplate} path={path+'/'+parameterTemplate.id+'/parameter-settings'} close={()=>setParameterTemplate(undefined)}/>}
       {referenceTemplate && <TemplateReferencesDialog
         name={referenceTemplate.name}
         path={path + '/' + referenceTemplate.id + '/references'}
@@ -812,4 +815,72 @@ export default function Templates({
       </Dialog>
     </section>
   );
+}
+
+type SharedParameter = {label:string;source:string};
+
+function SharedParameterDialog({template,path,close}:{template:TemplateRow;path:string;close:()=>void}) {
+  const {t}=useLocale();
+  const config=useData<{parameters:SharedParameter[]}>(path,{parameters:[]});
+  const custom=useData<{key:string;label:string}[]>('/crm/fields',[]);
+  const [busy,setBusy]=useState(false);
+  return <Dialog open title={t('إعداد متغيرات القالب','Template variable settings')} onClose={()=>{if(!busy)close();}}>
+    <div className="stack">
+      <bdi>{template.name}</bdi>
+      {config.loading && <p role="status">{t('جارٍ التحميل…','Loading…')}</p>}
+      {config.error && <p role="alert">{config.error} <button type="button" className="btn" onClick={()=>void config.reload()}>{t('إعادة المحاولة','Retry')}</button></p>}
+      {!config.loading&&!config.error&&config.loadedPath===path&&<SharedParameterForm template={template} path={path} initial={config.data.parameters??[]} customFields={custom.data} fieldsError={custom.error} fieldsLoading={custom.loading} busy={busy} setBusy={setBusy} close={close}/>}
+    </div>
+  </Dialog>;
+}
+
+function SharedParameterForm({template,path,initial,customFields,fieldsError,fieldsLoading,busy,setBusy,close}:{template:TemplateRow;path:string;initial:SharedParameter[];customFields:{key:string;label:string}[];fieldsError:string;fieldsLoading:boolean;busy:boolean;setBusy:(value:boolean)=>void;close:()=>void}) {
+  const {t}=useLocale();
+  const tokens=[...new Set(template.body.match(/\{\{\d+\}\}/g)??[])].sort((a,b)=>Number(a.slice(2,-2))-Number(b.slice(2,-2)));
+  const [parameters,setParameters]=useState<SharedParameter[]>(()=>tokens.map((_,i)=>initial[i]??{label:'',source:''}));
+  const [error,setError]=useState('');
+  const lock=useRef(false);
+  const sources=[
+    ['',t('إدخال يدوي عند الإرسال','Manual entry at send time')],
+    ['{{contact.name}}',t('اسم العميل','Contact name')],
+    ['{{company.name}}',t('اسم الشركة','Company name')],
+    ['{{channel.name}}',t('اسم القناة','Channel name')],
+    ['{{order.id}}',t('رقم الطلب','Order ID')],
+    ['{{order.status}}',t('حالة الطلب','Order status')],
+    ['{{order.total}}',t('إجمالي الطلب','Order total')],
+    ['{{order.currency}}',t('عملة الطلب','Order currency')],
+    ['{{booking.id}}',t('رقم الحجز القادم','Upcoming booking ID')],
+    ['{{booking.date}}',t('تاريخ الحجز القادم','Upcoming booking date')],
+    ['{{booking.time}}',t('ساعة الحجز القادم','Upcoming booking time')],
+    ['{{booking.service}}',t('اسم الخدمة','Booked service')],
+    ['{{booking.timezone}}',t('المنطقة الزمنية للحجز','Booking timezone')],
+    ...customFields.filter(f=>/^[a-z][a-z0-9_]{0,99}$/.test(f.key)).map(f=>['{{contact.field:'+f.key+'}}',f.label]),
+  ];
+  const update=(index:number,patch:Partial<SharedParameter>)=>setParameters(prev=>prev.map((p,i)=>i===index?{...p,...patch}:p));
+  return <form className="stack" onSubmit={async e=>{
+    e.preventDefault();
+    if(lock.current)return;
+    lock.current=true;setBusy(true);setError('');
+    try {await api(path,{method:'PATCH',body:JSON.stringify({body:template.body,parameters})});close();}
+    catch(e){setError((e as Error).message);}
+    finally{lock.current=false;setBusy(false);}
+  }}>
+    <p>{t('اضبط الأسماء والمصادر مرة واحدة لكل موظفي الشركة. إذا لم تتوفر قيمة للعميل، سيطلبها محرر الإرسال يدويًا. لا يتم حفظ قيم العملاء هنا أو تغيير محتوى القالب المعتمد.','Set labels and sources once for all company staff. Missing recipient data is entered manually at send time. This does not store customer values or modify approved template content.')}</p>
+    <p className="notice whitespace-pre-wrap" dir="auto">{template.body}</p>
+    {fieldsLoading&&<small>{t('جارٍ تحميل الحقول المخصصة…','Loading custom fields…')}</small>}
+    {fieldsError&&<p role="status">{t('تعذر تحميل بعض الحقول المخصصة.','Some custom fields could not be loaded.')}</p>}
+    {tokens.map((token,index)=><div key={token} className="stack card">
+      <label className="field">{t('اسم المتغير','Variable label')} <bdi>{token}</bdi>
+        <input maxLength={80} dir="auto" disabled={busy} value={parameters[index].label} placeholder={t('مثال: تاريخ الموعد','Example: appointment date')} onChange={e=>update(index,{label:e.target.value})}/>
+      </label>
+      <label className="field">{t('مصدر القيمة','Value source')}
+        <select disabled={busy} value={parameters[index].source} onChange={e=>update(index,{source:e.target.value})}>
+          {sources.map(([key,label])=><option key={key} value={key}>{label}</option>)}
+          {!sources.some(([key])=>key===parameters[index].source)&&<option value={parameters[index].source}>{t('مصدر محفوظ','Saved source')} · {parameters[index].source}</option>}
+        </select>
+      </label>
+    </div>)}
+    {error&&<p role="alert">{error}</p>}
+    <button type="submit" className="btn btn-primary" disabled={busy||tokens.length>20}>{busy?t('جارٍ الحفظ…','Saving…'):t('حفظ إعدادات الشركة','Save company settings')}</button>
+  </form>;
 }
