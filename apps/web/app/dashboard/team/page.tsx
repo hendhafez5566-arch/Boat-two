@@ -1,6 +1,6 @@
 'use client';
 import styles from '../../../components/workspace/settings-hub.module.css';
-import { WorkspaceHeading, Dialog } from '../../../components/product/ProductUI';
+import { Button, WorkspaceHeading, Dialog } from '../../../components/product/ProductUI';
 import { FormEvent, useEffect, useRef, useState } from 'react';
 import { useData } from '../../../components/business/useData';
 import { useTransientNotice } from '../../../components/product/useTransientNotice';
@@ -97,19 +97,19 @@ export default function Team() {
     <input type="search" disabled={busy} maxLength={200} aria-label={tab==='members'?t('بحث في الفريق','Search team'):t('بحث الدعوات','Search invitations')} placeholder={t('ابحث بالاسم أو البريد','Search name or email')} value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
     <select disabled={busy} aria-label={t('تصفية الدور','Filter role')} value={roleFilter} onChange={e=>{setRoleFilter(e.target.value);setPage(1);}}><option value="all">{t('كل الأدوار','All roles')}</option>{tab==='members'&&<option value="owner">{t('مالك','Owner')}</option>}<option value="admin">{t('مدير','Admin')}</option><option value="agent">{t('موظف','Agent')}</option></select>
     {tab==='members'&&<select disabled={busy} aria-label={t('تصفية التوفر','Filter availability')} value={availability} onChange={e=>{setAvailability(e.target.value);setPage(1);}}><option value="all">{t('كل الحالات','All states')}</option><option value="available">{t('متاح','Available')}</option><option value="away">{t('غير متاح','Away')}</option></select>}
-    <button className="btn" type="button" disabled={busy} onClick={()=>{setSearch('');setRoleFilter('all');setAvailability('all');setPage(1);}}>{t('مسح الفلاتر','Clear filters')}</button><button className="btn" type="button" disabled={busy||records.loading} onClick={()=>void records.reload()}><NavIcon name="refresh"/>{t('تحديث','Refresh')}</button>
+    <Button  type="button" disabled={busy} onClick={()=>{setSearch('');setRoleFilter('all');setAvailability('all');setPage(1);}}>{t('مسح الفلاتر','Clear filters')}</Button><Button  type="button" disabled={busy||records.loading} onClick={()=>void records.reload()}><NavIcon name="refresh"/>{t('تحديث','Refresh')}</Button>
   </div>;
-  const pagination=<div className="form-actions"><label>{t('عدد الصفوف','Rows per page')} <select disabled={busy} value={size} onChange={e=>{setSize(Number(e.target.value));setPage(1);}}>{[10,25,50,100].map(n=><option key={n}>{n}</option>)}</select></label><span aria-live="polite">{ready?records.data.total:'…'} {t('نتيجة','results')}</span><button className="btn" disabled={busy||!ready||page<=1} onClick={()=>setPage(p=>p-1)}>{t('السابق','Previous')}</button><span>{page} / {ready?pages:'…'}</span><button className="btn" disabled={busy||!ready||page>=pages} onClick={()=>setPage(p=>p+1)}>{t('التالي','Next')}</button></div>;
+  const pagination=<div className="form-actions"><label>{t('عدد الصفوف','Rows per page')} <select disabled={busy} value={size} onChange={e=>{setSize(Number(e.target.value));setPage(1);}}>{[10,25,50,100].map(n=><option key={n}>{n}</option>)}</select></label><span aria-live="polite">{ready?records.data.total:'…'} {t('نتيجة','results')}</span><Button  disabled={busy||!ready||page<=1} onClick={()=>setPage(p=>p-1)}>{t('السابق','Previous')}</Button><span>{page} / {ready?pages:'…'}</span><Button  disabled={busy||!ready||page>=pages} onClick={()=>setPage(p=>p+1)}>{t('التالي','Next')}</Button></div>;
   return (
     <main className={`stack ${styles.workbench}`} data-workbench="team">
       <WorkspaceHeading
         title={t('الفريق والصلاحيات', 'Team & permissions')}
         description={t('راجع أعضاء الفريق وأدوارهم ودعواتهم.', 'Manage team members, roles and invitations.')}
         actions={<>
-            {['owner','admin'].includes(role)&&<><button className="btn btn-primary" type="button" disabled={busy} onClick={()=>{setSetupResult(null);setCopied(false);setDirty(false);setError('');setDirectOpen(true);}}><NavIcon name="plus"/>{t('إضافة موظف','Add employee')}</button><button className="btn" type="button" disabled={busy} onClick={()=>{setUrl('');setDirty(false);setError('');setInviteOpen(true);}}><NavIcon name="mail"/>{t('دعوة موظف','Invite teammate')}</button></>}
+            {['owner','admin'].includes(role)&&<><Button variant="primary" type="button" disabled={busy} onClick={()=>{setSetupResult(null);setCopied(false);setDirty(false);setError('');setDirectOpen(true);}}><NavIcon name="plus"/>{t('إضافة موظف','Add employee')}</Button><Button  type="button" disabled={busy} onClick={()=>{setUrl('');setDirty(false);setError('');setInviteOpen(true);}}><NavIcon name="mail"/>{t('دعوة موظف','Invite teammate')}</Button></>}
           </>}
       />
-      {records.error&&<p role="alert" className="notice error">{records.error} <button className="btn" onClick={()=>void records.reload()}>{t('إعادة المحاولة','Retry')}</button></p>}
+      {records.error&&<p role="alert" className="notice error">{records.error} <Button  onClick={()=>void records.reload()}>{t('إعادة المحاولة','Retry')}</Button></p>}
       {notice&&<p role="status" className="notice">{notice}</p>}
       {error && (
         <p role="alert" className="notice error">
@@ -152,11 +152,11 @@ export default function Team() {
                 </td>
                 <td><span className="workbench-state" data-active={m.available&&!m.setup_pending}>{m.setup_pending?t('بانتظار التفعيل','Awaiting activation'):m.available ? t('متاح', 'Available') : t('غير متاح', 'Away')}</span></td>
                 <td>
-                  {m.setup_pending&&(role==='owner'||(role==='admin'&&m.role==='agent'))&&<button className="btn" disabled={busy} onClick={()=>void renewSetup(m)}><NavIcon name="refresh"/>{t('تجديد كلمة المرور المؤقتة','Renew temporary password')}</button>}
+                  {m.setup_pending&&(role==='owner'||(role==='admin'&&m.role==='agent'))&&<Button  disabled={busy} onClick={()=>void renewSetup(m)}><NavIcon name="refresh"/>{t('تجديد كلمة المرور المؤقتة','Renew temporary password')}</Button>}
                   {m.role !== 'owner' &&
                     (role === 'owner' || (role === 'admin' && m.role === 'agent')) && (
-                      <button
-                        className="btn btn-danger"
+                      <Button
+                        variant="danger"
                         disabled={busy}
                         onClick={() =>
                           confirm(t('إزالة العضو من الشركة؟', 'Remove this member?')) &&
@@ -164,7 +164,7 @@ export default function Team() {
                         }
                       >
                         <NavIcon name="trash"/>{t('إزالة', 'Remove')}
-                      </button>
+                      </Button>
                     )}
                 </td>
               </tr>
@@ -181,7 +181,7 @@ export default function Team() {
           <label className="field">{t('كلمة المرور المؤقتة','Temporary password')}<input readOnly dir="ltr" value={setupResult.temporaryPassword} autoComplete="off"/></label>
           <p className="muted">{t('تنتهي الصلاحية','Expires')}: {new Date(setupResult.expiresAt).toLocaleString(language)}</p>
           <p className="muted">{t('سيُطلب من الموظف تغيير كلمة المرور قبل الدخول.','The employee must replace the password before signing in.')}</p>
-          <div className="form-actions"><button className="btn btn-primary" onClick={async()=>{try{await navigator.clipboard.writeText(setupResult.temporaryPassword);setCopied(true);}catch{setError(t('تعذر النسخ، انسخ كلمة المرور يدويًا.','Copy failed; copy the password manually.'));}}}><NavIcon name="copy"/>{copied?t('تم النسخ','Copied'):t('نسخ كلمة المرور','Copy password')}</button><button className="btn" onClick={closeDirect}>{t('إغلاق','Close')}</button></div>
+          <div className="form-actions"><Button variant="primary" onClick={async()=>{try{await navigator.clipboard.writeText(setupResult.temporaryPassword);setCopied(true);}catch{setError(t('تعذر النسخ، انسخ كلمة المرور يدويًا.','Copy failed; copy the password manually.'));}}}><NavIcon name="copy"/>{copied?t('تم النسخ','Copied'):t('نسخ كلمة المرور','Copy password')}</Button><Button  onClick={closeDirect}>{t('إغلاق','Close')}</Button></div>
         </div>:<form className="stack" onSubmit={createDirect} onChange={()=>setDirty(true)}>
           <p className="muted">{t('أنشئ حسابًا داخل شركتك دون إرسال دعوة. للبريد المسجل مسبقًا استخدم الدعوة.','Create an account in your workspace without an invitation. Use invitations for existing accounts.')}</p>
           <fieldset className="stack" disabled={busy} style={{border:0,padding:0,margin:0,minWidth:0}}>
@@ -192,9 +192,9 @@ export default function Team() {
             <label className="field">{t('الدور','Role')}<select name="role"><option value="agent">{t('موظف','Agent')}</option>{role==='owner'&&<option value="admin">{t('مدير','Admin')}</option>}</select></label>
             <label className="field">{t('القسم (اختياري)','Department (optional)')}<select name="departmentId" disabled={departments.loading||!!departments.error}><option value="">{t('بدون قسم','No department')}</option>{departments.data.map(d=><option key={d.id} value={d.id}>{d.name}</option>)}</select></label>
           </div>
-          {departments.error&&<p role="alert" className="notice error">{departments.error} <button type="button" className="btn" onClick={()=>void departments.reload()}>{t('إعادة المحاولة','Retry')}</button></p>}
+          {departments.error&&<p role="alert" className="notice error">{departments.error} <Button type="button"  onClick={()=>void departments.reload()}>{t('إعادة المحاولة','Retry')}</Button></p>}
           <p className="notice">{t('ينشئ النظام كلمة مرور مؤقتة آمنة تلقائيًا ويجب تغييرها عند أول دخول.','The system generates a secure temporary password that must be replaced on first sign-in.')}</p>
-          <div className="form-actions"><button className="btn btn-primary" disabled={busy}><NavIcon name="check"/>{t('إنشاء حساب الموظف','Create employee account')}</button><button type="button" className="btn" onClick={closeDirect}>{t('إلغاء','Cancel')}</button></div>
+          <div className="form-actions"><Button variant="primary" disabled={busy}><NavIcon name="check"/>{t('إنشاء حساب الموظف','Create employee account')}</Button><Button type="button"  onClick={closeDirect}>{t('إلغاء','Cancel')}</Button></div>
           </fieldset>
         </form>)}{error&&<p className="notice error" role="alert">{error}</p>}
       </Dialog>}
@@ -219,9 +219,9 @@ export default function Team() {
               {t('طلب إرسال الدعوة بالبريد الإلكتروني أيضًا', 'Request an invitation email too')}
             </label>
             <div className="form-actions">
-              <button disabled={busy||!!url} className="btn btn-primary">
+              <Button disabled={busy||!!url} variant="primary">
                 {t('إنشاء رابط دعوة', 'Create invitation link')}
-              </button>
+              </Button>
             </div>
           </form>}
           {url && (
@@ -244,7 +244,7 @@ export default function Team() {
                 value={url}
                 onFocus={(e) => e.target.select()}
               />
-              <div className="form-actions"><button className="btn btn-primary" type="button" onClick={async()=>{try{await navigator.clipboard.writeText(url);setNotice(t('تم نسخ الرابط.','Link copied.'));}catch{setError(t('تعذّر النسخ؛ حدد الرابط وانسخه يدويًا.','Copy failed; select the link and copy manually.'));}}}>{t('نسخ الرابط','Copy link')}</button><button className="btn" type="button" onClick={()=>{setUrl('');setError('');}}>{t('دعوة أخرى','Another invitation')}</button></div>{notice&&<p role="status">{notice}</p>}
+              <div className="form-actions"><Button variant="primary" type="button" onClick={async()=>{try{await navigator.clipboard.writeText(url);setNotice(t('تم نسخ الرابط.','Link copied.'));}catch{setError(t('تعذّر النسخ؛ حدد الرابط وانسخه يدويًا.','Copy failed; select the link and copy manually.'));}}}>{t('نسخ الرابط','Copy link')}</Button><Button  type="button" onClick={()=>{setUrl('');setError('');}}>{t('دعوة أخرى','Another invitation')}</Button></div>{notice&&<p role="status">{notice}</p>}
             </div>
           )}
           {error&&<p className="notice error" role="alert">{error}</p>}
@@ -265,13 +265,13 @@ export default function Team() {
                   {statusLabel(i.role, t)} · {new Date(i.expires_at).toLocaleDateString(language)}
                 </small>
               </div>
-              <button
+              <Button
                 disabled={busy}
-                className="btn btn-danger"
+                variant="danger"
                 onClick={() => {if(confirm(t('إلغاء هذه الدعوة؟','Revoke this invitation?')))void action('/team/invitations/' + i.id, 'DELETE');}}
               >
                 <NavIcon name="trash"/>{t('إلغاء الدعوة', 'Revoke')}
-              </button>
+              </Button>
             </div>
           ))
         )}
