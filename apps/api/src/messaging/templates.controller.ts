@@ -9,6 +9,7 @@ import {
   ConflictException,
   Patch,
   Get,
+  Header,
   HttpCode,
   NotFoundException,
   Param,
@@ -233,7 +234,9 @@ export class TemplatesController {
       return { days, rows: result.rows };
     });
   }
-  @Get('availability') async availability(
+  @Get('availability')
+  @Header('Cache-Control', 'no-store')
+  async availability(
     @Req() r: AuthedRequest,
     @Param('channelId', ParseUUIDPipe) id: string,
   ) {
