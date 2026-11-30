@@ -31,7 +31,7 @@ import ReactFlow, {
 } from 'reactflow';
 import 'reactflow/dist/style.css';
 import { useLocale } from '../../../../components/product/locale';
-import { Dialog } from '../../../../components/product/ProductUI';
+import { FieldInput, FieldSelect, Dialog } from '../../../../components/product/ProductUI';
 import BlockPalette from '../../../../components/flow/BlockPalette';
 import ReferenceNode from '../../../../components/flow/ReferenceNode';
 import { deriveFlowReference } from '../../../../lib/flow-reference';
@@ -2010,7 +2010,7 @@ function Editor({ id }: { id: string }) {
                   if (e.key === 'Escape') setDropMenu(null);
                 }}
               >
-                <input
+                <FieldInput
                   autoFocus
                   aria-label={t('البحث عن خطوة', 'Search steps')}
                   placeholder={t('ابحث عن خطوة…', 'Find a step…')}
@@ -2046,7 +2046,7 @@ function Editor({ id }: { id: string }) {
               >
                 ×
               </button>
-              <input
+              <FieldInput
                 type="search"
                 className="rounded border p-2"
                 aria-label={t('البحث في عقد البوت', 'Find a bot node')}
@@ -2399,7 +2399,7 @@ function Editor({ id }: { id: string }) {
                                 {target ? t('متصل', 'Connected') : t('غير متصل', 'Not connected')}
                               </small>
                             </span>
-                            <select
+                            <FieldSelect
                               aria-label={`${t('الخطوة التالية', 'Next step')} — ${editorLabel(handle.label, language)}`}
                               value={target}
                               onChange={(event) => {
@@ -2429,7 +2429,7 @@ function Editor({ id }: { id: string }) {
                                     {stepCaption(node.id)}
                                   </option>
                                 ))}
-                            </select>
+                            </FieldSelect>
                           </label>
                         );
                       })}
@@ -2465,7 +2465,7 @@ function Editor({ id }: { id: string }) {
                   {meta.triggers.map((trigger, i) => (
                     <div key={i} className="mb-2 space-y-1 rounded border p-2">
                       <div className="flex gap-1">
-                        <select
+                        <FieldSelect
                           className={inp}
                           aria-label={t('نوع المشغّل', 'Trigger type')}
                           value={trigger.type}
@@ -2493,7 +2493,7 @@ function Editor({ id }: { id: string }) {
                           <option value="reply_id">
                             {t('ضغط زر/قائمة محدد', 'Specific button or list selection')}
                           </option>
-                        </select>
+                        </FieldSelect>
                         <button
                           aria-label={t('حذف المشغّل', 'Remove trigger')}
                           onClick={() => setTriggers(meta.triggers.filter((_, j) => j !== i))}
@@ -2503,7 +2503,7 @@ function Editor({ id }: { id: string }) {
                         </button>
                       </div>
                       {trigger.type === 'event' && (
-                        <select
+                        <FieldSelect
                           className={inp}
                           aria-label={t('حدث CRM', 'CRM event')}
                           value={trigger.event}
@@ -2524,7 +2524,7 @@ function Editor({ id }: { id: string }) {
                           ].map((x) => (
                             <option key={x}>{x}</option>
                           ))}
-                        </select>
+                        </FieldSelect>
                       )}
                       {trigger.type === 'keyword' && (
                         <>
@@ -2553,7 +2553,7 @@ function Editor({ id }: { id: string }) {
                               )
                             }
                           />
-                          <select
+                          <FieldSelect
                             className={inp}
                             aria-label={t('مطابقة الكلمة', 'Keyword matching')}
                             value={trigger.match}
@@ -2574,11 +2574,11 @@ function Editor({ id }: { id: string }) {
                             <option value="starts_with">
                               {t('الرسالة تبدأ بالكلمة', 'Message starts with keyword')}
                             </option>
-                          </select>
+                          </FieldSelect>
                         </>
                       )}
                       {trigger.type === 'reply_id' && (
-                        <input
+                        <FieldInput
                           className={inp}
                           dir="ltr"
                           aria-label={t('معرّفات الرد', 'Reply identifiers')}
