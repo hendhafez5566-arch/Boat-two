@@ -1,7 +1,7 @@
 'use client';
 import { OrderWorkflowProgress, OrderWorkflowSettings, WorkflowWorkspace } from './OrderWorkflow';
 import { QuoteDetails } from '../inbox/InboxQuoteDialog';
-import { Dialog } from '../product/ProductUI';
+import { Button, Dialog } from '../product/ProductUI';
 import { useEffect, useRef, useState } from 'react';
 import { NavIcon } from '../product/NavIcon';
 import { useTransientNotice } from '../product/useTransientNotice';
@@ -77,7 +77,7 @@ function OrderDocuments({ order }: { order: Order }) {
             }
           }}/>
         </label>}
-        {file && <button className="btn" onClick={async () => {
+        {file && <Button  onClick={async () => {
           setError('');
           try {
             const blob = await apiBlob(path + '/' + slot);
@@ -88,7 +88,7 @@ function OrderDocuments({ order }: { order: Order }) {
             link.click();
             window.setTimeout(() => URL.revokeObjectURL(url), 1000);
           } catch (e) { setError((e as Error).message); }
-        }}><NavIcon name="download"/>{t('تنزيل', 'Download')} · {file.filename}</button>}
+        }}><NavIcon name="download"/>{t('تنزيل', 'Download')} · {file.filename}</Button>}
       </div>;
     })}
   </section>;
@@ -314,7 +314,7 @@ export default function CommerceOrders({ origin, orderId }: { origin?: Origin; o
     const statuses = ['new','review','documents_required','processing','confirmed','completed','cancelled'];
     const moneyLines = o ? [[t('سعر الوحدة','Unit price'),o.snapshot.unitCents],[t('المجموع الفرعي','Subtotal'),o.snapshot.subtotalCents],[t('الخصم','Discount'),o.snapshot.discountCents],[t('الضريبة','Tax'),o.snapshot.taxCents]] as const : [];
     return <section className={styles.detailPage}>
-      <div className={styles.detailBreadcrumb}><button type="button" className="btn" disabled={busy} onClick={closeOrder}>← {t('الطلبات والحجوزات','Orders and bookings')}</button>{o && <span><bdi title={o.id}>#{o.id.slice(0,8)}</bdi></span>}</div>
+      <div className={styles.detailBreadcrumb}><Button type="button"  disabled={busy} onClick={closeOrder}>← {t('الطلبات والحجوزات','Orders and bookings')}</Button>{o && <span><bdi title={o.id}>#{o.id.slice(0,8)}</bdi></span>}</div>
       {!o ? <div className={styles.detailPanel} role={orders.error ? 'alert' : 'status'}>{orders.error || (orders.loading || !matches ? t('جارٍ تحميل الطلب…','Loading order…') : t('الطلب غير موجود أو غير متاح.','Order not found or unavailable.'))}</div> : <>
         <header className={styles.detailHero}>
           <div><div className={styles.detailEyebrow}>{t('طلب','Order')} <bdi>#{o.id.slice(0,8)}</bdi></div><h2>{o.snapshot.name}</h2><p><Link href={'/dashboard/crm?contact='+o.contact_id}>{o.contact_name}</Link> · <time dateTime={o.created_at}>{new Date(o.created_at).toLocaleString()}</time></p></div>
@@ -332,11 +332,11 @@ export default function CommerceOrders({ origin, orderId }: { origin?: Origin; o
             <div className={styles.tabContent}>
               {detailTab==='overview' && <>
                 {!closed && <div className={styles.detailNext}><div><small>{t('الإجراء المقترح','Suggested next action')}</small><strong>{nextAction(o)}</strong></div>
-                  {!o.assignee_name && canAssign ? <button type="button" className="btn btn-primary" onClick={()=>setAssignmentId(o.id)}>{t('تعيين مسؤول','Assign owner')}</button> :
-                    o.status==='new' ? <button type="button" className="btn btn-primary" disabled={busy} onClick={()=>void changeStatus(o.id,'review')}>{t('ابدأ المراجعة','Start review')}</button> :
-                    o.status==='documents_required' ? <button type="button" className="btn" onClick={()=>setDetailTab('documents')}>{t('المستندات','Documents')}</button> :
-                    o.status==='processing' ? <button type="button" className="btn" onClick={()=>setDetailTab('workflow')}>{t('سير العمل','Workflow')}</button> :
-                    o.status==='confirmed' ? <button type="button" className="btn" onClick={()=>setDetailTab('tasks')}>{t('متابعة','Follow up')}</button> : null}
+                  {!o.assignee_name && canAssign ? <Button type="button" variant="primary" onClick={()=>setAssignmentId(o.id)}>{t('تعيين مسؤول','Assign owner')}</Button> :
+                    o.status==='new' ? <Button type="button" variant="primary" disabled={busy} onClick={()=>void changeStatus(o.id,'review')}>{t('ابدأ المراجعة','Start review')}</Button> :
+                    o.status==='documents_required' ? <Button type="button"  onClick={()=>setDetailTab('documents')}>{t('المستندات','Documents')}</Button> :
+                    o.status==='processing' ? <Button type="button"  onClick={()=>setDetailTab('workflow')}>{t('سير العمل','Workflow')}</Button> :
+                    o.status==='confirmed' ? <Button type="button"  onClick={()=>setDetailTab('tasks')}>{t('متابعة','Follow up')}</Button> : null}
                 </div>}
                 <h3>{t('بيانات الطلب','Order information')}</h3>
                 <dl className={styles.infoGrid}>
@@ -356,8 +356,8 @@ export default function CommerceOrders({ origin, orderId }: { origin?: Origin; o
               {detailTab==='tasks'&&<><div className={styles.heading}><h3>{t('المتابعة والمهام','Follow-up and tasks')}</h3><Link className="btn" href={'/dashboard/crm?contact='+o.contact_id}>{t('ملف العميل في CRM','Customer profile in CRM')}</Link></div>
                 <p className={styles.detailHint}>{t('أنشئ مهمة متابعة مرتبطة بالعميل والطلب. تابع المهام المحفوظة في CRM.','Create a follow-up task for the customer and order. Track saved tasks in CRM.')}</p>
                 <Link className="btn" href="/dashboard/crm/tasks">{t('فتح مهام CRM','Open CRM tasks')}</Link>
-                <button type="button" className="btn btn-primary" onClick={()=>setFollowup(followup?.id===o.id?null:o)}>{followup?.id===o.id?t('إلغاء','Cancel'):t('إنشاء متابعة','Create follow-up')}</button>
-                {followup?.id===o.id&&<form className={styles.followupForm} onSubmit={e=>{e.preventDefault();void createFollowup(o,e.currentTarget);}}><label>{t('موعد المتابعة','Follow-up date')}<input type="datetime-local" name="due" required/></label><label>{t('المسؤول','Assignee')}<select name="assignee" defaultValue={o.assigned_to??''} disabled={members.loading}><option value="">{t('غير معيّن','Unassigned')}</option>{members.data.members.map(m=><option key={m.user_id} value={m.user_id}>{m.full_name}</option>)}</select></label>{members.error&&<p role="alert">{members.error}</p>}<button className="btn btn-primary" disabled={busy||members.loading||!!members.error}>{t('حفظ المتابعة','Save follow-up')}</button></form>}
+                <Button type="button" variant="primary" onClick={()=>setFollowup(followup?.id===o.id?null:o)}>{followup?.id===o.id?t('إلغاء','Cancel'):t('إنشاء متابعة','Create follow-up')}</Button>
+                {followup?.id===o.id&&<form className={styles.followupForm} onSubmit={e=>{e.preventDefault();void createFollowup(o,e.currentTarget);}}><label>{t('موعد المتابعة','Follow-up date')}<input type="datetime-local" name="due" required/></label><label>{t('المسؤول','Assignee')}<select name="assignee" defaultValue={o.assigned_to??''} disabled={members.loading}><option value="">{t('غير معيّن','Unassigned')}</option>{members.data.members.map(m=><option key={m.user_id} value={m.user_id}>{m.full_name}</option>)}</select></label>{members.error&&<p role="alert">{members.error}</p>}<Button variant="primary" disabled={busy||members.loading||!!members.error}>{t('حفظ المتابعة','Save follow-up')}</Button></form>}
               </>}
               {detailTab==='workflow'&&<><h3>{t('دورة تنفيذ الطلب','Order workflow')}</h3><OrderWorkflowProgress key={o.id} id={o.id} closed={closed}/>{o.origin&&<><h3>{t('سير عمل المحادثة المرتبطة','Linked conversation workflow')}</h3><OrderWorkflowProgress key={o.origin.conversationId} id={o.origin.conversationId} source="conversation"/></>}</>}
               {detailTab==='activity'&&<><h3>{t('سجل تغييرات الحالة','Status history')}</h3>{history.loading?<p role="status">{t('جارٍ التحميل…','Loading…')}</p>:history.error?<p role="alert">{history.error}</p>:history.loadedPath==='/commerce/orders/'+o.id+'/history'&&<ol className={styles.timeline}>{[...history.data].sort((a,b)=>+new Date(b.created_at)-+new Date(a.created_at)).map((event,i)=><li key={i}><span className={styles.timelineDot}/><div><strong>{statusLabels[event.status]??event.status}</strong><time dateTime={event.created_at}>{new Date(event.created_at).toLocaleString()}</time></div></li>)}</ol>}</>}
@@ -365,7 +365,7 @@ export default function CommerceOrders({ origin, orderId }: { origin?: Origin; o
           </main>
           <aside className={styles.detailAside}>
             <section className={styles.financePanel}><h3><NavIcon name="commerce"/>{t('الملخص المالي','Financial summary')}</h3><dl>{moneyLines.map(([label,value])=>value!=null&&<div key={label}><dt>{label}</dt><dd><bdi>{productPrice(value,o.snapshot.currency)}</bdi></dd></div>)}</dl><div className={styles.totalLine}><span>{t('الإجمالي','Total')}</span><strong><bdi>{amount(o.snapshot)}</bdi></strong></div></section>
-            <section className={styles.financePanel}><h3><NavIcon name="chat"/>{t('التواصل','Communication')}</h3><Link className="btn" href={'/dashboard/crm?contact='+o.contact_id}>{t('ملف العميل','Customer profile')}</Link>{o.origin&&<Link className="btn" href={'/dashboard/inbox?conversation='+o.origin.conversationId}>{t('المحادثة الأصلية','Original conversation')}</Link>}<button type="button" className="btn" onClick={()=>setDetailTab('tasks')}>{t('متابعة في CRM','CRM follow-up')}</button></section>
+            <section className={styles.financePanel}><h3><NavIcon name="chat"/>{t('التواصل','Communication')}</h3><Link className="btn" href={'/dashboard/crm?contact='+o.contact_id}>{t('ملف العميل','Customer profile')}</Link>{o.origin&&<Link className="btn" href={'/dashboard/inbox?conversation='+o.origin.conversationId}>{t('المحادثة الأصلية','Original conversation')}</Link>}<Button type="button"  onClick={()=>setDetailTab('tasks')}>{t('متابعة في CRM','CRM follow-up')}</Button></section>
           </aside>
         </div>
       </>}
@@ -374,10 +374,10 @@ export default function CommerceOrders({ origin, orderId }: { origin?: Origin; o
   return <section className={styles.workspace}>
     <header className={styles.heading}>
       <h2><NavIcon name="list"/> {t('الطلبات والحجوزات', 'Orders and bookings')}</h2>
-      <div className={styles.headerActions}>{!origin&&<button className="btn" type="button" onClick={()=>setWorkflowSettings(true)}><NavIcon name="settings"/>{t('إعدادات سير العمل','Workflow settings')}</button>}<button className="btn btn-primary" type="button" aria-expanded={creating}
+      <div className={styles.headerActions}>{!origin&&<Button  type="button" onClick={()=>setWorkflowSettings(true)}><NavIcon name="settings"/>{t('إعدادات سير العمل','Workflow settings')}</Button>}<Button variant="primary" type="button" aria-expanded={creating}
         onClick={() => setCreating(!creating)}><NavIcon name="plus"/>
         {creating ? t('إخفاء النموذج', 'Hide form') : t('طلب جديد', 'New order')}
-      </button></div>
+      </Button></div>
     </header>
     <Dialog open={workflowSettings} onClose={() => setWorkflowSettings(false)} title={t('إدارة سير العمل', 'Manage workflows')} className={styles.workflowDialog}>
       {workflowSettings && <div className={styles.workflowWorkspace}><OrderWorkflowSettings/><WorkflowWorkspace/></div>}
@@ -399,10 +399,10 @@ export default function CommerceOrders({ origin, orderId }: { origin?: Origin; o
         <option value="">{t('كل الحالات', 'All statuses')}</option>
         {Object.entries(statusLabels).map(([status, label]) => <option key={status} value={status}>{label}</option>)}
       </select></label>
-      {(orderQuery || orderStatus) && <button type="button" className="btn"
+      {(orderQuery || orderStatus) && <Button type="button" 
         onClick={() => { setOrderQuery(''); setOrderStatus(''); setOwnership('all'); setSelectedId(null); setPage(1); }}>
         {t('مسح البحث والتصفية', 'Clear search and filters')}
-      </button>}
+      </Button>}
     </div>}
     <div className={styles.createPanel} hidden={!creating}>
       <h3><NavIcon name="plus"/>{t('طلب جديد', 'New order')}</h3>
@@ -438,11 +438,11 @@ export default function CommerceOrders({ origin, orderId }: { origin?: Origin; o
         }}>
         {!origin&&<ContactPicker disabled={busy} onSelectionChange={()=>{selectionRevision.current++;setPreview(null);}}/>}
         <CheckoutSelection product={picked} packageId={packageId} onPackage={setPackageId}/>
-        <button className="btn" disabled={busy}><NavIcon name="eye"/>{t('معاينة السعر', 'Preview price')}</button>
+        <Button  disabled={busy}><NavIcon name="eye"/>{t('معاينة السعر', 'Preview price')}</Button>
         {preview && <section className="card" role="status"><QuoteDetails quote={preview}/></section>}
         {picked.checkout?.kind === 'appointment'
           ? <p>{t('احجز عبر تبويب المواعيد.', 'Book from the Appointments tab.')}</p>
-          : <button className="btn btn-primary" value="save" disabled={busy || Boolean(origin && !customer.data)}><NavIcon name="check"/>{t('حفظ الطلب', 'Save order')}</button>}
+          : <Button variant="primary" value="save" disabled={busy || Boolean(origin && !customer.data)}><NavIcon name="check"/>{t('حفظ الطلب', 'Save order')}</Button>}
       </form>}
       {products.error && <p role="alert">{products.error}</p>}
     </div>
@@ -490,17 +490,17 @@ export default function CommerceOrders({ origin, orderId }: { origin?: Origin; o
             <td data-label={t('الإجمالي', 'Total')}><strong className={styles.money}><bdi>{amount(o.snapshot)}</bdi></strong></td>
             <td data-label={t('المسؤول', 'Assignee')}><span className={!o.assignee_name ? styles.unassigned : undefined}>{o.assignee_name ?? t('غير معيّن', 'Unassigned')}</span></td>
             <td data-label={t('التاريخ', 'Date')}><time dateTime={o.created_at}>{new Date(o.created_at).toLocaleDateString()}</time></td>
-            <td className={styles.rowActions}><button className="btn" type="button" onClick={()=>openOrder(o,true)}>{nextAction(o)}</button></td>
+            <td className={styles.rowActions}><Button  type="button" onClick={()=>openOrder(o,true)}>{nextAction(o)}</Button></td>
           </tr>)}</tbody>
         </table>
       </div>}
       <footer className={styles.queueFooter}>
         <span>{t('صفحة', 'Page')} {page}</span>
-        <div><button type="button" className="btn" disabled={page <= 1 || orders.loading} onClick={()=>{setPage(page-1);setSelectedId(null)}}>{t('السابق', 'Previous')}</button>
-        <button type="button" className="btn" disabled={orders.data.length <= 50 || orders.loading} onClick={()=>{setPage(page+1);setSelectedId(null)}}>{t('التالي', 'Next')}</button></div>
+        <div><Button type="button"  disabled={page <= 1 || orders.loading} onClick={()=>{setPage(page-1);setSelectedId(null)}}>{t('السابق', 'Previous')}</Button>
+        <Button type="button"  disabled={orders.data.length <= 50 || orders.loading} onClick={()=>{setPage(page+1);setSelectedId(null)}}>{t('التالي', 'Next')}</Button></div>
       </footer>
     </section>}
-    {matches && !pageRows.length && page>1 && <button className="btn" onClick={()=>setPage(page-1)}>{t('السابق','Previous')}</button>}
+    {matches && !pageRows.length && page>1 && <Button  onClick={()=>setPage(page-1)}>{t('السابق','Previous')}</Button>}
 
   </section>;
 }
