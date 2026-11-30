@@ -211,3 +211,12 @@ body { font-family:system-ui,-apple-system,"Segoe UI",Tahoma,Arial,sans-serif; f
   .bs-shell .product-action-menu > summary,.bs-shell .product-action-menu-items .btn,.product-dialog .dialog-close {min-height:44px}
 }
 .product-dialog .dialog-close svg {width:20px;height:20px}
+
+
+/* Status labels share a palette and retain text for non-color recognition. */
+.product-status {display:inline-flex;align-items:center;gap:5px;max-width:100%;padding:4px 8px;border-radius:var(--radius-sm);font-size:12px;font-weight:650;line-height:1.5;background:var(--surface-muted);color:var(--ink-2);white-space:normal}
+.product-status svg {width:15px;height:15px;flex:none}
+.product-status[data-tone="success"] {background:var(--success-soft);color:var(--success)}
+.product-status[data-tone="warning"] {background:var(--warning-soft);color:var(--warning)}
+.product-status[data-tone="danger"] {background:var(--danger-soft);color:var(--danger)}
+.product-status[data-tone="info"] {background:#eaf2ff;color:#2456a6}
