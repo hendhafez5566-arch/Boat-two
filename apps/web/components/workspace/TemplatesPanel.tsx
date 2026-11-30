@@ -465,6 +465,7 @@ export default function Templates({
             <option value="name">{t('حسب الاسم', 'By name')}</option>
           </select>
         </label>
+        <Button type="button" icon="filter" disabled={!search&&!folder&&!favoritesOnly&&filter==='all'&&categoryFilter==='all'&&!languageFilter&&order==='recent'} onClick={()=>{setSearch('');setFolder('');setFavoritesOnly(false);setFilter('all');setCategoryFilter('all');setLanguageFilter('');setOrder('recent');setPage(1);}}>{t('مسح الفلاتر','Clear filters')}</Button>
       </div>
       <div className={styles.list}>
         {visible.slice((currentPage - 1) * 12, currentPage * 12).map((x) => (
