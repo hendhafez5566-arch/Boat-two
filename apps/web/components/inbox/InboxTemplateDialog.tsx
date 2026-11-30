@@ -96,7 +96,7 @@ export function InboxTemplateDialog({
   }
   return (
     <Dialog
-      open className={styles.dialog}
+      open size="preview" busy={busy} className={styles.dialog}
       onClose={() => {
         if (!busy) close();
       }}
