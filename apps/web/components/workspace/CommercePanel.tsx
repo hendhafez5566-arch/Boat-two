@@ -1,4 +1,5 @@
 'use client';
+import { Button } from '../product/ProductUI';
 import { NavIcon } from '../product/NavIcon';
 import { useTransientNotice } from '../product/useTransientNotice';
 import ProductCatalog from './ProductCatalog';
@@ -158,7 +159,7 @@ export default function Commerce({
         <div className={catalogStyles.appointments}>
           <nav className={catalogStyles.appointmentNav} aria-label={t('إدارة المواعيد','Appointment management')}>{([['bookings',t('الحجوزات','Bookings')],['book',t('حجز موعد','Book appointment')],['services',t('الخدمات','Services')]] as const).map(([key,label])=><button key={key} type="button" aria-pressed={appointmentTab===key} onClick={()=>setAppointmentTab(key)}><NavIcon name={key==='bookings'?'list':key==='book'?'calendar':'settings'}/>{label}</button>)}</nav>
           <section className={catalogStyles.appointmentPanel} hidden={appointmentTab!=='services'}>
-            <div className={catalogStyles.appointmentToolbar}><h2><NavIcon name="calendar"/>{t('الخدمات الحالية','Existing services')}</h2><button type="button" className="btn btn-primary" aria-expanded={serviceFormOpen} onClick={()=>setServiceFormOpen(v=>!v)}><NavIcon name="plus"/>{serviceFormOpen?t('إخفاء النموذج','Hide form'):t('خدمة جديدة','New service')}</button></div>
+            <div className={catalogStyles.appointmentToolbar}><h2><NavIcon name="calendar"/>{t('الخدمات الحالية','Existing services')}</h2><Button type="button" variant="primary" aria-expanded={serviceFormOpen} onClick={()=>setServiceFormOpen(v=>!v)}><NavIcon name="plus"/>{serviceFormOpen?t('إخفاء النموذج','Hide form'):t('خدمة جديدة','New service')}</Button></div>
             {services.loading&&<p role="status">{t('جارٍ التحميل…','Loading…')}</p>}
             {!services.loading&&!services.error&&!services.data.length&&<p className="muted">{t('لم تُضف خدمات بعد','No services yet')}</p>}
             {services.data.map(s=><div key={s.id} className={catalogStyles.serviceRow}><strong><NavIcon name="calendar"/>{s.name}</strong><span><NavIcon name="stopwatch"/>{s.duration_minutes} {t('دقيقة','min')} · {s.timezone}</span><span className="workbench-state" data-active={s.enabled}>{s.enabled?t('مفعّلة','Enabled'):t('متوقفة','Disabled')}</span></div>)}
@@ -211,7 +212,7 @@ export default function Commerce({
               </select>
             </label>
             <label hidden={!calendarConnection} className="field">Calendar ID<input name="calendar" defaultValue="primary"/></label></div>
-            <button className="btn btn-primary" disabled={busy}><NavIcon name="check"/>{t('حفظ الخدمة', 'Save service')}</button>
+            <Button variant="primary" disabled={busy}><NavIcon name="check"/>{t('حفظ الخدمة', 'Save service')}</Button>
           </form>
           <form hidden={appointmentTab!=='book'}
             className={catalogStyles.appointmentForm}
@@ -256,16 +257,16 @@ export default function Commerce({
               <input name="start" type="datetime-local" required />
             </label>
             </div> <div className="form-actions">
-              <button className="btn" value="preview" disabled={busy}>
+              <Button  value="preview" disabled={busy}>
                 <NavIcon name="search"/>{t('فحص التوفر', 'Check availability')}
-              </button>
-              <button className="btn btn-primary" value="save" disabled={busy}>
+              </Button>
+              <Button variant="primary" value="save" disabled={busy}>
                 <NavIcon name="check"/>{t('تأكيد حجز محلي', 'Confirm local booking')}
-              </button>
+              </Button>
             </div>
           </form>
           <section hidden={appointmentTab!=='bookings'} className={catalogStyles.appointmentPanel}>
-            <div className={catalogStyles.appointmentToolbar}><h2><NavIcon name="calendar"/>{t('الحجوزات', 'Bookings')}</h2><button className="btn btn-primary" type="button" onClick={()=>setAppointmentTab('book')}><NavIcon name="plus"/>{t('حجز موعد','Book appointment')}</button></div>
+            <div className={catalogStyles.appointmentToolbar}><h2><NavIcon name="calendar"/>{t('الحجوزات', 'Bookings')}</h2><Button variant="primary" type="button" onClick={()=>setAppointmentTab('book')}><NavIcon name="plus"/>{t('حجز موعد','Book appointment')}</Button></div>
             <div className={catalogStyles.bookingMetrics}>{['all','confirmed','cancelled'].map(key=><button type="button" key={key} data-state={key} aria-pressed={bookingFilter===key} onClick={()=>setBookingFilter(key)}><NavIcon name={key==='all'?'calendar':key==='confirmed'?'circleCheck':'circleClose'}/><span>{key==='all'?t('كل الحجوزات','All bookings'):statusLabel(key)}<strong>{bookings.loading||bookings.error?'—':bookings.data.filter(b=>key==='all'||b.status===key).length}</strong></span></button>)}</div>
             <input className={catalogStyles.bookingSearch} type="search" aria-label={t('بحث الحجوزات','Search bookings')} placeholder={t('ابحث بالخدمة أو العميل…','Search service or customer…')} value={bookingSearch} onChange={e=>setBookingSearch(e.target.value)}/>
             {bookings.loading&&<p role="status">{t('جارٍ التحميل…','Loading…')}</p>}
@@ -279,8 +280,8 @@ export default function Commerce({
                 <div><span className={catalogStyles.bookingState} data-state={b.status}>{statusLabel(b.status)}</span><small>{calendarLabel(b.calendar_status)}</small></div>
                 {b.calendar_error && <p>{b.calendar_error}</p>}
                 <div className="form-actions">
-                  <button
-                    className="btn"
+                  <Button
+                    
                     disabled={busy || b.status !== 'confirmed'}
                     onClick={() => {
                       if(confirm(t('إلغاء هذا الحجز المحلي؟','Cancel this local booking?')))void act(() =>
@@ -289,10 +290,10 @@ export default function Commerce({
                     }}
                   >
                     <NavIcon name="circleClose"/>{t('إلغاء الحجز المحلي', 'Cancel local booking')}
-                  </button>
+                  </Button>
                   {b.calendar_status !== 'not_requested' && (
-                    <button
-                      className="btn"
+                    <Button
+                      
                       disabled={busy || b.status !== 'confirmed'}
                       onClick={() => {
                         if (
@@ -312,7 +313,7 @@ export default function Commerce({
                       }}
                     >
                       {t('مزامنة Calendar بإذن صريح', 'Explicitly authorize Calendar sync')}
-                    </button>
+                    </Button>
                   )}
                 </div>
               </article>
@@ -321,7 +322,7 @@ export default function Commerce({
         </div>
       )}
       {result && (
-        <p role="status" className={catalogStyles.bookingResult}><NavIcon name="circleCheck"/>{result}<button type="button" className="btn" onClick={()=>setResult('')}>{t('إغلاق','Dismiss')}</button></p>
+        <p role="status" className={catalogStyles.bookingResult}><NavIcon name="circleCheck"/>{result}<Button type="button"  onClick={()=>setResult('')}>{t('إغلاق','Dismiss')}</Button></p>
       )}
     </section>
   );
