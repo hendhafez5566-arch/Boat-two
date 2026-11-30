@@ -245,9 +245,9 @@ export function TemplateParameters({
                 onChange={event => update(event.target.value)} /> :
                 <input readOnly value={conversationFields ? (conversationFields[currentBinding.slice(2,-2)] ?? '') : (fields.find(([key]) => key === currentBinding)?.[1] ?? '')}
                   placeholder={t('لا توجد قيمة لهذا العميل', 'No value for this contact')} />}
-              {currentBinding && conversationFields && <button type="button" className="btn" onClick={() => update(conversationFields[currentBinding.slice(2,-2)] ?? '')}>{t('تعديل القيمة يدويًا','Edit value manually')}</button>}
               {!authentication && <small className="muted" dir="auto">{definition.body.split(/\{\{\d+\}\}/)[index]?.trim().slice(-70)} { '{{' + (index + 1) + '}}' } {definition.body.split(/\{\{\d+\}\}/)[index+1]?.trim().slice(0,70)}</small>}
             </label>
+            {currentBinding && conversationFields && <button type="button" className="btn" onClick={() => update(conversationFields[currentBinding.slice(2,-2)] ?? '')}>{t('تعديل القيمة يدويًا','Edit value manually')}</button>}
             {bindings && (
               <details open={!conversationFields ? true : undefined}>
                 <summary>{t('ربط تلقائي بالبيانات', 'Automatic data binding')}</summary>
