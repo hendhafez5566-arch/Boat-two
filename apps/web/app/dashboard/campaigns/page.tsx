@@ -2,7 +2,7 @@
 import {ExternalDeliveryNotice} from '../../../components/product/ExternalDeliveryNotice';
 import { NavIcon } from '../../../components/product/NavIcon';
 import ConfigurationPanel from '../../../components/flow/ConfigurationPanel';
-import { Button, Dialog } from '../../../components/product/ProductUI';
+import { SearchInput, Button, Dialog } from '../../../components/product/ProductUI';
 import SequencesPanel from '../../../components/workspace/SequencesPanel';
 import styles from '../../../components/business/broadcast.module.css';
 import { useChannelContext } from '../../../components/product/useChannelContext';
@@ -514,8 +514,7 @@ export default function Campaigns() {
                       </option>
                     ))}
                   </select>
-                  <input
-                    type="search"
+                  <SearchInput
                     aria-label={t('البحث في الحملات', 'Search campaigns')}
                     placeholder={t('ابحث واضغط Enter…', 'Search & Enter…')}
                     maxLength={120}
