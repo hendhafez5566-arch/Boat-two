@@ -6,7 +6,7 @@ import { FormEvent, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { api } from '../../lib/api';
 import { useLocale } from '../product/locale';
-import { Button, Dialog } from '../product/ProductUI';
+import { LoadingState, Button, Dialog } from '../product/ProductUI';
 import { useCrmDraftGuard } from './useCrmDraftGuard';
 import { useCrmEditBody } from './useCrmEditBody';
 import { useData } from './useData';
@@ -481,16 +481,16 @@ export function CrmWork({
           <span className={styles.badge}>
             {t('العملة', 'Currency')} · {currencyFilter}
           </span>
-          <button
+          <Button
             type="button"
-            className="btn"
+            
             onClick={() => {
               setCurrencyFilter('');
               setPage(1);
             }}
           >
             {t('إزالة فلتر العملة', 'Clear currency filter')}
-          </button>
+          </Button>
         </div>
       )}
       <div className={`${styles.toolbar} ${design.workToolbar}`} hidden={!filtersOpen}>
@@ -541,7 +541,7 @@ export function CrmWork({
             }}
           />
         )}
-        <button className="btn" type="button" onClick={()=>{setQ('');setOwner('');setPeriod('all');setStatus('open');setCurrencyFilter('');setRouteDates({});setPage(1);}}><NavIcon name="refresh"/>{t('مسح الفلاتر','Reset filters')}</button>
+        <Button  type="button" onClick={()=>{setQ('');setOwner('');setPeriod('all');setStatus('open');setCurrencyFilter('');setRouteDates({});setPage(1);}}><NavIcon name="refresh"/>{t('مسح الفلاتر','Reset filters')}</Button>
         {!deals && (
           <select
             aria-label={t('الموعد', 'Due date filter')}
@@ -568,7 +568,7 @@ export function CrmWork({
           {notice}
         </p>
       )}
-      {data.loading && <p role="status">{t('جارٍ التحميل…', 'Loading…')}</p>}
+      {data.loading && <LoadingState>{t('جارٍ التحميل…', 'Loading…')}</LoadingState>}
       {deals && !selectedPipeline && !pipelines.loading ? (
         <div className={styles.empty}>
           <p>{t('لا توجد خطوط مبيعات.', 'No pipelines yet.')}</p>
