@@ -731,6 +731,8 @@ export class FlowsService {
             'contact.name': String(attrs['system.name'] ?? 'Test User'),
             'order.id': input.templateOrder?.id,
             'order.status': input.templateOrder?.status,
+            'order.total': input.templateOrder?.total,
+            'order.currency': input.templateOrder?.currency,
           };
           const bodyParams = content.template.bodyParams.map((value) => {
             const binding = templateBinding(value);

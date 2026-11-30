@@ -571,7 +571,7 @@ export const updateFlowSchema = z.object({
 });
 
 export const testFlowSchema = z.object({
-  templateOrder: z.object({ id: z.string().trim().min(1).max(100), status: z.string().trim().min(1).max(40) }).optional(),
+  templateOrder: z.object({ id: z.string().trim().min(1).max(100), status: z.string().trim().min(1).max(40), total: z.string().regex(/^\d{1,22}\.\d{2}$/).optional(), currency: z.string().regex(/^[A-Z]{3}$/).optional() }).optional(),
   contactAttributes: z
     .record(
       z.string(), z.union([

@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import type { PoolClient } from 'pg';
 import { resolveTemplateBody, validateTemplateBindings } from './template-bindings';
 
-function fixture(orders: { id: string; status: string }[], attributes: Record<string, unknown> = {}) {
+function fixture(orders: { id: string; status: string; total_cents?: string | null; currency?: string }[], attributes: Record<string, unknown> = {}) {
   const queries: unknown[][] = [];
   const client = {
     query: async (_sql: string, params: unknown[]) => {
@@ -27,15 +27,17 @@ function fixture(orders: { id: string; status: string }[], attributes: Record<st
   return { client, queries };
 }
 test('template bindings resolve the customer and one unambiguous order in the conversation', async () => {
-  const { client, queries } = fixture([{ id: 'order-qa', status: 'confirmed' }]);
+  const { client, queries } = fixture([{ id: 'order-qa', status: 'confirmed', total_cents: '501', currency: 'EGP' }]);
   assert.deepEqual(
     await resolveTemplateBody(client, 'conversation', [
       'prefix literal',
       '{{contact.name}}',
       '{{order.id}}',
       '{{order.status}}',
+      '{{order.total}}',
+      '{{order.currency}}',
     ]),
-    ['prefix literal', 'QA Guest', 'order-qa', 'confirmed'],
+    ['prefix literal', 'QA Guest', 'order-qa', 'confirmed', '5.01', 'EGP'],
   );
   assert.deepEqual(queries[1], ['tenant', 'contact', 'conversation', 'channel']);
 });
@@ -77,4 +79,12 @@ test('missing, null, or object custom attributes fail closed instead of sending 
   }
   assert.throws(() => validateTemplateBindings(['{{contact.field:__proto__}}']), /supported field by itself/);
   assert.throws(() => validateTemplateBindings(['{{contact.field:field_test}} trailing']), /supported field by itself/);
+});
+
+test('order total preserves zero and fails closed for unpriced or ambiguous orders', async () => {
+  const zero = { id: 'one', status: 'new', total_cents: '0', currency: 'EGP' };
+  assert.deepEqual(await resolveTemplateBody(fixture([zero]).client, 'conversation', ['{{order.total}}']), ['0.00']);
+  for (const orders of [[{ ...zero, total_cents: null }], [{ ...zero, currency: 'invalid' }], [zero, { ...zero, id: 'two' }]]) {
+    await assert.rejects(resolveTemplateBody(fixture(orders).client, 'conversation', ['{{order.total}}']), /Required template field/);
+  }
 });

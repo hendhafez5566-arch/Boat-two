@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import type { PoolClient } from 'pg';
 
-const paths = ['contact.name', 'order.id', 'order.status'] as const;
+const paths = ['contact.name', 'order.id', 'order.status', 'order.total', 'order.currency'] as const;
 type StandardBinding = (typeof paths)[number];
 type Binding = StandardBinding | `contact.field:${string}`;
 const TOKEN = /^\{\{\s*([a-z.]+)\s*\}\}$/;
@@ -58,8 +58,8 @@ export async function conversationTemplateFields(
     }
   }
   if (includeOrder) {
-    const orders = await c.query<{ id: string; status: string }>(
-      `SELECT id,status FROM commerce_orders WHERE tenant_id=$1 AND contact_id=$2
+    const orders = await c.query<{ id: string; status: string; total_cents: string | null; currency: string | null }>(
+      `SELECT id,status,snapshot->>'totalCents' AS total_cents,snapshot->>'currency' AS currency FROM commerce_orders WHERE tenant_id=$1 AND contact_id=$2
        AND request->'origin'->>'conversationId'=$3 AND request->'origin'->>'channelId'=$4
        ORDER BY created_at DESC,id DESC LIMIT 2`,
       [contact.tenant_id, contact.contact_id, conversationId, contact.channel_id],
@@ -67,7 +67,15 @@ export async function conversationTemplateFields(
     // A conversation with multiple orders has no unambiguous order to mention.
     if (orders.rows.length === 1) {
       fields['order.id'] = orders.rows[0].id;
-      fields['order.status'] = orders.rows[0].status;
+      const order = orders.rows[0];
+      fields['order.status'] = order.status;
+      if (order.currency && /^[A-Z]{3}$/.test(order.currency)) {
+        fields['order.currency'] = order.currency;
+        if (order.total_cents && /^\d{1,24}$/.test(order.total_cents)) {
+          const cents = order.total_cents.padStart(3, '0');
+          fields['order.total'] = cents.slice(0, -2) + '.' + cents.slice(-2);
+        }
+      }
     }
   }
   return fields;

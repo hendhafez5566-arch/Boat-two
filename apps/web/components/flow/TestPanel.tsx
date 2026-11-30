@@ -39,6 +39,8 @@ export default function TestPanel({
   const [allowHttp, setAllowHttp] = useState(false);
   const [orderId, setOrderId] = useState('');
   const [orderStatus, setOrderStatus] = useState('');
+  const [orderTotal, setOrderTotal] = useState('');
+  const [orderCurrency, setOrderCurrency] = useState('');
   const [simulateAt, setSimulateAt] = useState('');
   const [contactAttributes, setContactAttributes] = useState<Record<string, unknown>>({});
   const [error, setError] = useState('');
@@ -76,7 +78,7 @@ export default function TestPanel({
           ...body,
           contactAttributes: body.state ? contactAttributes : {},
           allowHttp,
-          ...(orderId.trim() && orderStatus.trim() ? { templateOrder: { id: orderId.trim(), status: orderStatus.trim() } } : {}),
+          ...(orderId.trim() && orderStatus.trim() ? { templateOrder: { id: orderId.trim(), status: orderStatus.trim(), total: orderTotal.trim() || undefined, currency: orderCurrency.trim().toUpperCase() || undefined } } : {}),
           ...(simulateAt ? { simulateAt: new Date(simulateAt).toISOString() } : {}),
         }),
       });
@@ -348,6 +350,12 @@ export default function TestPanel({
         </label>
         <label className="field">{t('حالة الطلب التجريبية', 'Test order status')}
           <input maxLength={40} value={orderStatus} onChange={(event) => setOrderStatus(event.target.value)} />
+        </label>
+        <label className="field">{t('إجمالي الطلب للاختبار', 'Test order total')}
+          <input maxLength={25} placeholder="125.00" value={orderTotal} onChange={event => setOrderTotal(event.target.value)} />
+        </label>
+        <label className="field">{t('عملة الطلب للاختبار', 'Test order currency')}
+          <input maxLength={3} placeholder="EGP" value={orderCurrency} onChange={event => setOrderCurrency(event.target.value)} />
         </label>
       </details>
       <ConfigDisclosure className="tp-adv">
