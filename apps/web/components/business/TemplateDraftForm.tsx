@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useId, useRef, useState } from 'react';
-import { FieldInput, FieldSelect, Button, Dialog } from '../product/ProductUI';
+import { FieldTextarea, FieldInput, FieldSelect, Button, Dialog } from '../product/ProductUI';
 import { NavIcon } from '../product/NavIcon';
 import studio from './template-studio.module.css';
 import { templateLocales } from './template-locales';
@@ -336,7 +336,7 @@ export function TemplateDraftForm({
   const contentFields = (
     <>
       <div className={studio.messageEditor}><div className={studio.fieldTitle}><label htmlFor={mediaHintId+'-body'}>{t('نص الرسالة','Message text')}</label><Button type="button"  disabled={!numbered||tokens.length>=20||body.length+8>1024} onClick={insertVariable}><NavIcon name="variable"/>{t('إضافة متغير','Add variable')}</Button></div>
-        <textarea ref={bodyRef} id={mediaHintId+'-body'}
+        <FieldTextarea ref={bodyRef} id={mediaHintId+'-body'}
           required
           value={body}
           dir="auto"
