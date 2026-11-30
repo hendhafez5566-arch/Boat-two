@@ -516,6 +516,7 @@ export class InboxController {
     return this.db.withTenant(req.user.tenantId, async (c) => {
       const result = await c.query(
         `SELECT t.id,t.name,t.language,t.body,t.category,t.status,t.supported,t.components,
+          CASE WHEN t.category<>'AUTHENTICATION' AND ch.settings->'templateParameters'->(t.id::text)->>'body'=t.body THEN ch.settings->'templateParameters'->(t.id::text)->'parameters' ELSE NULL END AS parameter_settings,
           (SELECT part->>'text' FROM jsonb_array_elements(t.components) part WHERE part->>'type'='FOOTER') AS footer
           FROM conversations cv JOIN channels ch ON ch.id=cv.channel_id
           JOIN whatsapp_templates t ON t.channel_id=ch.id
