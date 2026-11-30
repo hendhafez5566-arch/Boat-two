@@ -1,5 +1,5 @@
 'use client';
-import { Button, WorkspaceHeading } from '../product/ProductUI';
+import { SearchInput, Button, WorkspaceHeading } from '../product/ProductUI';
 import Link from 'next/link';
 import styles from './ai-workspace.module.css';
 import { KnowledgeRetention } from '../business/KnowledgeRetention';
@@ -315,8 +315,7 @@ export default function Knowledge() {
             <p>{t('شوف المصادر الموجودة وحالة كل مصدر، وعدّل اللي محتاج تحديث.', 'Check each source status and update what needs changing.')}</p></div>
         </div>
         <div className="form-actions">
-          <input
-            type="search" maxLength={200} value={query}
+          <SearchInput maxLength={200} value={query}
             onChange={(e) => setQuery(e.target.value)}
             aria-label={t('بحث في المصادر', 'Search sources')}
             placeholder={t('ابحث بالعنوان', 'Search by title')}
