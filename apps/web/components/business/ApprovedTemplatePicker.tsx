@@ -8,6 +8,7 @@ import {
   TemplatePreview,
   TemplateValue,
   validTemplateValue,
+  defaultTemplateBodyParams,
 } from './TemplateParameters';
 
 export function ApprovedTemplatePicker({
@@ -50,7 +51,7 @@ export function ApprovedTemplatePicker({
             key,
             items: eligible[0].filter((item) =>
               eligible.every((list) => list.some((entry) => signature(entry) === signature(item))),
-            ),
+            ).map(item => eligible.every(list => list.some(entry => signature(entry) === signature(item) && JSON.stringify(entry.parameter_settings ?? null) === JSON.stringify(item.parameter_settings ?? null))) ? item : {...item,parameter_settings:null}),
           });
       })
       .catch(() => {
@@ -92,7 +93,7 @@ export function ApprovedTemplatePicker({
             onChange({
               name: selected?.name ?? '',
               language: selected?.language ?? '',
-              bodyParams: [],
+              bodyParams: defaultTemplateBodyParams(selected),
             });
           }}
         >
