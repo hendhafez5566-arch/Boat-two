@@ -1,4 +1,5 @@
 'use client';
+import { statusTone } from '../product/status';
 import { Button } from '../product/ProductUI';
 import { NavIcon } from '../product/NavIcon';
 import { useTransientNotice } from '../product/useTransientNotice';
@@ -277,7 +278,7 @@ export default function Commerce({
               <article className={catalogStyles.bookingRow} key={b.id}>
                 <div><strong>{b.service_name}</strong><small><NavIcon name="user"/>{b.contact_name}</small></div>
                 <div><time dateTime={b.starts_at}><NavIcon name="calendar"/>{new Date(b.starts_at).toLocaleString()}</time><small>{t('إلى','Until')} {new Date(b.ends_at).toLocaleString()}</small></div>
-                <div><span className={catalogStyles.bookingState} data-state={b.status}>{statusLabel(b.status)}</span><small>{calendarLabel(b.calendar_status)}</small></div>
+                <div><span className="product-status" data-tone={statusTone(b.status)}>{statusLabel(b.status)}</span><small>{calendarLabel(b.calendar_status)}</small></div>
                 {b.calendar_error && <p>{b.calendar_error}</p>}
                 <div className="form-actions">
                   <Button
