@@ -1,5 +1,5 @@
 'use client';
-import { Button } from '../product/ProductUI';
+import { FieldInput, FieldSelect, LoadingState, Button } from '../product/ProductUI';
 import { AudienceFilterSelect } from './AudienceFilterSelect';
 import styles from './campaign-configuration.module.css';
 import { useData } from './useData';
@@ -287,7 +287,7 @@ export function CampaignComposer({
           <div className="form-grid">
             <label className="field">
               {t('اسم الحملة', 'Campaign name')}
-              <input
+              <FieldInput
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 maxLength={120}
@@ -296,7 +296,7 @@ export function CampaignComposer({
             </label>
             <label className="field">
               {t('القناة', 'Channel')}
-              <select
+              <FieldSelect
                 aria-label={t('القناة', 'Channel')}
                 value={channel}
                 onChange={(e) => setChannel(e.target.value)}
@@ -308,11 +308,11 @@ export function CampaignComposer({
                     {c.name} · {c.type}
                   </option>
                 ))}
-              </select>
+              </FieldSelect>
             </label>
             <label className="field">
               {t('الجمهور', 'Audience')}
-              <select
+              <FieldSelect
                 aria-label={t('الجمهور', 'Audience')}
                 value={segment}
                 onChange={(e) => setSegment(e.target.value)}
@@ -323,11 +323,11 @@ export function CampaignComposer({
                     {s.name}
                   </option>
                 ))}
-              </select>
+              </FieldSelect>
             </label>
             <label className="field">
               {t('أقل ساعات بين الحملات لكل عميل', 'Minimum hours between campaigns per contact')}
-              <input
+              <FieldInput
                 type="number"
                 min={1}
                 max={720}
@@ -441,7 +441,7 @@ export function CampaignComposer({
           {selectedChannel?.type === 'whatsapp' && (!reference || broadcastMode === 'template') && (
             <label className="field">
               {t('قالب WhatsApp المعتمد', 'Approved WhatsApp template')}
-              <select
+              <FieldSelect
                 disabled={loading}
                 value={template}
                 onChange={(e) => {
@@ -462,10 +462,10 @@ export function CampaignComposer({
                     {x.name} · {x.language}
                   </option>
                 ))}
-              </select>
+              </FieldSelect>
             </label>
           )}
-          {loading && <p role="status">{t('تحميل القوالب…', 'Loading templates…')}</p>}
+          {loading && <LoadingState>{t('تحميل القوالب…', 'Loading templates…')}</LoadingState>}
           {templateError&&<p role="alert" className="notice error">{templateError} <Button type="button"  disabled={busy||loading} onClick={()=>setTemplateAttempt(n=>n+1)}>{t('إعادة المحاولة','Retry')}</Button></p>}
           {template ? (
             selectedTemplate && (
