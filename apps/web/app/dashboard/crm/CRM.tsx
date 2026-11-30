@@ -14,7 +14,7 @@ import { NavIcon } from '../../../components/product/NavIcon';
 import SubscriberProfile from '../../../components/business/SubscriberProfile';
 import styles from '../../../components/business/subscribers.module.css';
 import { useChannelContext } from '../../../components/product/useChannelContext';
-import { ConfirmDialog, SearchInput, Button, Dialog } from '../../../components/product/ProductUI';
+import { FieldInput, FieldSelect, ConfirmDialog, SearchInput, Button, Dialog } from '../../../components/product/ProductUI';
 import { statusLabel } from '../../../components/product/status';
 import { CrmJobs } from '../../../components/business/CrmJobs';
 import { ContactLifecycle } from '../../../components/business/ContactLifecycle';
@@ -740,7 +740,7 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                 className={styles.filters}
                 aria-label={t('تصفية العملاء', 'Customer filters')}
               >
-                <select
+                <FieldSelect
                   aria-label={t('القناة', 'Channel')}
                   value={filterChannels.data.find((c) => c.id === channelId)?.type || ''}
                   onChange={(e) => {
@@ -753,8 +753,8 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                   {[...new Set(filterChannels.data.map((c) => c.type))].map((type) => (
                     <option key={type}>{type}</option>
                   ))}
-                </select>
-                <select
+                </FieldSelect>
+                <FieldSelect
                   aria-label={t('الحساب', 'Account')}
                   value={channelId}
                   onChange={(e) => setChannelId(e.target.value)}
@@ -765,8 +765,8 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                       {channel.name}
                     </option>
                   ))}
-                </select>
-                <input
+                </FieldSelect>
+                <FieldInput
                   aria-label={t('الوسم', 'Label')}
                   list="crm-known-tags"
                   placeholder={t('كل الوسوم', 'All labels')}
@@ -780,7 +780,7 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                       <option key={label}>{label}</option>
                     ))}
                 </datalist>
-                <select
+                <FieldSelect
                   aria-label={t('القائمة', 'List')}
                   value={listId}
                   onChange={(e) => setListId(e.target.value)}
@@ -791,8 +791,8 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                       {list.name}
                     </option>
                   ))}
-                </select>
-                <select
+                </FieldSelect>
+                <FieldSelect
                   aria-label={t('التسلسل', 'Sequence')}
                   value={sequenceId}
                   onChange={(e) => setSequenceId(e.target.value)}
@@ -803,8 +803,8 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                       {sequence.name}
                     </option>
                   ))}
-                </select>
-                <select
+                </FieldSelect>
+                <FieldSelect
                   aria-label={t('حالة العميل', 'Customer status')}
                   value={archiveFilter}
                   onChange={(e) => setArchiveFilter(e.target.value)}
@@ -812,7 +812,7 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                   <option value="active">{t('نشط', 'Active')}</option>
                   <option value="archived">{t('مؤرشف', 'Archived')}</option>
                   <option value="all">{t('الكل', 'All Status')}</option>
-                </select>
+                </FieldSelect>
               </section>
               <div className={styles.filterActions}>
                 <Button  type="button" onClick={() => setToolsOpen(true)}>
@@ -857,18 +857,18 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
               <div className="form-grid">
                 <label className="field">
                   {t('مرحلة العميل', 'Lifecycle')}
-                  <select value={stage} onChange={(e) => setStage(e.target.value)}>
+                  <FieldSelect value={stage} onChange={(e) => setStage(e.target.value)}>
                     <option value="">{t('الكل', 'All')}</option>
                     {['lead', 'qualified', 'customer', 'inactive'].map((value) => (
                       <option key={value} value={value}>
                         {statusLabel(value, t)}
                       </option>
                     ))}
-                  </select>
+                  </FieldSelect>
                 </label>
                 <label className="field">
                   {t('حالة التسلسل', 'Sequence status')}
-                  <select
+                  <FieldSelect
                     value={sequenceStatus}
                     onChange={(e) => setSequenceStatus(e.target.value)}
                   >
@@ -876,20 +876,20 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                     {['active', 'completed', 'stopped'].map((value) => (
                       <option key={value}>{value}</option>
                     ))}
-                  </select>
+                  </FieldSelect>
                 </label>
                 <label className="field">
                   {t('موافقة التسويق', 'Marketing consent')}
-                  <select value={consentStatus} onChange={(e) => setConsentStatus(e.target.value)}>
+                  <FieldSelect value={consentStatus} onChange={(e) => setConsentStatus(e.target.value)}>
                     <option value="">{t('الكل', 'All')}</option>
                     {['opted_in', 'opted_out', 'unknown'].map((value) => (
                       <option key={value}>{value}</option>
                     ))}
-                  </select>
+                  </FieldSelect>
                 </label>
               </div>
               <div className="form-actions">
-                <select
+                <FieldSelect
                   aria-label={t('ترتيب العملاء', 'Sort customers')}
                   value={sort}
                   onChange={(e) => setSort(e.target.value)}
@@ -897,7 +897,7 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                   <option value="latest">{t('الأحدث', 'Latest')}</option>
                   <option value="oldest">{t('الأقدم', 'Oldest')}</option>
                   <option value="name">{t('الاسم', 'Name')}</option>
-                </select>
+                </FieldSelect>
                 <Button
                   
                   type="button"
@@ -1000,18 +1000,18 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                   <div className="form-grid">
                     <label className="field">
                       {t('المرحلة', 'Lifecycle')}
-                      <select name="lifecycle">
+                      <FieldSelect name="lifecycle">
                         <option value="">{t('دون تغيير', 'Keep current')}</option>
                         {['lead', 'qualified', 'customer', 'inactive'].map((value) => (
                           <option key={value} value={value}>
                             {statusLabel(value, t)}
                           </option>
                         ))}
-                      </select>
+                      </FieldSelect>
                     </label>
                     <label className="field">
                       {t('المسؤول', 'Owner')}
-                      <select name="owner">
+                      <FieldSelect name="owner">
                         <option value="">{t('دون تغيير', 'Keep current')}</option>
                         <option value="unassigned">{t('إلغاء التعيين', 'Unassign')}</option>
                         {team.data.members.map((member) => (
@@ -1019,11 +1019,11 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                             {member.full_name || member.email}
                           </option>
                         ))}
-                      </select>
+                      </FieldSelect>
                     </label>
                     <label className="field">
                       {t('إضافة وسوم مفصولة بفاصلة', 'Add comma-separated tags')}
-                      <input name="tags" />
+                      <FieldInput name="tags" />
                     </label>
                   </div>
                   <fieldset className="form-grid">
@@ -1039,11 +1039,11 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                           <input type="checkbox" name={'apply-' + field.key} /> {field.label}
                         </span>
                         {field.type === 'boolean' ? (
-                          <select name={'custom-' + field.key}>
+                          <FieldSelect name={'custom-' + field.key}>
                             <option value="">{t('مسح القيمة', 'Clear value')}</option>
                             <option value="true">{t('نعم', 'Yes')}</option>
                             <option value="false">{t('لا', 'No')}</option>
-                          </select>
+                          </FieldSelect>
                         ) : (
                           <input
                             name={'custom-' + field.key}
@@ -1356,14 +1356,14 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                   </span>}
                   <label>
                     {t('الصفوف', 'Rows')}{' '}
-                    <select value={pageSize} onChange={(e) => {
+                    <FieldSelect value={pageSize} onChange={(e) => {
                       setPageSize(Number(e.target.value));
                       setPage(1);
                     }}>
                       {[10, 25, 50, 100].map((size) => (
                         <option key={size}>{size}</option>
                       ))}
-                    </select>
+                    </FieldSelect>
                   </label>
                   <Button
                     
@@ -1470,7 +1470,7 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                   >
                     <label className="field">
                       {t('مسؤول خط المبيعات', 'Pipeline owner')}
-                      <select
+                      <FieldSelect
                         name="owner"
                         key={pipeline.ownership_revision}
                         defaultValue={pipeline.owner_id || ''}
@@ -1481,7 +1481,7 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                             {member.full_name || member.email}
                           </option>
                         ))}
-                      </select>
+                      </FieldSelect>
                     </label>
                     <label>
                       <input type="checkbox" name="transfer" />{' '}
@@ -1521,7 +1521,7 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                   >
                     <label className="field">
                       {t('الاسم', 'Name')}
-                      <input name="name" required maxLength={100} defaultValue={pipeline.name} />
+                      <FieldInput name="name" required maxLength={100} defaultValue={pipeline.name} />
                     </label>
                     <PipelineStages
                       key={JSON.stringify(pipeline.stages)}
@@ -1572,7 +1572,7 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                 <h2>{t('خط مبيعات جديد', 'New pipeline')}</h2>
                 <label className="field">
                   {t('الاسم', 'Name')}
-                  <input name="name" maxLength={100} required />
+                  <FieldInput name="name" maxLength={100} required />
                 </label>
                 <PipelineStages />
                 <Button variant="primary" disabled={busy}>
@@ -1685,7 +1685,7 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                 </label>
                 <label>
                   {t('المرحلة', 'Lifecycle')}
-                  <select
+                  <FieldSelect
                     value={stage}
                     onChange={(e) => {
                       setStage(e.target.value);
@@ -1698,7 +1698,7 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                         {statusLabel(x, t)}
                       </option>
                     ))}
-                  </select>
+                  </FieldSelect>
                 </label>
                 <label>
                   {t('الوسم', 'Tag')}
@@ -1712,7 +1712,7 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                 </label>
                 <label>
                   {t('حالة الملفات', 'Profile status')}
-                  <select
+                  <FieldSelect
                     value={archiveFilter}
                     onChange={(e) => {
                       setArchiveFilter(e.target.value);
@@ -1724,7 +1724,7 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                         {x === 'all' ? t('الكل', 'All') : statusLabel(x, t)}
                       </option>
                     ))}
-                  </select>
+                  </FieldSelect>
                 </label>
               </div>
             </section>
@@ -1795,13 +1795,13 @@ function SimpleForm({
           <label className="field" key={key}>
             {label}
             {options[key] ? (
-              <select required name={key}>
+              <FieldSelect required name={key}>
                 {options[key].map(([value, title]) => (
                   <option key={value} value={value}>
                     {title}
                   </option>
                 ))}
-              </select>
+              </FieldSelect>
             ) : (
               <input required name={key} />
             )}
@@ -1856,11 +1856,11 @@ function CustomFieldForm({
       <h2>{t('إضافة حقل مخصص', 'Add custom field')}</h2>
       <label>
         {t('العنوان', 'Label')}
-        <input required maxLength={100} value={label} onChange={(e) => setLabel(e.target.value)} />
+        <FieldInput required maxLength={100} value={label} onChange={(e) => setLabel(e.target.value)} />
       </label>
       <label>
         {t('نوع البيانات', 'Data type')}
-        <select value={type} onChange={(e) => setType(e.target.value)}>
+        <FieldSelect value={type} onChange={(e) => setType(e.target.value)}>
           {[
             ['text', t('نص', 'Text')],
             ['number', t('رقم', 'Number')],
@@ -1871,7 +1871,7 @@ function CustomFieldForm({
               {l}
             </option>
           ))}
-        </select>
+        </FieldSelect>
       </label>
       <p>
         {t('معاينة', 'Preview')}: {label || t('عنوان الحقل', 'Field label')} —{' '}
@@ -1887,7 +1887,7 @@ function CustomFieldForm({
         <DisclosureSummary>
           {t('متقدم: مفتاح التكامل', 'Advanced: integration key')}
         </DisclosureSummary>
-        <input
+        <FieldInput
           aria-label={t('مفتاح الحقل', 'Field key')}
           dir="ltr"
           pattern="[a-z][a-z0-9_]{0,40}"
