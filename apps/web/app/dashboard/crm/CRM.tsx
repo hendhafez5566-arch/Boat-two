@@ -14,7 +14,7 @@ import { NavIcon } from '../../../components/product/NavIcon';
 import SubscriberProfile from '../../../components/business/SubscriberProfile';
 import styles from '../../../components/business/subscribers.module.css';
 import { useChannelContext } from '../../../components/product/useChannelContext';
-import { Button, Dialog } from '../../../components/product/ProductUI';
+import { SearchInput, Button, Dialog } from '../../../components/product/ProductUI';
 import { statusLabel } from '../../../components/product/status';
 import { CrmJobs } from '../../../components/business/CrmJobs';
 import { ContactLifecycle } from '../../../components/business/ContactLifecycle';
@@ -1076,8 +1076,7 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                 <div className={design.directoryToolbar}>            {tab === 'contacts' && (
               <div className={`${styles.searchTools} ${design.searchBar} ${design.customerSearch}`}>
                 <NavIcon name="search" />
-                <input
-                  type="search"
+                <SearchInput
                   aria-label={t('بحث عن عميل', 'Search customers')}
                   placeholder={t(
                     'بحث بالاسم أو الهاتف أو البريد…',
