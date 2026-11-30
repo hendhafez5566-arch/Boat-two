@@ -10,7 +10,7 @@ import ChannelCatalog from '../../../components/product/ChannelCatalog';
 import ChannelSettings from '../../../components/product/ChannelSettings';
 import { useLocale } from '../../../components/product/locale';
 import { statusLabel } from '../../../components/product/status';
-import { Dialog } from '../../../components/product/ProductUI';
+import { Button, Dialog } from '../../../components/product/ProductUI';
 import { api, getSession } from '../../../lib/api';
 import { channelHref } from '../../../lib/channel-context';
 import styles from './channels.module.css';
@@ -359,10 +359,10 @@ export default function Channels() {
     <main className={styles.polishedPage}>
       <header className={styles.hero}>
         <div><h1><NavIcon name="channels"/>{t('قنوات الاتصال','Channels')}</h1><p>{t('إدارة قنوات التواصل ومتابعة حالة الاتصال','Manage your communication channels and connection health')}</p></div>
-        {!selected?<button type="button" className={styles.primaryAction} disabled={!canManage} onClick={()=>setAvailableOpen(true)}><NavIcon name="plus"/>{t('ربط قناة جديدة','Connect a channel')}</button>:<button type="button" className="btn" disabled={busy||identityBusy} onClick={()=>openChannel(null)}><NavIcon name="chevron"/>{t('العودة إلى القنوات','Back to channels')}</button>}
+        {!selected?<button type="button" className={styles.primaryAction} disabled={!canManage} onClick={()=>setAvailableOpen(true)}><NavIcon name="plus"/>{t('ربط قناة جديدة','Connect a channel')}</button>:<Button type="button"  disabled={busy||identityBusy} onClick={()=>openChannel(null)}><NavIcon name="chevron"/>{t('العودة إلى القنوات','Back to channels')}</Button>}
       </header>
-      {(roleError||googleError)&&<div role="alert" className={styles.errorBox}><span>{roleError?t('تعذر التحقق من صلاحياتك. تم تعطيل الإدارة مؤقتًا.','Could not verify your permissions. Management is temporarily disabled.'):t('تعذر تحديث حسابات Google. البيانات المعروضة قديمة أو ناقصة.','Could not refresh Google accounts. Displayed data may be stale or incomplete.')}</span><button type="button" className="btn" onClick={()=>void loadMetadata()}>{t('إعادة المحاولة','Retry')}</button></div>}
-      {error&&<div role="alert" className={styles.errorBox}><NavIcon name="circleClose"/><span>{error}</span><button type="button" className="btn" onClick={()=>setError('')}>{t('إغلاق','Dismiss')}</button></div>}
+      {(roleError||googleError)&&<div role="alert" className={styles.errorBox}><span>{roleError?t('تعذر التحقق من صلاحياتك. تم تعطيل الإدارة مؤقتًا.','Could not verify your permissions. Management is temporarily disabled.'):t('تعذر تحديث حسابات Google. البيانات المعروضة قديمة أو ناقصة.','Could not refresh Google accounts. Displayed data may be stale or incomplete.')}</span><Button type="button"  onClick={()=>void loadMetadata()}>{t('إعادة المحاولة','Retry')}</Button></div>}
+      {error&&<div role="alert" className={styles.errorBox}><NavIcon name="circleClose"/><span>{error}</span><Button type="button"  onClick={()=>setError('')}>{t('إغلاق','Dismiss')}</Button></div>}
       {(tokenNotice||savedNotice)&&<div role="status" className={styles.successBox}><NavIcon name="circleCheck"/>{savedNotice||tokenNotice}</div>}
       {loading&&<p className={styles.emptyPanel} role="status">{t('جارٍ تحميل القنوات…','Loading channels…')}</p>}
       {!selected&&!loading&&<>
@@ -389,7 +389,7 @@ export default function Channels() {
               <div className={styles.directActions}><Link className={styles.textAction} href={'/dashboard/channels/connect/'+c.type}><NavIcon name="settings"/>{t('إعدادات الربط','Connection setup')}</Link>{c.type!=='google'&&<button className={styles.textAction} type="button" onClick={()=>openChannel(c,'identity')}><NavIcon name="edit"/>{t('بيانات القناة','Channel identity')}</button>}{c.type==='whatsapp'&&<Link className={styles.textAction} href={'/dashboard/channels/'+c.id+'/templates'}><NavIcon name="list"/>{t('القوالب','Templates')}</Link>}{c.type!=='google'&&canManage&&c.status==='active'&&<button type="button" className={styles.dangerAction} onClick={()=>setDeleting(c)}><NavIcon name="circleClose"/>{t('فصل الاتصال','Disconnect')}</button>}</div>
             </footer>
           </article>)}
-          {!visible.length&&<div className={styles.emptyPanel}><NavIcon name="channels"/><strong>{accounts.length?t('لا توجد قنوات مطابقة','No matching channels'):t('لم تربط أي قناة بعد','No channels connected yet')}</strong><button className="btn" type="button" onClick={()=>{if(!accounts.length)setAvailableOpen(true);else{setSearch('');setPlatform('all');setFilter('all');setDepartment('all');}}}>{accounts.length?t('مسح الفلاتر','Clear filters'):t('ربط قناة','Connect a channel')}</button></div>}
+          {!visible.length&&<div className={styles.emptyPanel}><NavIcon name="channels"/><strong>{accounts.length?t('لا توجد قنوات مطابقة','No matching channels'):t('لم تربط أي قناة بعد','No channels connected yet')}</strong><Button  type="button" onClick={()=>{if(!accounts.length)setAvailableOpen(true);else{setSearch('');setPlatform('all');setFilter('all');setDepartment('all');}}}>{accounts.length?t('مسح الفلاتر','Clear filters'):t('ربط قناة','Connect a channel')}</Button></div>}
           </div><p className={styles.resultCount}>{t('عرض','Showing')} {visible.length} {t('من إجمالي','of')} {accounts.length} {t('قناة','channels')}</p>
         </section>
       </>}
@@ -469,7 +469,7 @@ export default function Channels() {
                           )}
 {c.widgetSnippet&&<button className={styles.primaryAction} type="button" onClick={()=>install(c)}><NavIcon name="globe"/>{t('تثبيت على الموقع','Install on website')}</button>}</>}
           {detailTab==='identity'&&<form className={styles.identityForm} onSubmit={e=>void saveIdentity(e,c)}><h3><NavIcon name="user"/>{t('البيانات التعريفية للقناة','Channel identity')}</h3><label className="field">{t('اسم القناة المخصص','Custom channel name')}<input name="name" defaultValue={c.name} maxLength={80} required disabled={!canManage||identityBusy}/></label>
-            {c.type==='whatsapp'&&<div className={styles.numberBox}><div><small><NavIcon name="phone"/>{t('رقم واتساب الحقيقي من Meta','Actual WhatsApp number from Meta')}</small><strong>{phoneOf(c)?<bdi>{phoneOf(c)}</bdi>:t('غير متاح بعد','Not available yet')}</strong><small>{formatDate(typeof c.settings?.providerPhoneCheckedAt==='string'?c.settings.providerPhoneCheckedAt:null)}</small></div>{canManage&&<button type="button" className="btn" disabled={identityBusy||c.status!=='active'} onClick={()=>void refreshPhone(c)}><NavIcon name="refresh"/>{t('تحديث الرقم','Refresh number')}</button>}{phoneOf(c)&&<button type="button" className="btn" onClick={()=>void copyPhone(c)}><NavIcon name="copy"/>{copied===c.id+'-phone'?t('تم النسخ','Copied'):t('نسخ','Copy')}</button>}</div>}
+            {c.type==='whatsapp'&&<div className={styles.numberBox}><div><small><NavIcon name="phone"/>{t('رقم واتساب الحقيقي من Meta','Actual WhatsApp number from Meta')}</small><strong>{phoneOf(c)?<bdi>{phoneOf(c)}</bdi>:t('غير متاح بعد','Not available yet')}</strong><small>{formatDate(typeof c.settings?.providerPhoneCheckedAt==='string'?c.settings.providerPhoneCheckedAt:null)}</small></div>{canManage&&<Button type="button"  disabled={identityBusy||c.status!=='active'} onClick={()=>void refreshPhone(c)}><NavIcon name="refresh"/>{t('تحديث الرقم','Refresh number')}</Button>}{phoneOf(c)&&<Button type="button"  onClick={()=>void copyPhone(c)}><NavIcon name="copy"/>{copied===c.id+'-phone'?t('تم النسخ','Copied'):t('نسخ','Copy')}</Button>}</div>}
             <label className="field">{t('القسم أو وظيفة القناة','Department or channel purpose')}<input name="department" defaultValue={deptOf(c)} maxLength={80} disabled={!canManage||identityBusy} placeholder={t('مثال: المبيعات، الحجوزات','e.g. Sales, Bookings')}/><small>{t('للتعريف والتصفية فقط؛ لا يغير قواعد توزيع المحادثات.','Display and filtering only; does not change conversation routing.')}</small></label><label className="field">{t('ملاحظات داخلية','Internal notes')}<textarea name="note" rows={3} maxLength={1000} defaultValue={String(c.settings?.internalNote||'')} disabled={!canManage||identityBusy}/></label>{canManage&&<button className={styles.primaryAction} disabled={identityBusy}><NavIcon name="check"/>{identityBusy?t('جارٍ الحفظ…','Saving…'):t('حفظ التعديلات','Save changes')}</button>}</form>}
           {detailTab==='health'&&<div className={styles.healthPanel}><h3><NavIcon name="shield"/>{t('سلامة الاتصال','Connection health')}</h3>{[[t('حالة المزود','Provider status'),healthText(c),stateOf(c)==='connected'],...(c.type==='whatsapp'?[[t('رقم الهاتف','Phone number'),phoneOf(c)||t('غير متاح بعد','Not available yet'),!!phoneOf(c)]]:[]),[t('استلام وإرسال الرسائل','Message delivery'),t('يلزم اختبار حي','Live test required'),false]].map(([label,value,ok])=><div className={styles.healthCheck} key={String(label)} data-ok={ok}><NavIcon name={ok?'circleCheck':'flag'}/><strong>{label}</strong><span>{value}</span></div>)}                          {c.connectionHealth?.reason && (
                             <p className={styles.healthMessage}>
@@ -549,17 +549,17 @@ export default function Channels() {
                                   'Advanced settings and Meta diagnostics',
                                 )}
                               </DisclosureSummary>
-                              <button
+                              <Button
                                 type="button"
-                                className="btn"
+                                
                                 disabled={busy}
                                 onClick={() => inspectBot(c)}
                               >
                                 <NavIcon name="agents"/>{t('تشخيص ردود البوت', 'Diagnose bot replies')}
-                              </button>
-                              <button
+                              </Button>
+                              <Button
                                 type="button"
-                                className="btn"
+                                
                                 disabled={busy}
                                 onClick={() => inspectWhatsAppAuth(c)}
                               >
@@ -567,7 +567,7 @@ export default function Channels() {
                                   'فحص صلاحيات الإرسال وأخطاء Meta',
                                   'Check Meta messaging permissions and errors',
                                 )}
-                              </button>
+                              </Button>
                               {authDiagnostics[c.id] && (
                                 <section className="card stack" role="status">
                                   <strong>
@@ -689,9 +689,9 @@ export default function Channels() {
                                 </section>
                               )}
                               {authDiagnostics[c.id] && (
-                                <button
+                                <Button
                                   type="button"
-                                  className="btn"
+                                  
                                   disabled={busy}
                                   onClick={() => {
                                     setEditingTokenId(editingTokenId === c.id ? null : c.id);
@@ -703,7 +703,7 @@ export default function Channels() {
                                     'تحديث توكين Meta لنفس الرقم',
                                     'Update Meta token for this number',
                                   )}
-                                </button>
+                                </Button>
                               )}
                               {editingTokenId === c.id && (
                                 <form
@@ -730,16 +730,16 @@ export default function Channels() {
                                       'Only the access token changes; the phone number and Coexistence stay intact. Previously failed messages are not automatically retried.',
                                     )}
                                   </p>
-                                  <button
+                                  <Button
                                     type="submit"
-                                    className="btn"
+                                    
                                     disabled={busy || replacementToken.trim().length < 10}
                                   >
                                     {t(
                                       'حفظ التوكين على القناة الحالية',
                                       'Save token to existing channel',
                                     )}
-                                  </button>
+                                  </Button>
                                 </form>
                               )}
                               {botDiagnostics[c.id] && (
@@ -871,8 +871,8 @@ export default function Channels() {
                                       {botDiagnostics[c.id].previewBotEnabled &&
                                         botDiagnostics[c.id].previewConversation!
                                           .restartEligible && (
-                                          <button
-                                            className="btn"
+                                          <Button
+                                            
                                             type="button"
                                             disabled={busy}
                                             onClick={() => restartPreviewBot(c)}
@@ -881,7 +881,7 @@ export default function Channels() {
                                               'إعادة تشغيل البوت لمحادثة التجربة فقط',
                                               'Restart bot for this preview conversation only',
                                             )}
-                                          </button>
+                                          </Button>
                                         )}
                                     </section>
                                   )}
@@ -942,9 +942,9 @@ export default function Channels() {
                               )}
                             </details>
                           )}
-</div>}{c.widgetSnippet&&<button className="btn" type="button" onClick={()=>install(c)}><NavIcon name="globe"/>{t('تثبيت على الموقع','Install on website')}</button>}</div>}
+</div>}{c.widgetSnippet&&<Button  type="button" onClick={()=>install(c)}><NavIcon name="globe"/>{t('تثبيت على الموقع','Install on website')}</Button>}</div>}
           {detailTab==='templates'&&c.type==='whatsapp'&&<div className={styles.templatePanel}><span className={styles.platformIcon} data-platform="whatsapp"><NavIcon name="list"/></span><h3>{t('قوالب رسائل WhatsApp','WhatsApp message templates')}</h3><p>{t('إدارة القوالب المعتمدة ومزامنتها من Meta في صفحة القوالب.','Manage and sync approved templates from Meta in the template workspace.')}</p><Link className={styles.primaryAction} href={'/dashboard/channels/'+c.id+'/templates'}><NavIcon name="list"/>{t('إدارة القوالب والمزامنة','Manage & sync templates')}</Link></div>}
-          {detailTab==='advanced'&&<div className={styles.advancedPanel}><h3><NavIcon name="settings"/>{t('بيانات الربط والإعدادات','Connection settings')}</h3><div className={styles.technicalRow}><span>{c.type==='whatsapp'?'Phone Number ID':t('معرف الحساب','Account identifier')}</span><bdi>{c.external_id}</bdi></div><div className={styles.technicalRow}><span>{t('المنصة','Platform')}</span><strong>{platformName(c)}</strong></div><Link className={styles.secondaryAction} href={'/dashboard/channels/connect/'+c.type}><NavIcon name="settings"/>{t('إعدادات الربط وإعادة التفويض','Connection setup & authorization')}</Link>{canManage&&<ChannelSettings channel={c} onSaved={load}/>}{canManage&&c.status==='active'&&<div className={styles.dangerZone}><div><strong>{t('الإجراءات الحساسة','Sensitive actions')}</strong><small>{t('فصل الاتصال يوقف القناة محليًا مع الاحتفاظ بالبيانات.','Disconnecting pauses the channel locally and preserves data.')}</small></div><button type="button" className="btn btn-danger" disabled={busy} onClick={()=>setDeleting(c)}><NavIcon name="circleClose"/>{t('فصل الاتصال','Disconnect')}</button></div>}</div>}
+          {detailTab==='advanced'&&<div className={styles.advancedPanel}><h3><NavIcon name="settings"/>{t('بيانات الربط والإعدادات','Connection settings')}</h3><div className={styles.technicalRow}><span>{c.type==='whatsapp'?'Phone Number ID':t('معرف الحساب','Account identifier')}</span><bdi>{c.external_id}</bdi></div><div className={styles.technicalRow}><span>{t('المنصة','Platform')}</span><strong>{platformName(c)}</strong></div><Link className={styles.secondaryAction} href={'/dashboard/channels/connect/'+c.type}><NavIcon name="settings"/>{t('إعدادات الربط وإعادة التفويض','Connection setup & authorization')}</Link>{canManage&&<ChannelSettings channel={c} onSaved={load}/>}{canManage&&c.status==='active'&&<div className={styles.dangerZone}><div><strong>{t('الإجراءات الحساسة','Sensitive actions')}</strong><small>{t('فصل الاتصال يوقف القناة محليًا مع الاحتفاظ بالبيانات.','Disconnecting pauses the channel locally and preserves data.')}</small></div><Button type="button" variant="danger" disabled={busy} onClick={()=>setDeleting(c)}><NavIcon name="circleClose"/>{t('فصل الاتصال','Disconnect')}</Button></div>}</div>}
         </div>
       </section>})()}
       <Dialog open={availableOpen} onClose={() => setAvailableOpen(false)}
@@ -961,8 +961,8 @@ export default function Channels() {
       >
         <p>{widget?.name}</p>
         <pre className={styles.embedCode}>{widget?.widgetSnippet}</pre>
-        <button
-          className="btn btn-primary"
+        <Button
+          variant="primary"
           onClick={async () => {
             try {
               await navigator.clipboard.writeText(widget!.widgetSnippet!);
@@ -980,7 +980,7 @@ export default function Channels() {
           {copied === widget?.id
             ? t('تم النسخ', 'Copied')
             : t('نسخ كود التثبيت', 'Copy installation code')}
-        </button>
+        </Button>
         <p>
           {t(
             'ضع الكود قبل إغلاق body في موقعك.',
@@ -1003,16 +1003,16 @@ export default function Channels() {
           )}
         </p>
         <div className="form-actions">
-          <button className="btn" disabled={busy} onClick={() => setDeleting(null)}>
+          <Button  disabled={busy} onClick={() => setDeleting(null)}>
             {t('إلغاء', 'Cancel')}
-          </button>
-          <button
-            className="btn btn-danger"
+          </Button>
+          <Button
+            variant="danger"
             disabled={busy}
             onClick={() => deleting && void remove(deleting.id)}
           >
             {t('تأكيد الفصل', 'Confirm disconnect')}
-          </button>
+          </Button>
         </div>
       </Dialog>
     </main>
