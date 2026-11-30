@@ -2,7 +2,7 @@
 import { useTransientNotice } from '../product/useTransientNotice';
 import { NavIcon } from '../product/NavIcon';
 import { useRef, useState } from 'react';
-import { Dialog } from '../product/ProductUI';
+import { Button, Dialog } from '../product/ProductUI';
 import { TemplateHistoryDialog } from './TemplateHistoryDialog';
 import { TemplateReferencesDialog } from './TemplateReferencesDialog';
 import { TemplateUsageDialog } from './TemplateUsageDialog';
@@ -275,8 +275,8 @@ export default function Templates({
           </div>
         </div>
         <div className={styles.actions}>
-          <button
-            className="btn btn-primary"
+          <Button
+            variant="primary"
             disabled={busy || creating || !!editing}
             onClick={() => {
               setError('');
@@ -285,22 +285,22 @@ export default function Templates({
             }}
           >
             <NavIcon name="plus"/>{t('قالب جديد', 'New template')}
-          </button>
+          </Button>
           <input type="file" ref={importInput} hidden accept=".json,application/json" onChange={event => {
             const file = event.currentTarget.files?.[0];
             event.currentTarget.value = '';
             if (file) void importDraft(file);
           }} />
-          <button type="button" className="btn" disabled={busy} onClick={() => importInput.current?.click()}>
+          <Button type="button"  disabled={busy} onClick={() => importInput.current?.click()}>
             {t('استيراد مسودة', 'Import draft')}
-          </button>
-          <button
-            className="btn"
+          </Button>
+          <Button
+            
             disabled={busy || metaBlocked}
             onClick={() => void act(path + '/sync', undefined, 'POST', 'sync')}
           >
             <NavIcon name="refresh"/>{t('مزامنة من Meta', 'Sync from Meta')}
-          </button>
+          </Button>
         </div>
       </header>
       {state === 'environment_disabled' && (
@@ -344,9 +344,9 @@ export default function Templates({
       {availability.error && (
         <div className={styles.info}>
           {t('تعذّر التحقق من اتصال Meta.', 'Could not check the Meta connection.')}
-          <button type="button" className="btn" onClick={() => void availability.reload()}>
+          <Button type="button"  onClick={() => void availability.reload()}>
             {t('إعادة المحاولة', 'Retry')}
-          </button>
+          </Button>
         </div>
       )}
       {saved && (
@@ -378,10 +378,10 @@ export default function Templates({
       {syncCount.nextCursor && (
         <div className={styles.info}>
           <span role="status">{t('توجد قوالب أخرى على Meta.', 'More templates are available from Meta.')}</span>
-          <button type="button" className="btn" disabled={busy || metaBlocked}
+          <Button type="button"  disabled={busy || metaBlocked}
             onClick={() => void act(path + '/sync?' + new URLSearchParams({ cursor: syncCount.nextCursor! }), undefined, 'POST', 'sync')}>
             {t('متابعة المزامنة', 'Continue sync')}
-          </button>
+          </Button>
         </div>
       )}
       {data.loading && <p role="status">{t('جارٍ تحميل القوالب…', 'Loading templates…')}</p>}
@@ -437,10 +437,10 @@ export default function Templates({
             {folders.map(name => <option key={name}>{name}</option>)}
           </select>
         </label>
-        <button type="button" className="btn" aria-pressed={favoritesOnly}
+        <Button type="button"  aria-pressed={favoritesOnly}
           onClick={() => { setFavoritesOnly(!favoritesOnly); setPage(1); }}>
           {t('المفضلة فقط', 'Favorites only')}
-        </button>
+        </Button>
         <label className="field">{t('التصنيف','Category')}<select value={categoryFilter} onChange={e=>{setCategoryFilter(e.target.value);setPage(1)}}><option value="all">{t('كل التصنيفات','All categories')}</option><option value="UTILITY">{t('خدمي','Utility')}</option><option value="MARKETING">{t('تسويقي','Marketing')}</option><option value="AUTHENTICATION">{t('مصادقة','Authentication')}</option></select></label>
         <label className="field">
           {t('اللغة', 'Language')}
@@ -551,33 +551,33 @@ export default function Templates({
               </div>
             )}
             <div className={styles.cardActions}>
-              {x.status !== 'ARCHIVED' && x.category !== 'AUTHENTICATION' && /\{\{\d+\}\}/.test(x.body) && <button type="button" className="btn" onClick={()=>setParameterTemplate(x)}>{t('إعداد المتغيرات','Variable settings')}</button>}
-              <button type="button" className="btn" onClick={() => setReferenceTemplate(x)}>
+              {x.status !== 'ARCHIVED' && x.category !== 'AUTHENTICATION' && /\{\{\d+\}\}/.test(x.body) && <Button type="button"  onClick={()=>setParameterTemplate(x)}>{t('إعداد المتغيرات','Variable settings')}</Button>}
+              <Button type="button"  onClick={() => setReferenceTemplate(x)}>
                 {t('أماكن الاستخدام', 'Where used')}
-              </button>
+              </Button>
 
-              <button type="button" className="btn" onClick={() => setUsageTemplate(x)}>
+              <Button type="button"  onClick={() => setUsageTemplate(x)}>
                 {t('سجل الاستخدام', 'Usage history')}
-              </button>
+              </Button>
 
-              <button type="button" className="btn" onClick={() => setHistoryTemplate(x)}>
+              <Button type="button"  onClick={() => setHistoryTemplate(x)}>
                 {t('سجل الإصدارات', 'Version history')}
-              </button>
+              </Button>
 
               {x.status !== 'ARCHIVED' && x.organization_revision !== undefined && (
-                <button type="button" className="btn" disabled={busy} onClick={() => {
+                <Button type="button"  disabled={busy} onClick={() => {
                   setError('');
                   setOrganization({ row: x, folder: x.folder ?? '', tags: x.tags?.join('، ') ?? '', favorite: !!x.favorite });
                 }}>
                   <NavIcon name="folder" />{t('تنظيم القالب', 'Organize template')}
-                </button>
+                </Button>
               )}
               {x.supported &&
               x.status !== 'ARCHIVED' &&
               ['UTILITY', 'MARKETING', 'AUTHENTICATION'].includes(x.category) && (
-                <button
+                <Button
                   type="button"
-                  className="btn"
+                  
                   disabled={busy}
                   onClick={() => {
                     setSaved(null);
@@ -593,21 +593,21 @@ export default function Templates({
                   }}
                 >
                   <NavIcon name="copy"/>{t('نسخ إلى مسودة', 'Copy to draft')}
-                </button>
+                </Button>
               )}
               {x.status === 'DRAFT' && !x.components.some(c =>
                 (c.type === 'HEADER' && c.format !== 'TEXT') ||
                 (c.type === 'CAROUSEL' && c.cards?.[0]?.components.some(item =>
                   item.type === 'HEADER' && item.format !== 'PRODUCT'))
               ) && (
-                <button type="button" className="btn" disabled={busy} onClick={() => void exportDraft(x)}>
+                <Button type="button"  disabled={busy} onClick={() => void exportDraft(x)}>
                   <NavIcon name="download"/>{t('تصدير المسودة', 'Export draft')}
-                </button>
+                </Button>
               )}
             {x.status === 'DRAFT' && (
-              <button
+              <Button
                 type="button"
-                className="btn"
+                
                 disabled={busy}
                 onClick={() => {
                   setError('');
@@ -615,12 +615,12 @@ export default function Templates({
                 }}
               >
                 <NavIcon name="trash"/>{t('نقل إلى السلة', 'Move to trash')}
-              </button>
+              </Button>
             )}
             {x.status === 'ARCHIVED' && (
-              <button
+              <Button
                 type="button"
-                className="btn"
+                
                 disabled={busy}
                 onClick={() =>
                   void act(
@@ -632,11 +632,11 @@ export default function Templates({
                 }
               >
                 <NavIcon name="undo"/>{t('استعادة المسودة', 'Restore draft')}
-              </button>
+              </Button>
             )}
             {x.status === 'DRAFT' && (
-              <button
-                className="btn"
+              <Button
+                
                 disabled={busy}
                 onClick={() => {
                   setCreating(false);
@@ -646,11 +646,11 @@ export default function Templates({
                 }}
               >
                 <NavIcon name="edit"/>{t('تعديل المسودة', 'Edit draft')}
-              </button>
+              </Button>
             )}
             {x.status === 'DRAFT' && (
-              <button
-                className="btn"
+              <Button
+                
                 disabled={busy || metaBlocked}
                 onClick={() => {
                   setError('');
@@ -658,7 +658,7 @@ export default function Templates({
                 }}
               >
                 <NavIcon name="delivery"/>{t('تقديم للموافقة لدى Meta', 'Submit for Meta approval')}
-              </button>
+              </Button>
             )}
             </div></section>
         ))}
@@ -670,23 +670,23 @@ export default function Templates({
       )}
       {pages > 1 && (
         <nav className={styles.actions} aria-label={t('صفحات القوالب', 'Template pages')}>
-          <button
-            className="btn"
+          <Button
+            
             disabled={currentPage === 1}
             onClick={() => setPage(currentPage - 1)}
           >
             {t('السابق', 'Previous')}
-          </button>
+          </Button>
           <span>
             {currentPage} / {pages}
           </span>
-          <button
-            className="btn"
+          <Button
+            
             disabled={currentPage === pages}
             onClick={() => setPage(currentPage + 1)}
           >
             {t('التالي', 'Next')}
-          </button>
+          </Button>
         </nav>
       )}
       {parameterTemplate && <SharedParameterDialog key={parameterTemplate.id} template={parameterTemplate} path={path+'/'+parameterTemplate.id+'/parameter-settings'} close={()=>setParameterTemplate(undefined)}/>}
@@ -745,7 +745,7 @@ export default function Templates({
             {' '}{t('إضافة إلى المفضلة', 'Add to favorites')}
           </label>
           <div className="flex flex-wrap gap-2">
-            <button type="submit" className="btn btn-primary" disabled={busy}>{t('حفظ', 'Save')}</button>
+            <Button type="submit" variant="primary" disabled={busy}>{t('حفظ', 'Save')}</Button>
           </div>
         </form>}
       </Dialog>
@@ -782,17 +782,17 @@ export default function Templates({
               </p>
             )}
             <div className={styles.actions}>
-              <button
+              <Button
                 type="button"
-                className="btn"
+                
                 disabled={busy}
                 onClick={() => setConfirmation(undefined)}
               >
                 {t('إلغاء', 'Cancel')}
-              </button>
-              <button
+              </Button>
+              <Button
                 type="button"
-                className="btn btn-primary"
+                variant="primary"
                 disabled={busy}
                 onClick={() => {
                   const { action, row } = confirmation;
@@ -808,7 +808,7 @@ export default function Templates({
                 {confirmation.action === 'submit'
                   ? t('تأكيد التقديم', 'Confirm submission')
                   : t('تأكيد النقل', 'Confirm move')}
-              </button>
+              </Button>
             </div>
           </>
         )}
@@ -828,7 +828,7 @@ function SharedParameterDialog({template,path,close}:{template:TemplateRow;path:
     <div className="stack">
       <bdi>{template.name}</bdi>
       {config.loading && <p role="status">{t('جارٍ التحميل…','Loading…')}</p>}
-      {config.error && <p role="alert">{config.error} <button type="button" className="btn" onClick={()=>void config.reload()}>{t('إعادة المحاولة','Retry')}</button></p>}
+      {config.error && <p role="alert">{config.error} <Button type="button"  onClick={()=>void config.reload()}>{t('إعادة المحاولة','Retry')}</Button></p>}
       {!config.loading&&!config.error&&config.loadedPath===path&&<SharedParameterForm template={template} path={path} initial={config.data.parameters??[]} customFields={custom.data} fieldsError={custom.error} fieldsLoading={custom.loading} busy={busy} setBusy={setBusy} close={close}/>}
     </div>
   </Dialog>;
@@ -881,6 +881,6 @@ function SharedParameterForm({template,path,initial,customFields,fieldsError,fie
       </label>
     </div>)}
     {error&&<p role="alert">{error}</p>}
-    <button type="submit" className="btn btn-primary" disabled={busy||tokens.length>20}>{busy?t('جارٍ الحفظ…','Saving…'):t('حفظ إعدادات الشركة','Save company settings')}</button>
+    <Button type="submit" variant="primary" disabled={busy||tokens.length>20}>{busy?t('جارٍ الحفظ…','Saving…'):t('حفظ إعدادات الشركة','Save company settings')}</Button>
   </form>;
 }
