@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { api } from '../../lib/api';
 import { useLocale } from '../product/locale';
-import { Dialog } from '../product/ProductUI';
+import { Button, Dialog } from '../product/ProductUI';
 import styles from './inbox-customer-panel.module.css';
 import dialogStyles from './inbox-dialogs.module.css';
 export function InboxFollowupDialog({
@@ -119,9 +119,9 @@ export function InboxFollowupDialog({
           >
             {t('إلغاء', 'Cancel')}
           </button>
-          <button className="btn btn-primary" disabled={followupBusy || !reason.trim() || !dueAt}>
+          <Button variant="primary" disabled={followupBusy || !reason.trim() || !dueAt}>
             {followupBusy ? t('جارٍ الحفظ…', 'Saving…') : t('حفظ المتابعة', 'Save Follow-up')}
-          </button>
+          </Button>
         </footer>
       </form>
     </Dialog>
