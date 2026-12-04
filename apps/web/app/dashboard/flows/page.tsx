@@ -173,11 +173,15 @@ export default function BotManager() {
   const flowLimit = workspace.data.plan?.limits?.flows;
   const flowUsed = flows.data.length;
   const flowLimitReached = typeof flowLimit === 'number' && flowLimit >= 0 && flowUsed >= flowLimit;
+  const flowNumberFormat = new Intl.NumberFormat(language === 'ar' ? 'ar-EG' : 'en');
   const quotaLabel = flowLimit == null
     ? null
     : flowLimit === -1
       ? t('التدفقات: غير محدود', 'Flows: unlimited')
-      : t(`التدفقات: ${flowUsed} من ${flowLimit}`, `Flows: ${flowUsed} of ${flowLimit}`);
+      : t(
+          `التدفقات: ${flowNumberFormat.format(flowUsed)} من ${flowNumberFormat.format(flowLimit)}`,
+          `Flows: ${flowNumberFormat.format(flowUsed)} of ${flowNumberFormat.format(flowLimit)}`,
+        );
   async function activatePreviewFlowQuota() {
     if (previewLock.current || !canManage || !workspace.data.previewFlowQuotaAvailable) return;
     previewLock.current=true;
@@ -558,7 +562,7 @@ export default function BotManager() {
                 {quotaLabel && (
                   <div className={styles.quotaBar} data-full={flowLimitReached} role="status">
                     <span>
-                      <strong>{quotaLabel}</strong>
+                      <strong dir={language === 'ar' ? 'rtl' : 'ltr'}>{quotaLabel}</strong>
                       {' · '}
                       {t('تشمل كل القنوات والمسودات والتدفقات الفرعية.', 'Includes all channels, drafts and reusable subflows.')}
                     </span>
@@ -985,7 +989,7 @@ export default function BotManager() {
           {quotaLabel && (
             <div className={styles.quotaBar} data-full={flowLimitReached} role="status">
               <span>
-                <strong>{quotaLabel}</strong>
+                <strong dir={language === 'ar' ? 'rtl' : 'ltr'}>{quotaLabel}</strong>
                 {' · '}
                 {t('أي مسودة جديدة تستهلك مكانًا من حد التدفقات.', 'Every new draft uses one flow slot.')}
               </span>
