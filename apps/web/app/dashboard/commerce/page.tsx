@@ -8,7 +8,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Que
   const conversationId = typeof query.conversation === 'string' ? query.conversation : '';
   const channelId = typeof query.channel === 'string' ? query.channel : '';
   const orderId = typeof query.order === 'string' && uuid.test(query.order) ? query.order : '';
-  const status = typeof query.status === 'string' ? query.status : '';
+  const listContext = [query.status, query.q, query.page, query.view, query.ownership];
   const orderOrigin = uuid.test(conversationId) && uuid.test(channelId)
     ? { conversationId, channelId }
     : undefined;
@@ -16,7 +16,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<Que
   return (
     <main>
       <Panel
-        key={JSON.stringify([openOrders, orderId, status, orderOrigin])}
+        key={JSON.stringify([openOrders, orderId, listContext, orderOrigin])}
         openOrders={openOrders}
         orderId={orderId}
         orderOrigin={orderOrigin}

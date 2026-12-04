@@ -471,3 +471,42 @@
   display: block;
   margin-block: 6px 10px;
 }
+
+.starterLibrary summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+}
+.starterLibrary summary::-webkit-details-marker {
+  display: none;
+}
+.starterLibrary summary svg {
+  flex: none;
+  margin-inline: 0;
+}
+.starterLibrary summary::after {
+  content: '';
+  inline-size: 7px;
+  block-size: 7px;
+  margin-inline-start: auto;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.starterLibrary[open] summary::after {
+  transform: rotate(225deg);
+}
+
+@media (max-width: 700px) {
+  .draftActions {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 2;
+    padding-block: 8px max(8px, env(safe-area-inset-bottom));
+    background: #fff;
+  }
+  .draft .draftActions button {
+    min-height: 44px;
+  }
+}
