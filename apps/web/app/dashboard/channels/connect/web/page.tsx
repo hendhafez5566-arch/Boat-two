@@ -5,7 +5,7 @@ import { useState } from 'react';
 import { api } from '../../../../../lib/api';
 import { useData } from '../../../../../components/business/useData';
 import { useLocale } from '../../../../../components/product/locale';
-import { Dialog } from '../../../../../components/product/ProductUI';
+import { Button, Dialog } from '../../../../../components/product/ProductUI';
 import styles from '../../../../../components/product/meta-connection-page.module.css';
 import { NavIcon } from '../../../../../components/product/NavIcon';
 import ChannelLogo from '../../../../../components/product/ChannelLogo';
@@ -141,7 +141,7 @@ export default function WebchatConnectionPage() {
           <h1>{t('تكامل Webchat', 'Webchat Integration')}</h1>
           <p>{t('أضف المحادثة المباشرة إلى موقعك.', 'Add live chat to your website.')}</p>
         </div>
-      <button className="btn btn-primary" type="button" onClick={()=>openForm(null)}><NavIcon name="plus"/>{t('إنشاء ويدجت','New widget')}</button></header>
+      <Button variant="primary" type="button" onClick={()=>openForm(null)}><NavIcon name="plus"/>{t('إنشاء ويدجت','New widget')}</Button></header>
       <div className={styles.statistics}>
         {[
           [t('إجمالي الويدجت', 'Total Widgets'), rows.length],
@@ -160,9 +160,9 @@ export default function WebchatConnectionPage() {
         {data.error && (
           <div className="notice error">
             <p role="alert">{data.error}</p>
-            <button type="button" className="btn" onClick={() => void data.reload()}>
+            <Button type="button"  onClick={() => void data.reload()}>
               {t('إعادة تحميل الويدجت', 'Reload widgets')}
-            </button>
+            </Button>
           </div>
         )}
         <div className={styles.table}>
@@ -188,9 +188,9 @@ export default function WebchatConnectionPage() {
                     <td>{a.settings?.allowedOrigins?.join(', ') || '—'}</td>
                     <td><span className={styles.health} data-state={a.status==='active'?'connected':'disconnected'}>{a.status==='active'?t('نشط محليًا','Locally active'):t('غير نشط','Inactive')}</span></td>
                     <td>
-                      <button className="btn" onClick={() => openForm(a)}>
+                      <Button  onClick={() => openForm(a)}>
                         <NavIcon name="settings"/>{t('الإعدادات', 'Settings')}
-                      </button>
+                      </Button>
                       {preview && (
                         <a
                           className="btn btn-primary"
@@ -202,15 +202,15 @@ export default function WebchatConnectionPage() {
                         </a>
                       )}
                       {a.widgetSnippet && (
-                        <button
-                          className="btn"
+                        <Button
+                          
                           onClick={() => {
                             setCopyMessage('');
                             setCode(a);
                           }}
                         >
                           <NavIcon name="copy"/>{t('كود التضمين', 'Get Embed Code')}
-                        </button>
+                        </Button>
                       )}
                     </td>
                   </tr>
@@ -255,13 +255,13 @@ export default function WebchatConnectionPage() {
             />
           </label>
           {!editing && (
-            <button
+            <Button
               type="button"
-              className="btn"
+              
               onClick={() => set('website', window.location.origin)}
             >
               {t('استخدم هذا الموقع للتجربة', 'Use this site for testing')}
-            </button>
+            </Button>
           )}
 
           <div className={styles.filters}>
@@ -374,9 +374,9 @@ export default function WebchatConnectionPage() {
               {error}
             </p>
           )}
-          <button className="btn btn-primary" disabled={busy}>
+          <Button variant="primary" disabled={busy}>
             {busy ? t('جارٍ الربط…', 'Connecting…') : t('ربط', 'Connect')}
-          </button>
+          </Button>
         </form>
       </Dialog>
       <Dialog
@@ -387,9 +387,9 @@ export default function WebchatConnectionPage() {
         <pre style={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
           {code?.widgetSnippet}
         </pre>
-        <button
+        <Button
           type="button"
-          className="btn"
+          
           disabled={!code?.widgetSnippet}
           onClick={async () => {
             if (!code?.widgetSnippet) return;
@@ -404,7 +404,7 @@ export default function WebchatConnectionPage() {
           }}
         >
           {t('نسخ كود التضمين', 'Copy embed code')}
-        </button>
+        </Button>
         {copyMessage && <p role="status">{copyMessage}</p>}
       </Dialog>
     </main>

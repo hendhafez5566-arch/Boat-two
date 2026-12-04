@@ -1,5 +1,5 @@
 'use client';
-import { Dialog } from '../../../components/product/ProductUI';
+import { Button, Feedback, Dialog } from '../../../components/product/ProductUI';
 import { DisclosureSummary } from '../../../components/product/DisclosureSummary';
 
 import { useState } from 'react';
@@ -56,7 +56,7 @@ export default function Departments() {
             )}
           </p>
         </div>
-        <button type="button" className="btn btn-primary" onClick={()=>{setMembers([]);setError('');setCreateOpen(true);}}>+ {t('قسم جديد','New department')}</button>
+        <Button type="button" variant="primary" onClick={()=>{setMembers([]);setError('');setCreateOpen(true);}}>+ {t('قسم جديد','New department')}</Button>
       </div>
       {(error || data.error || metrics.error) && (
         <p className="notice error">{error || data.error || metrics.error}</p>
@@ -158,9 +158,9 @@ export default function Departments() {
                     </label>
                   ))}
                 </fieldset>
-                <button className="btn btn-primary" disabled={busy}>
+                <Button variant="primary" disabled={busy}>
                   {t('حفظ القسم', 'Save department')}
-                </button>
+                </Button>
               </form>
             </details>
             <button
@@ -225,7 +225,7 @@ export default function Departments() {
           }
         }}
       >
-        {error&&<p className="notice error" role="alert">{error}</p>}
+        {error&&<Feedback error>{error}</Feedback>}
         <div className="form-grid">
           <label className="field">
             {t('الاسم', 'Name')}

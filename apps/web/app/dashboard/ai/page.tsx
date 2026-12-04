@@ -1,4 +1,5 @@
 'use client';
+import { Button } from '../../../components/product/ProductUI';
 import { useEffect,useRef,useState } from 'react';
 import Link from 'next/link';
 import { api } from '../../../lib/api';
@@ -63,7 +64,7 @@ export default function AiPage() {
       <main className="stack">
         <h1>{t('المساعد الذكي', 'AI assistant')}</h1>
         <p role={settings.error ? 'alert' : 'status'}>
-          {settings.error || t('جارٍ التحميل…', 'Loading…')} {settings.error&&<button className="btn" onClick={()=>void settings.reload()}>{t('إعادة المحاولة','Retry')}</button>}
+          {settings.error || t('جارٍ التحميل…', 'Loading…')} {settings.error&&<Button  onClick={()=>void settings.reload()}>{t('إعادة المحاولة','Retry')}</Button>}
         </p>
       </main>
     );
@@ -122,7 +123,7 @@ export default function AiPage() {
       )}
       {(error || settings.error||usage.error||status.error||workspace.error) && (
         <p className="notice error" role="alert">
-          {error || settings.error||usage.error||status.error||workspace.error} {(settings.error||usage.error||status.error||workspace.error)&&<button className="btn" disabled={busy} onClick={()=>void Promise.all([settings.reload(),usage.reload(),status.reload(),workspace.reload()])}>{t('إعادة المحاولة','Retry')}</button>}
+          {error || settings.error||usage.error||status.error||workspace.error} {(settings.error||usage.error||status.error||workspace.error)&&<Button  disabled={busy} onClick={()=>void Promise.all([settings.reload(),usage.reload(),status.reload(),workspace.reload()])}>{t('إعادة المحاولة','Retry')}</Button>}
         </p>
       )}
       {saved && (
@@ -261,7 +262,7 @@ export default function AiPage() {
               onChange={(e) => set({ handoff_message: e.target.value })}
             />
           </label>
-          </section>{dirty&&<p role="status" className="notice">{t('تغييرات غير محفوظة','Unsaved changes')}</p>}<div className="form-actions"><button type="button" className="btn" disabled={!dirty||busy} onClick={()=>{if(window.confirm(t('تجاهل التعديلات؟','Discard changes?'))){setDraft(null);setError('');}}}>{t('تجاهل التعديلات','Discard changes')}</button><button className="btn btn-primary self-start" disabled={busy || !dirty||!valid}>
+          </section>{dirty&&<p role="status" className="notice">{t('تغييرات غير محفوظة','Unsaved changes')}</p>}<div className="form-actions"><Button type="button"  disabled={!dirty||busy} onClick={()=>{if(window.confirm(t('تجاهل التعديلات؟','Discard changes?'))){setDraft(null);setError('');}}}>{t('تجاهل التعديلات','Discard changes')}</Button><button className="btn btn-primary self-start" disabled={busy || !dirty||!valid}>
             {t('حفظ الإعدادات', 'Save settings')}
           </button></div>
         </fieldset>
@@ -299,9 +300,9 @@ export default function AiPage() {
             {t('سؤال تجريبي', 'Test question')}
             <input value={q} maxLength={1000} required disabled={busy} onChange={(e) => {setQ(e.target.value);setAnswer(null);}} />
           </label>
-          <button className="btn" disabled={busy || !manage||dirty||!q.trim()||status.loading||!!status.error}>
+          <Button  disabled={busy || !manage||dirty||!q.trim()||status.loading||!!status.error}>
             {t('اختبار الرد', 'Test reply')}
-          </button>
+          </Button>
         </form>
         {answer && (
           <article className="notice whitespace-pre-wrap" role="status">

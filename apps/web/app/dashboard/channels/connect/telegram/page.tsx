@@ -1,4 +1,5 @@
 'use client';
+import { Button, LoadingState } from '../../../../../components/product/ProductUI';
 import { useTransientNotice } from '../../../../../components/product/useTransientNotice';
 import { useCallback, useEffect, useState, type FormEvent } from 'react';
 import Link from 'next/link';
@@ -154,9 +155,9 @@ export default function TelegramConnection() {
           </ol>
           {savedId ? (
             <div className="notice">
-              <button className="btn" type="button" onClick={() => setSavedId('')}>
+              <Button  type="button" onClick={() => setSavedId('')}>
                 {t('ربط بوت آخر', 'Connect another bot')}
-              </button>
+              </Button>
             </div>
           ) : (
             <form className="stack" onSubmit={connect}>
@@ -185,9 +186,9 @@ export default function TelegramConnection() {
                   {error}
                 </p>
               )}
-              <button className="btn btn-primary" disabled={busy}>
+              <Button variant="primary" disabled={busy}>
                 <NavIcon name="plus"/>{busy ? t('جارٍ الربط…', 'Connecting…') : t('ربط البوت', 'Connect Bot')}
-              </button>
+              </Button>
             </form>
           )}
           <aside className={styles.guide}>
@@ -227,27 +228,27 @@ export default function TelegramConnection() {
                 value={search}
                 onChange={(event) => setSearch(event.target.value)}
               />
-              <button
-                className="btn"
+              <Button
+                
                 disabled={syncing || !bots}
                 onClick={() => void sync(bots?.filter((bot) => bot.status === 'active') ?? [])}
               >
                 <NavIcon name="refresh"/>{syncing
                   ? t('جارٍ التحقق…', 'Checking…')
                   : t('التحقق من كل البوتات', 'Check all bots')}
-              </button>
+              </Button>
             </div>
           </div>
           {notice && <p role="status">{notice}</p>}
           {manageError && (
             <div role="alert">
               {manageError}{' '}
-              <button className="btn" onClick={() => void reload()}>
+              <Button  onClick={() => void reload()}>
                 {t('إعادة المحاولة', 'Retry')}
-              </button>
+              </Button>
             </div>
           )}
-          {!bots && !manageError && <p role="status">{t('جارٍ التحميل…', 'Loading…')}</p>}
+          {!bots && !manageError && <LoadingState>{t('جارٍ التحميل…', 'Loading…')}</LoadingState>}
           {bots?.length === 0 && <p>{t('لا توجد بوتات Telegram.', 'No Telegram bots found.')}</p>}
           {bots?.length ? (
             <div className={styles.table}>
@@ -294,13 +295,13 @@ export default function TelegramConnection() {
                         </td>
                         <td>
                           <div className="form-actions">
-                            <button
-                              className="btn"
+                            <Button
+                              
                               disabled={syncing || bot.status !== 'active'}
                               onClick={() => void sync([bot])}
                             >
                               <NavIcon name="shield"/>{t('تحقق من الاتصال', 'Check connection')}
-                            </button>
+                            </Button>
                             <Link className="btn" href={channelHref('/dashboard/flows', bot.id)}>
                               <NavIcon name="agents"/>{t('مدير البوت', 'Bot Manager')}
                             </Link>

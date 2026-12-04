@@ -1,0 +1,24 @@
+name: Workspace QA
+on:
+  pull_request:
+    branches:
+      - fix/preview-order-summary-filter
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm --filter api test
+      - run: pnpm --filter api build
+      - run: pnpm --filter web exec tsc -p tsconfig.json --noEmit --pretty false
+      - run: pnpm --filter web build

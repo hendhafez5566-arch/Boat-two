@@ -1,6 +1,7 @@
 'use client';
+import { Button, ConfirmDialog, SearchInput } from '../../../../../components/product/ProductUI';
 import Link from 'next/link';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { api } from '../../../../../lib/api';
 import { useData } from '../../../../../components/business/useData';
 import { useLocale } from '../../../../../components/product/locale';
@@ -30,17 +31,11 @@ export default function GoogleConnectionPage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [disconnecting, setDisconnecting] = useState<string | null>(null);
+  const [confirmation,setConfirmation]=useState<Account|null>(null);
+  const disconnectLock=useRef(false);
   async function disconnect(account: Account) {
-    if (
-      disconnecting ||
-      !window.confirm(
-        t(
-          'هل تريد فصل حساب Google؟ ستتوقف التكاملات التي تستخدم هذا الحساب.',
-          'Disconnect this Google account? Integrations using this account will stop.',
-        ),
-      )
-    )
-      return;
+    if(disconnectLock.current||disconnecting||accounts.loading||accounts.error||!rows.some(row=>row.id===account.id&&row.status!=='disconnected'))return;
+    disconnectLock.current=true;
     setDisconnecting(account.id);
     setError('');
     try {
@@ -49,6 +44,7 @@ export default function GoogleConnectionPage() {
     } catch (cause) {
       setError((cause as Error).message);
     } finally {
+      disconnectLock.current=false;
       setDisconnecting(null);
     }
   }
@@ -71,6 +67,7 @@ export default function GoogleConnectionPage() {
   }
   return (
     <main className={`stack ${styles.page}`}>
+      {confirmation&&<ConfirmDialog open danger title={t('فصل حساب Google','Disconnect Google account')} confirmLabel={t('فصل الحساب','Disconnect account')} onClose={()=>setConfirmation(null)} onConfirm={()=>{const account=confirmation;setConfirmation(null);void disconnect(account);}}><strong>{confirmation.name}</strong><p>{t('ستتوقف التكاملات التي تستخدم هذا الحساب.','Integrations using this account will stop.')}</p></ConfirmDialog>}
       <nav aria-label={t('مسار الصفحة', 'Breadcrumb')}>
         <Link href="/dashboard/channels">{t('ربط الحساب', 'Connect Account')}</Link> / Google
       </nav>
@@ -117,8 +114,8 @@ export default function GoogleConnectionPage() {
             'Continue to Google to choose your account and review permissions. Contacts access is read-only.',
           )}
         </p>
-        </div><button
-          className="btn btn-primary"
+        </div><Button
+          variant="primary"
           onClick={connect}
           disabled={
             busy ||
@@ -134,7 +131,7 @@ export default function GoogleConnectionPage() {
           {busy
             ? t('جارٍ التحويل…', 'Redirecting…')
             : t('تسجيل الدخول باستخدام Google', 'Sign in with Google')}
-        </button></div>
+        </Button></div>
         {!capabilities.loading &&
           (!capabilities.data.google?.configured || !capabilities.data.google?.externalEnabled) && (
             <p className={styles.warning}><NavIcon name="flag"/> {t(
@@ -150,11 +147,11 @@ export default function GoogleConnectionPage() {
         )}
       </section>
       <section className="card stack">
-        <div className={styles.sectionToolbar}><h2>{t('حسابات Google', 'Google Accounts')}</h2><label><NavIcon name="search"/><input type="search" aria-label={t('بحث في حسابات Google','Search Google accounts')} placeholder={t('بحث…','Search…')} value={search} onChange={event=>setSearch(event.target.value)}/></label></div>
+        <div className={styles.sectionToolbar}><h2>{t('حسابات Google', 'Google Accounts')}</h2><label><NavIcon name="search"/><SearchInput aria-label={t('بحث في حسابات Google','Search Google accounts')} placeholder={t('بحث…','Search…')} value={search} onChange={event=>setSearch(event.target.value)}/></label></div>
         {accounts.error && (
-          <button className="btn" onClick={() => void accounts.reload()}>
+          <Button  onClick={() => void accounts.reload()}>
             {t('إعادة التحميل', 'Reload')}
-          </button>
+          </Button>
         )}
         {!!rows.length && !visible.length && (
           <p>{t('لا توجد نتائج مطابقة.', 'No matching accounts.')}</p>
@@ -178,16 +175,16 @@ export default function GoogleConnectionPage() {
                   )}
                 {a.config?.scopes?.some(scope=>scope.includes('/spreadsheets'))&&<li>Google Sheets</li>}</ul>
               {a.status !== 'disconnected' && (
-                <button
+                <Button
                   type="button"
-                  className="btn"
+                  
                   disabled={disconnecting !== null}
-                  onClick={() => void disconnect(a)}
+                  onClick={() => setConfirmation(a)}
                 >
                   {disconnecting === a.id
                     ? t('جارٍ الفصل…', 'Disconnecting…')
                     : t('فصل الحساب', 'Disconnect account')}
-                </button>
+                </Button>
               )}
             </div>
           ))
