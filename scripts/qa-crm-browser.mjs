@@ -1,4 +1,3 @@
-/* global localStorage, document, innerWidth */
 import assert from 'node:assert/strict';
 import { performance } from 'node:perf_hooks';
 import * as fs from 'node:fs';

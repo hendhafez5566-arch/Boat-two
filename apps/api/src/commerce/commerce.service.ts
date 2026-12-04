@@ -354,8 +354,8 @@ export class CommerceService {
         [tenant, input.requestId, request],
       );
       if (previous) {
-        if (!previous.identical) throw new ConflictException('Request ID already used for another order');
         const { identical, ...order } = previous;
+        if (!identical) throw new ConflictException('Request ID already used for another order');
         return order;
       }
       const { rows: [product] } = await c.query<CheckoutProduct>(

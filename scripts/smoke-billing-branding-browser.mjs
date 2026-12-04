@@ -1,4 +1,3 @@
-/* global localStorage, window, document, innerWidth */
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
