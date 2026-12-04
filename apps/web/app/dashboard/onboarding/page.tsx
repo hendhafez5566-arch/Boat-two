@@ -23,6 +23,8 @@ export default function Onboarding() {
   );
   const usableFlows = flows.data.filter((flow) => !flow.is_component);
   const published = usableFlows.find((flow) => flow.status === 'published' && flow.published_version !== null);
+  const firstFlow = usableFlows[0];
+  const publishTarget = published ?? firstFlow;
   const webChannel = channels.find((channel) => channel.status === 'active' && channel.type === 'web');
   const hasActiveChannel = channels.some((channel) => channel.status === 'active');
   const message = useData<{ received: boolean } | null>(
@@ -104,7 +106,7 @@ export default function Onboarding() {
         'افتح المحادثة التجريبية داخل المصمم وراجع رد البوت. هذه الخطوة تحتاج تحققًا منك.',
         'Open the test chat in the builder and review the bot response. Check this step yourself.',
       ),
-      href: usableFlows[0] ? `/dashboard/flows/${usableFlows[0].id}` : '/dashboard/flows',
+      href: firstFlow ? `/dashboard/flows/${firstFlow.id}` : '/dashboard/flows',
       done: false,
     },
     {
@@ -114,7 +116,7 @@ export default function Onboarding() {
       ar: 'انشر البوت',
       en: 'Publish your bot',
       hint: t('انشر نسخة من المصمم بعد مراجعة المحادثة التجريبية.', 'Publish a version from the builder after reviewing the test conversation.'),
-      href: usableFlows[0] ? `/dashboard/flows/${usableFlows[0].id}` : '/dashboard/flows',
+      href: publishTarget ? `/dashboard/flows/${publishTarget.id}` : '/dashboard/flows',
       done: !!published,
     },
     {
