@@ -57,7 +57,7 @@ export default function SequenceCenter({
     <section className="stack">
       <div className={`${styles.toolbar} workspace-heading`}>
         <div>
-          <h2 className={styles.centerTitle}><NavIcon name="sequences" />{t('تسلسلات المتابعة', 'Follow-up sequences')}</h2>
+          <h1 className={styles.centerTitle}><NavIcon name="sequences" />{t('تسلسلات المتابعة', 'Follow-up sequences')}</h1>
         </div>
         <div className={styles.actions}>
           <Button disabled={busy} onClick={() => setBulk(true)}>
