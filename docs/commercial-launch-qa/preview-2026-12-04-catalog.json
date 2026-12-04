@@ -1,0 +1,169 @@
+{
+  "status": "PASS",
+  "realPreview": true,
+  "syntheticTenantOnly": true,
+  "noFilesReadOrChanged": true,
+  "noDeletes": true,
+  "noBotsPublished": true,
+  "noExternalMessages": true,
+  "results": [
+    {
+      "language": "ar",
+      "width": 360,
+      "pages": [
+        10,
+        10,
+        3
+      ],
+      "liveUiEditAndReload": true,
+      "greenToastDismissed": true,
+      "categoryReset": true,
+      "noOverflow": true
+    },
+    {
+      "language": "ar",
+      "width": 390,
+      "pages": [
+        10,
+        10,
+        3
+      ],
+      "liveUiEditAndReload": true,
+      "greenToastDismissed": true,
+      "categoryReset": true,
+      "noOverflow": true
+    },
+    {
+      "language": "ar",
+      "width": 430,
+      "pages": [
+        10,
+        10,
+        3
+      ],
+      "liveUiEditAndReload": true,
+      "greenToastDismissed": true,
+      "categoryReset": true,
+      "noOverflow": true
+    },
+    {
+      "language": "ar",
+      "width": 768,
+      "pages": [
+        10,
+        10,
+        3
+      ],
+      "liveUiEditAndReload": true,
+      "greenToastDismissed": true,
+      "categoryReset": true,
+      "noOverflow": true
+    },
+    {
+      "language": "ar",
+      "width": 1366,
+      "pages": [
+        10,
+        10,
+        3
+      ],
+      "liveUiEditAndReload": true,
+      "greenToastDismissed": true,
+      "categoryReset": true,
+      "noOverflow": true
+    },
+    {
+      "language": "ar",
+      "width": 1920,
+      "pages": [
+        10,
+        10,
+        3
+      ],
+      "liveUiEditAndReload": true,
+      "greenToastDismissed": true,
+      "categoryReset": true,
+      "noOverflow": true
+    },
+    {
+      "language": "en",
+      "width": 360,
+      "pages": [
+        10,
+        10,
+        3
+      ],
+      "liveUiEditAndReload": true,
+      "greenToastDismissed": true,
+      "categoryReset": true,
+      "noOverflow": true
+    },
+    {
+      "language": "en",
+      "width": 390,
+      "pages": [
+        10,
+        10,
+        3
+      ],
+      "liveUiEditAndReload": true,
+      "greenToastDismissed": true,
+      "categoryReset": true,
+      "noOverflow": true
+    },
+    {
+      "language": "en",
+      "width": 430,
+      "pages": [
+        10,
+        10,
+        3
+      ],
+      "liveUiEditAndReload": true,
+      "greenToastDismissed": true,
+      "categoryReset": true,
+      "noOverflow": true
+    },
+    {
+      "language": "en",
+      "width": 768,
+      "pages": [
+        10,
+        10,
+        3
+      ],
+      "liveUiEditAndReload": true,
+      "greenToastDismissed": true,
+      "categoryReset": true,
+      "noOverflow": true
+    },
+    {
+      "language": "en",
+      "width": 1366,
+      "pages": [
+        10,
+        10,
+        3
+      ],
+      "liveUiEditAndReload": true,
+      "greenToastDismissed": true,
+      "categoryReset": true,
+      "noOverflow": true
+    },
+    {
+      "language": "en",
+      "width": 1920,
+      "pages": [
+        10,
+        10,
+        3
+      ],
+      "liveUiEditAndReload": true,
+      "greenToastDismissed": true,
+      "categoryReset": true,
+      "noOverflow": true
+    }
+  ],
+  "deployedCommit": "aa5b5a59fe0417bff923fc7ab99b22d9275688ac",
+  "countedCatalogActions": 72
+}
