@@ -498,13 +498,17 @@
   transform: rotate(225deg);
 }
 
-@media (max-width: 700px) {
+@media (max-width: 750px) {
   .draftActions {
     position: sticky;
     inset-block-end: 0;
     z-index: 2;
     padding-block: 8px max(8px, env(safe-area-inset-bottom));
     background: #fff;
+  }
+  :global(.bs-shell:has(.workspace-bottom-nav)) .draftActions {
+    inset-block-end: calc(80px + env(safe-area-inset-bottom, 0px));
+    padding-block-end: 8px;
   }
   .draft .draftActions button {
     min-height: 44px;
