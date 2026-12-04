@@ -287,6 +287,9 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
     ...(stage ? { lifecycle: stage } : {}),
     ...(tag ? { tag } : {}),
   });
+  const hasContactFilters = Array.from(filter.entries()).some(([key, value]) =>
+    key === 'archived' ? value !== 'active' : value.trim() !== '',
+  );
   const contactsPath = `/crm/contacts?${filter}&page=${page}&limit=${pageSize}&sort=${sort}`;
   const contacts = useData<{ items: Contact[]; total: number }>(
     contactsPath,
@@ -1337,15 +1340,20 @@ export default function CRM({ initialTab = 'contacts' }: { initialTab?: string }
                       ))}
                     </tbody>
                   </table>
-                  {contacts.loading ? (
+                  {contacts.loading || searchDraft !== q || (!contacts.error && contacts.loadedPath !== contactsPath) ? (
                     <p className="empty">{t('جارٍ التحميل…', 'Loading…')}</p>
                   ) : (
-                    !contacts.data.items.length && (
-                      <p className="empty">
-                        {t(
-                          'أضف أول عميل، أو استورد قائمة جهات اتصالك.',
-                          'Add your first contact or import your contact list.',
-                        )}
+                    !contacts.error && !contacts.data.items.length && (
+                      <p className="empty" role="status">
+                        {hasContactFilters
+                          ? t(
+                              'لا توجد نتائج مطابقة. غيّر البحث أو الفلاتر وحاول مرة أخرى.',
+                              'No matching customers. Change your search or filters and try again.',
+                            )
+                          : t(
+                              'أضف أول عميل، أو استورد قائمة جهات اتصالك.',
+                              'Add your first contact or import your contact list.',
+                            )}
                       </p>
                     )
                   )}

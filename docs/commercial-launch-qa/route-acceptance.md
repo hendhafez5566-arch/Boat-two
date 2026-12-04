@@ -1,78 +1,78 @@
 # Commercial acceptance by route
 
-Source and Railway Preview baseline: `b720d968` on PR #48. Last observed in cloud Chrome on 2026-12-04. See [release matrix](release-matrix.md) for previously verified API and infrastructure evidence.
+Baseline: `28cd343c`, confirmed as the head of PR #48 and the active Railway Preview build for Web and API on 2026-12-04. See [release matrix](release-matrix.md) for earlier evidence.
 
 The route status covers browser operations and visual checks at desktop and mobile widths in Arabic and English. Individual passes in the evidence column do not complete a route. For each completed route, record role, language, viewport, operation, result, deployed commit and fix when applicable. Include page tabs and dialogs, as well as supported create, read, edit, delete, search, filter, import and export actions.
 
-| Route | Acceptance | Evidence or dependency |
-| --- | --- | --- |
-| `/accept-invitation` | NOT TESTED | Current four-way visual and functional coverage pending. |
-| `/account-email` | NOT TESTED | Current four-way visual and functional coverage pending. |
-| `/dashboard/account` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/agents` | NOT TESTED | Desktop render PASS in Arabic at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
-| `/dashboard/ai` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/audit` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/automations` | NOT TESTED | Desktop render PASS in Arabic at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
-| `/dashboard/billing` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/branding` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/campaigns` | NOT TESTED | Desktop render PASS in Arabic at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
-| `/dashboard/channels/[id]/templates` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/channels/connect/facebook` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/channels/connect/google` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/channels/connect/instagram` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/channels/connect/telegram` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/channels/connect/web` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/channels/connect/whatsapp` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/channels` | NOT TESTED | Desktop render PASS in Arabic and English at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
-| `/dashboard/commerce/assistant` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/commerce` | NOT TESTED | Desktop render PASS in Arabic and English at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
-| `/dashboard/crm/advanced` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/crm/lists` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/crm/notifications` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/crm/overview` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/crm` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/crm/pipeline` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/crm/reports` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/crm/sales` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/crm/segments` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/crm/tasks` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/crm/today` | NOT TESTED | Desktop render PASS in Arabic and English at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
-| `/dashboard/crm/tools` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/crm/work` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/delivery` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/departments` | NOT TESTED | Desktop render PASS in Arabic at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
-| `/dashboard/developer` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/flows/[id]/input-report` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/flows/[id]` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/flows/[id]/workspace` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/flows/new` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/flows` | NOT TESTED | Desktop render PASS in Arabic and English at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
-| `/dashboard/inbox` | NOT TESTED | Desktop render PASS in Arabic and English at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
-| `/dashboard/inbox/settings` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/integrations` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/knowledge` | NOT TESTED | Desktop render PASS in Arabic at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
-| `/dashboard/onboarding` | NOT TESTED | Desktop render PASS in Arabic at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
-| `/dashboard/packages` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard` | NOT TESTED | Desktop render PASS in Arabic and English at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
-| `/dashboard/pricing` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/reports` | NOT TESTED | Desktop render PASS in Arabic at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
-| `/dashboard/sequences` | FAIL | Arabic desktop rendered, but the page title was level 2 and no level 1 heading was present on `6146706c`. Heading correction included with this update. |
-| `/dashboard/sessions` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/settings/attachments` | NOT TESTED | Desktop render PASS in Arabic at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
-| `/dashboard/settings` | NOT TESTED | Desktop render PASS in Arabic at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
-| `/dashboard/social/[format]/create` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/social/[format]` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/social` | NOT TESTED | Desktop render PASS in Arabic at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
-| `/dashboard/subscription` | NOT TESTED | Desktop render PASS in Arabic and English at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
-| `/dashboard/support` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/dashboard/team` | NOT TESTED | Desktop render PASS in Arabic and English at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
-| `/dashboard/templates` | NOT TESTED | Desktop render PASS in Arabic at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
-| `/login` | NOT TESTED | Arabic form rendered in cloud Chrome after Retry. |
-| `/` | NOT TESTED | Current four-way visual and functional coverage pending. |
-| `/platform/live` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/platform` | BLOCKED | Authenticated test session and role evidence pending. |
-| `/qa/whatsapp-template-viewport` | NOT TESTED | Preview QA fixture. |
-| `/register` | NOT TESTED | Current four-way visual and functional coverage pending. |
+| Route | Functional | Design | Usability | Mobile | Permissions | Post-deploy | Evidence or dependency |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| `/accept-invitation` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Current four-way visual and functional coverage pending. |
+| `/account-email` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Current four-way visual and functional coverage pending. |
+| `/dashboard/account` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/agents` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Desktop render PASS in Arabic at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
+| `/dashboard/ai` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/audit` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/automations` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Desktop render PASS in Arabic at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
+| `/dashboard/billing` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/branding` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/campaigns` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Desktop render PASS in Arabic at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
+| `/dashboard/channels/[id]/templates` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/channels/connect/facebook` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/channels/connect/google` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/channels/connect/instagram` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/channels/connect/telegram` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/channels/connect/web` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/channels/connect/whatsapp` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/channels` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Desktop render PASS in Arabic and English at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
+| `/dashboard/commerce/assistant` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/commerce` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Desktop render PASS in Arabic and English at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
+| `/dashboard/crm/advanced` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/crm/lists` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/crm/notifications` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/crm/overview` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/crm` | PASS | NOT TESTED | FAIL | NOT TESTED | BLOCKED | NOT TESTED | Cloud Chrome on `28cd343c`: search returned zero matches in a populated workspace. The message invited the user to add their first contact. This update distinguishes zero matches from an empty address book. Retest required after deploy. |
+| `/dashboard/crm/pipeline` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/crm/reports` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/crm/sales` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/crm/segments` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/crm/tasks` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/crm/today` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Desktop render PASS in Arabic and English at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
+| `/dashboard/crm/tools` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/crm/work` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/delivery` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/departments` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Desktop render PASS in Arabic at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
+| `/dashboard/developer` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/flows/[id]/input-report` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/flows/[id]` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/flows/[id]/workspace` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/flows/new` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/flows` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Desktop render PASS in Arabic and English at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
+| `/dashboard/inbox` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Desktop render PASS in Arabic and English at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
+| `/dashboard/inbox/settings` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/integrations` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/knowledge` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Desktop render PASS in Arabic at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
+| `/dashboard/onboarding` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Desktop render PASS in Arabic at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
+| `/dashboard/packages` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Desktop render PASS in Arabic and English at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
+| `/dashboard/pricing` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/reports` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Desktop render PASS in Arabic at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
+| `/dashboard/sequences` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | PASS | Level-one heading verified on deployed `28cd343c` in Arabic and English. Draft filter and Clear filters were exercised in cloud Chrome. The Clear filters button became disabled after reset. Full route coverage remains open. |
+| `/dashboard/sessions` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/settings/attachments` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Desktop render PASS in Arabic at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
+| `/dashboard/settings` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Desktop render PASS in Arabic at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
+| `/dashboard/social/[format]/create` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/social/[format]` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/social` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Desktop render PASS in Arabic at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
+| `/dashboard/subscription` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Desktop render PASS in Arabic and English at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
+| `/dashboard/support` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/dashboard/team` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Desktop render PASS in Arabic and English at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
+| `/dashboard/templates` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Desktop render PASS in Arabic at 1363 px with no page-wide horizontal overflow. Remaining viewport and workflow checks pending. |
+| `/login` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Arabic form rendered in cloud Chrome after Retry. |
+| `/` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Current four-way visual and functional coverage pending. |
+| `/platform/live` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/platform` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
+| `/qa/whatsapp-template-viewport` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Preview QA fixture. |
+| `/register` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Current four-way visual and functional coverage pending. |
 
 ## Findings and dependencies
 
@@ -94,3 +94,9 @@ Session fix locally passed the web production build and a mocked expired-access/
 Both Preview services reported SUCCESS on `6146706c`. A signed-out desktop dashboard visit redirected to sign-in. The expired-refresh branch passed a local mock and remains unverified with an expired signed-in browser session after deployment. The public sign-in language switch and password-visibility control worked in cloud Chrome.
 
 After secure sign-in, the existing workspace rendered its dashboard in both languages. The dashboard metrics refresh control was exercised in English. The desktop route results above are layout smoke checks recorded on `6146706c`. Mobile, role and complete operation coverage remain open. No existing company records were changed.
+
+### Continuation on `28cd343c`
+
+- Repository-wide ESLint again returned 72 diagnostics with the same categories and counts. Targeted ESLint and the web TypeScript check passed for the CRM search-state correction.
+- The isolated catalog fixture was seeded on Preview, including 23 test products. The first six-width run stopped before rendering because the Chromium launcher had no browser binary. No mobile or visual pass was recorded for that attempt.
+- The tourism API smoke reached published Webchat, CRM capture, staff handoff and reply, fast replay deduplication, and signed-in agent roster access. The initial product setup request returned HTTP 400. The incomplete tourism-day scenario receives no overall pass.
