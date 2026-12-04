@@ -446,3 +446,28 @@
     flex-wrap: wrap;
   }
 }
+
+.starterLibrary {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid #e4e8f0;
+  border-radius: 9px;
+  background: #f8fafc;
+}
+.starterLibrary summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 650;
+}
+.starterLibrary summary svg {
+  width: 16px;
+  height: 16px;
+  margin-inline: 6px;
+  vertical-align: middle;
+  color: #4f46e5;
+}
+.starterLibrary > small {
+  display: block;
+  margin-block: 6px 10px;
+}

@@ -18,9 +18,11 @@ import { useData } from '../business/useData';
 export default function Templates({
   params,
   embedded,
+  onEditorDirtyChange,
 }: {
   params: { id: string };
   embedded?: boolean;
+  onEditorDirtyChange?: (dirty: boolean) => void;
 }) {
   const { t, language } = useLocale();
   const path = `/channels/${params.id}/templates`;
@@ -184,6 +186,7 @@ export default function Templates({
   }
   function closeEditor() {
     dirty.current=false;
+    onEditorDirtyChange?.(false);
     setCreating(false);
     setEditing(undefined);
     setCopy(undefined);
@@ -255,7 +258,7 @@ export default function Templates({
           initial={editing || copy || imported}
           busy={busy}
           cancel={cancelEditor}
-          onDirtyChange={value=>{dirty.current=value;}}
+          onDirtyChange={value=>{dirty.current=value;onEditorDirtyChange?.(value);}}
           onUploadChange={setEditorUploading}
           uploadMedia={
             availability.data?.mediaUpload

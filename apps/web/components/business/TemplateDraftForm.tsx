@@ -227,8 +227,58 @@ export function TemplateDraftForm({
   );
   const basicFields = (
     <div className={studio.draftFields}>
-      {!initial && <section className={studio.samplePanel}>
-        <h3><NavIcon name="folder"/>{t('مكتبة القوالب الجاهزة','Starter template library')}</h3>
+      <label className="field">
+        {t('اسم القالب بالإنجليزية', 'Template name in English')}
+        <FieldInput
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="booking_confirmation"
+          pattern="[a-z0-9_]+"
+          maxLength={512}
+          required
+          dir="ltr"
+        /><small>{t('حروف إنجليزية صغيرة وأرقام وشرطة سفلية فقط.','Lowercase letters, numbers and underscores only.')}</small>
+      </label>
+      <label className="field">
+        {t('اللغة', 'Language')}
+        <FieldSelect value={language} onChange={(e) => setLanguage(e.target.value)}>
+          {!templateLocales.some(([code]) => code === language) && (
+            <option value={language}>{language}</option>
+          )}
+          {templateLocales.map(([code, label]) => (
+            <option key={code} value={code}>
+              {uiLanguage === 'ar'
+                ? new Intl.DisplayNames(['ar'], { type: 'language' }).of(code.replace('_', '-')) ||
+                  label
+                : label}
+            </option>
+          ))}
+        </FieldSelect>
+      </label>
+      <label className="field">
+        {t('التصنيف', 'Category')}
+        <FieldSelect value={category} onChange={(e) => setCategory(e.target.value)}>
+          <option value="UTILITY">{t('خدمي', 'Utility')}</option>
+          <option value="MARKETING">{t('تسويقي', 'Marketing')}</option>
+          <option value="AUTHENTICATION">{t('مصادقة', 'Authentication')}</option>
+        </FieldSelect>
+      </label>
+      {category === 'MARKETING' && <label className="field">
+        {t('نوع الشرائح', 'Carousel type')}
+        <FieldSelect value={carouselType} onChange={event => {
+          setCarouselType(event.target.value);
+          setUploadError('');
+          if (event.target.value === 'IMAGE' || event.target.value === 'VIDEO')
+            setCards(current => current.map(card => ({ ...card, handle: '' })));
+        }}>
+          <option value="NONE">{t('بدون شرائح', 'No carousel')}</option>
+          <option value="PRODUCT">{t('شرائح منتجات الكتالوج', 'Catalog product carousel')}</option>
+          <option value="IMAGE">{t('شرائح صور', 'Image carousel')}</option>
+          <option value="VIDEO">{t('شرائح فيديو', 'Video carousel')}</option>
+        </FieldSelect>
+      </label>}
+      {!initial && <details className={studio.starterLibrary}>
+        <summary><NavIcon name="folder"/>{t('مكتبة القوالب الجاهزة','Starter template library')}</summary>
         <small>{t('اختر نموذجًا قابلًا للتعديل. القوالب تحتاج اعتماد Meta قبل الإرسال.','Choose an editable starter. Meta approval is required before sending.')}</small>
         <div className={studio.starterFilters}>
           <label className="field">{t('النشاط التجاري', 'Industry')}
@@ -280,57 +330,7 @@ export function TemplateDraftForm({
             </button>;
           })}
         </div>
-      </section>}
-      <label className="field">
-        {t('اسم القالب بالإنجليزية', 'Template name in English')}
-        <FieldInput
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          placeholder="booking_confirmation"
-          pattern="[a-z0-9_]+"
-          maxLength={512}
-          required
-          dir="ltr"
-        /><small>{t('حروف إنجليزية صغيرة وأرقام وشرطة سفلية فقط.','Lowercase letters, numbers and underscores only.')}</small>
-      </label>
-      <label className="field">
-        {t('اللغة', 'Language')}
-        <FieldSelect value={language} onChange={(e) => setLanguage(e.target.value)}>
-          {!templateLocales.some(([code]) => code === language) && (
-            <option value={language}>{language}</option>
-          )}
-          {templateLocales.map(([code, label]) => (
-            <option key={code} value={code}>
-              {uiLanguage === 'ar'
-                ? new Intl.DisplayNames(['ar'], { type: 'language' }).of(code.replace('_', '-')) ||
-                  label
-                : label}
-            </option>
-          ))}
-        </FieldSelect>
-      </label>
-      <label className="field">
-        {t('التصنيف', 'Category')}
-        <FieldSelect value={category} onChange={(e) => setCategory(e.target.value)}>
-          <option value="UTILITY">{t('خدمي', 'Utility')}</option>
-          <option value="MARKETING">{t('تسويقي', 'Marketing')}</option>
-          <option value="AUTHENTICATION">{t('مصادقة', 'Authentication')}</option>
-        </FieldSelect>
-      </label>
-      {category === 'MARKETING' && <label className="field">
-        {t('نوع الشرائح', 'Carousel type')}
-        <FieldSelect value={carouselType} onChange={event => {
-          setCarouselType(event.target.value);
-          setUploadError('');
-          if (event.target.value === 'IMAGE' || event.target.value === 'VIDEO')
-            setCards(current => current.map(card => ({ ...card, handle: '' })));
-        }}>
-          <option value="NONE">{t('بدون شرائح', 'No carousel')}</option>
-          <option value="PRODUCT">{t('شرائح منتجات الكتالوج', 'Catalog product carousel')}</option>
-          <option value="IMAGE">{t('شرائح صور', 'Image carousel')}</option>
-          <option value="VIDEO">{t('شرائح فيديو', 'Video carousel')}</option>
-        </FieldSelect>
-      </label>}
+      </details>}
     </div>
   );
   const contentFields = (
