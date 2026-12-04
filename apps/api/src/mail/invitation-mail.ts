@@ -56,6 +56,11 @@ export class InvitationMail {
     private crypto: CryptoService,
     private plans: PlansService,
   ) {}
+  deliveryAvailable() {
+    return env.EXTERNAL_DELIVERY_ENABLED === 'true' &&
+      env.EMAIL_DELIVERY_ENABLED === 'true' &&
+      Boolean(env.EMAIL_GATEWAY_URL && env.EMAIL_GATEWAY_TOKEN);
+  }
   async appearance(tenant: string) {
     return this.db.withTenant(tenant, async (c) => {
       const plan = await this.plans.getTenantPlan(c),
@@ -130,12 +135,7 @@ export class InvitationMail {
         );
         return;
       }
-      if (
-        env.EXTERNAL_DELIVERY_ENABLED !== 'true' ||
-        env.EMAIL_DELIVERY_ENABLED !== 'true' ||
-        !env.EMAIL_GATEWAY_URL ||
-        !env.EMAIL_GATEWAY_TOKEN
-      ) {
+      if (!this.deliveryAvailable()) {
         await c.query(
           "UPDATE invitation_mail_jobs SET status='blocked',error='Email delivery is disabled or unconfigured',updated_at=now() WHERE id=$1",
           [job.id],

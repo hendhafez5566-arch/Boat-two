@@ -30,10 +30,11 @@ export default function Team() {
   const [search,setSearch]=useState(''),[roleFilter,setRoleFilter]=useState('all'),[availability,setAvailability]=useState('all');
   const [page,setPage]=useState(1),[size,setSize]=useState(25);
   const path='/team/index?'+new URLSearchParams({tab,q:search,role:roleFilter,availability,page:String(page),limit:String(size)});
-  const records=useData<{items:(Member|Invite)[];total:number;role:string;metrics:{members:number;available:number;pending:number|null}}>(path,{items:[],total:0,role:'',metrics:{members:0,available:0,pending:null}});
+  const records=useData<{items:(Member|Invite)[];total:number;role:string;invitationEmailAvailable?:boolean;metrics:{members:number;available:number;pending:number|null}}>(path,{items:[],total:0,role:'',metrics:{members:0,available:0,pending:null}});
   const departments=useData<{id:string;name:string}[]>(directOpen&&!setupResult?'/departments':null,[]);
   const ready=records.loadedPath===path&&!records.loading&&!records.error;
   const role=records.error?'':records.data.role,loading=!ready&&!records.error,metrics=records.data.metrics;
+  const invitationEmailUnavailable = records.data.invitationEmailAvailable === false;
   const visibleMembers=ready&&tab==='members'?records.data.items as Member[]:[];
   const invites=ready&&tab==='invites'?records.data.items as Invite[]:[];
   const pages=Math.max(1,Math.ceil(records.data.total/size));
@@ -111,7 +112,7 @@ export default function Team() {
       />
       {records.error&&<p role="alert" className="notice error">{records.error} <Button  onClick={()=>void records.reload()}>{t('إعادة المحاولة','Retry')}</Button></p>}
       {notice&&<p role="status" className="notice">{notice}</p>}
-      {error && (
+      {error && !inviteOpen && !directOpen && (
         <p role="alert" className="notice error">
           {error}
         </p>
@@ -215,9 +216,15 @@ export default function Team() {
               </label>
             </div>
             <label>
-              <input type="checkbox" name="sendEmail" />{' '}
+              <input type="checkbox" name="sendEmail" disabled={invitationEmailUnavailable} />{' '}
               {t('طلب إرسال الدعوة بالبريد الإلكتروني أيضًا', 'Request an invitation email too')}
             </label>
+            {invitationEmailUnavailable && (
+              <p className="notice">
+                {t('إرسال البريد غير متاح حاليًا. يمكنك إنشاء رابط دعوة ومشاركته يدويًا.',
+                   'Email delivery is currently unavailable. You can create an invitation link and share it manually.')}
+              </p>
+            )}
             <div className="form-actions">
               <Button disabled={busy||!!url} variant="primary">
                 {t('إنشاء رابط دعوة', 'Create invitation link')}

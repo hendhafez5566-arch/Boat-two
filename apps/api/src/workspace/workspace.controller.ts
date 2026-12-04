@@ -292,7 +292,7 @@ export class WorkspaceController {
       const fields = members ? "m.user_id,m.role,m.available,u.email,u.full_name,(u.password_hash LIKE 'setup$%') AS setup_pending" : 'i.id,i.email,i.role,i.expires_at';
       const order = members ? 'm.created_at,m.user_id' : 'i.created_at DESC,i.id DESC';
       const items = (await c.query('SELECT ' + fields + where + ' ORDER BY ' + order + ' LIMIT $' + (params.length + 1) + ' OFFSET $' + (params.length + 2), [...params,q.limit,(q.page-1)*q.limit])).rows;
-      return { items,total,role:req.user.role,metrics:{members:Number(memberCounts.members),available:Number(memberCounts.available),pending} };
+      return { items,total,role:req.user.role,invitationEmailAvailable:manager && this.mail.deliveryAvailable(),metrics:{members:Number(memberCounts.members),available:Number(memberCounts.available),pending} };
     });
   }
 
