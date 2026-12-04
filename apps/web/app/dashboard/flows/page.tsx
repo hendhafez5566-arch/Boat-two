@@ -179,8 +179,8 @@ export default function BotManager() {
     : flowLimit === -1
       ? t('التدفقات: غير محدود', 'Flows: unlimited')
       : t(
-          `التدفقات: ${flowNumberFormat.format(flowUsed)} من ${flowNumberFormat.format(flowLimit)}`,
-          `Flows: ${flowNumberFormat.format(flowUsed)} of ${flowNumberFormat.format(flowLimit)}`,
+          `التدفقات المستخدمة: ${flowNumberFormat.format(flowUsed)} · حد الباقة: ${flowNumberFormat.format(flowLimit)}`,
+          `Flows used: ${flowNumberFormat.format(flowUsed)} · Plan limit: ${flowNumberFormat.format(flowLimit)}`,
         );
   async function activatePreviewFlowQuota() {
     if (previewLock.current || !canManage || !workspace.data.previewFlowQuotaAvailable) return;
