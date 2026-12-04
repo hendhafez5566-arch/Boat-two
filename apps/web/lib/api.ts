@@ -131,8 +131,10 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     const err = new Error(data?.message ?? data?.code ?? `HTTP ${res.status}`) as Error & {
+      status: number;
       details?: unknown;
     };
+    err.status = res.status;
     err.details = data;
     throw err;
   }

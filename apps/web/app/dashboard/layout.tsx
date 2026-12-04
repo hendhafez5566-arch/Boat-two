@@ -236,7 +236,13 @@ function DashboardShell({ children }: { children: ReactNode }) {
         setRole(w.role);
         setReady(true);
       })
-      .catch((e) => setError(e.message));
+      .catch((e) => {
+        if (e.status === 401 && !getSession()) {
+          window.location.replace('/login');
+          return;
+        }
+        setError(e.message);
+      });
   }, []);
   async function logout() {
     const s = getSession();
