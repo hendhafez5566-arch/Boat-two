@@ -9,8 +9,7 @@ const { chromium } = require(process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES + '/
 const distribution = (await import(process.env.BOAT_CHROMIUM_MODULE)).default;
 const out = 'docs/flow-builder-20261107/visual';
 mkdirSync(out, { recursive: true });
-const results = [],
-  errors = [];
+const errors = [];
 async function api(path, body, token, method = body ? 'POST' : 'GET', expected = 200) {
   const r = await fetch('http://localhost:4000' + path, {
     method,
@@ -24,22 +23,6 @@ async function api(path, body, token, method = body ? 'POST' : 'GET', expected =
   assert.equal(r.ok, expected < 400, path + ': ' + JSON.stringify(data));
   if (expected >= 400) assert.equal(r.status, expected);
   return data;
-}
-async function check(name, fn) {
-  try {
-    await fn();
-    results.push({ name, status: 'PASS' });
-    console.log('PASS', name);
-  } catch (e) {
-    results.push({ name, status: 'FAIL', error: e.message });
-    console.error('FAIL', name, e.stack || e.message);
-    await page
-      .screenshot({
-        path: out + '/failure-' + name.replace(/[^a-z0-9]+/gi, '-').slice(0, 70) + '.png',
-      })
-      .catch(() => {});
-    await page.keyboard.press('Escape').catch(() => {});
-  }
 }
 const session = await api('/auth/register', {
     email: `flow-${randomUUID()}@example.test`,

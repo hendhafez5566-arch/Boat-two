@@ -1,4 +1,3 @@
-/* global localStorage, document, innerWidth, getComputedStyle */
 import { assertLocalAcceptance } from './acceptance-local.mjs';
 assertLocalAcceptance();
 import assert from 'node:assert/strict';

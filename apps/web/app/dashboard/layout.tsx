@@ -236,7 +236,13 @@ function DashboardShell({ children }: { children: ReactNode }) {
         setRole(w.role);
         setReady(true);
       })
-      .catch((e) => setError(e.message));
+      .catch((e) => {
+        if (e.status === 401 && !getSession()) {
+          window.location.replace('/login');
+          return;
+        }
+        setError(e.message);
+      });
   }, []);
   async function logout() {
     const s = getSession();
@@ -262,6 +268,31 @@ function DashboardShell({ children }: { children: ReactNode }) {
     window.addEventListener('boat:toggle-navigation', show);
     return () => window.removeEventListener('boat:toggle-navigation', show);
   }, []);
+  if (error) {
+    return (
+      <main className="page-workspace">
+        <div className="notice error" role="alert">
+          {error}
+          <button className="btn" onClick={() => void logout()}>
+            {t('تسجيل خروج وتغيير الحساب', 'Sign out and change account')}
+          </button>
+          <button className="btn" onClick={() => window.location.reload()}>
+            {t('إعادة المحاولة', 'Retry')}
+          </button>
+        </div>
+      </main>
+    );
+  }
+  if (!ready) {
+    return (
+      <main>
+        <p className="page-loading" role="status">
+          {t('جارٍ تحميل مساحة العمل…', 'Loading workspace…')}
+        </p>
+      </main>
+    );
+  }
+
   const isFlowEditor = /^\/dashboard\/flows\/(?!new$)[^/]+$/.test(path);
   const compactNavigation = !mobile && (compactWorkspace ? !workspaceExpanded : collapsed);
   const focused = isInbox || /^\/dashboard\/flows\/[^/]+$/.test(path);
@@ -512,50 +543,36 @@ function DashboardShell({ children }: { children: ReactNode }) {
             </div>
           </header>
         )}
-        {error ? (
-          <div className="notice error" role="alert">
-            {error}
-            <button className="btn" onClick={() => void logout()}>
-              {t('تسجيل خروج وتغيير الحساب', 'Sign out and change account')}
-            </button>
-            <button onClick={() => window.location.reload()}>{t('إعادة المحاولة', 'Retry')}</button>
-          </div>
-        ) : !ready ? (
-          <p className="page-loading" role="status">
-            {t('جارٍ تحميل مساحة العمل…', 'Loading workspace…')}
-          </p>
-        ) : (
-          <div
-            className={
-              isFlowEditor
-                ? 'flow-editor-workspace'
-                : focused
-                  ? 'focused-workspace'
-                  : 'page-workspace'
-            }
-          >
-            {forbidden ? (
-              <section className="card stack" role="alert">
-                <h1>
-                  {t('هذه الصفحة تحتاج صلاحيات إدارية', 'This page requires management access')}
-                </h1>
-                <p>
-                  {t(
-                    'استخدم صندوق الوارد أو تواصل مع مالك مساحة العمل.',
-                    'Use Inbox or contact the workspace owner.',
-                  )}
-                </p>
-                <Link className="btn" href="/dashboard/inbox">
-                  {t('فتح صندوق الوارد', 'Open Inbox')}
-                </Link>
-              </section>
-            ) : (
-              children
-            )}
-          </div>
-        )}
+        <div
+          className={
+            isFlowEditor
+              ? 'flow-editor-workspace'
+              : focused
+                ? 'focused-workspace'
+                : 'page-workspace'
+          }
+        >
+          {forbidden ? (
+            <section className="card stack" role="alert">
+              <h1>
+                {t('هذه الصفحة تحتاج صلاحيات إدارية', 'This page requires management access')}
+              </h1>
+              <p>
+                {t(
+                  'استخدم صندوق الوارد أو تواصل مع مالك مساحة العمل.',
+                  'Use Inbox or contact the workspace owner.',
+                )}
+              </p>
+              <Link className="btn" href="/dashboard/inbox">
+                {t('فتح صندوق الوارد', 'Open Inbox')}
+              </Link>
+            </section>
+          ) : (
+            children
+          )}
+        </div>
       </div>
-      {ready && !error && !isFlowEditor && !isInbox && (
+      {!isFlowEditor && !isInbox && (
         <nav className="workspace-bottom-nav" aria-label={t('التنقل على الهاتف', 'Mobile navigation')}>
           {mobileLinks.map(([key, icon, ar, en]) => (
             <Link key={key} href={destination(key)} aria-current={isActive(key) ? 'page' : undefined}>

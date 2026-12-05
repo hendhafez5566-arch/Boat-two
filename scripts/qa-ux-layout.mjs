@@ -1,4 +1,3 @@
-/* global localStorage, document, innerWidth, innerHeight */
 import { assertLocalAcceptance } from './acceptance-local.mjs';
 assertLocalAcceptance();
 import { createRequire } from 'node:module';

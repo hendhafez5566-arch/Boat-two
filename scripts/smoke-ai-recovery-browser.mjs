@@ -1,4 +1,3 @@
-/* global localStorage, window */
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { setTimeout as delay } from 'node:timers/promises';

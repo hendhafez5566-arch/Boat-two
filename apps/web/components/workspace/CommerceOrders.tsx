@@ -105,12 +105,18 @@ export default function CommerceOrders({ origin, orderId }: { origin?: Origin; o
   const [orderStatus, setOrderStatus] = useState('');
   const [creating, setCreating] = useState(Boolean(origin));
   useEffect(() => {
-    const candidate = new URLSearchParams(window.location.search).get('status') ?? '';
-    if (!orderId && ['new','review','documents_required','processing','confirmed','completed','cancelled'].includes(candidate)) {
-      setOrderStatus(candidate);
-      setPage(1);
+    const params = new URLSearchParams(window.location.search);
+    if (!orderId) {
+      const status = params.get('status') ?? '';
+      const page = Number(params.get('page'));
+      const owner = params.get('ownership');
+      if (['new','review','documents_required','processing','confirmed','completed','cancelled'].includes(status)) setOrderStatus(status);
+      if (Number.isSafeInteger(page) && page > 1 && page <= 100_000) setPage(page);
+      setOrderQuery(params.get('q')?.slice(0, 120) ?? '');
+      if (params.get('view') === 'cards') setView('cards');
+      if (owner === 'mine' || owner === 'unassigned') setOwnership(owner);
     }
-    const focus = new URLSearchParams(window.location.search).get('focus');
+    const focus = params.get('focus');
     if (focus === 'documents' || focus === 'tasks' || focus === 'workflow' || focus === 'activity') setDetailTab(focus);
   }, [orderId]);
   const [picked, setPicked] = useState<CatalogProduct | null>(null);
@@ -285,7 +291,13 @@ export default function CommerceOrders({ origin, orderId }: { origin?: Origin; o
     const focus = action && !(!o.assignee_name && canAssign) && o.status === 'documents_required' ? 'documents' :
       action && !(!o.assignee_name && canAssign) && o.status === 'processing' ? 'workflow' : 'overview';
     if (!origin) {
-      router.push('/dashboard/commerce?tab=orders&order=' + encodeURIComponent(o.id) + '&focus=' + focus);
+      const params = new URLSearchParams({ tab: 'orders', order: o.id, focus });
+      if (orderStatus) params.set('status', orderStatus);
+      if (orderQuery) params.set('q', orderQuery);
+      if (page > 1) params.set('page', String(page));
+      if (view === 'cards') params.set('view', view);
+      if (ownership !== 'all') params.set('ownership', ownership);
+      router.push('/dashboard/commerce?' + params);
       return;
     }
     setSelectedId(o.id);
@@ -297,7 +309,16 @@ export default function CommerceOrders({ origin, orderId }: { origin?: Origin; o
   }
   function closeOrder() {
     if (busy) return;
-    if (orderId) { router.push('/dashboard/commerce?tab=orders'); return; }
+    if (orderId) {
+      const detailParams = new URLSearchParams(window.location.search);
+      const listParams = new URLSearchParams({ tab: 'orders' });
+      for (const key of ['status', 'q', 'page', 'view', 'ownership']) {
+        const value = detailParams.get(key);
+        if (value) listParams.set(key, value);
+      }
+      router.push('/dashboard/commerce?' + listParams);
+      return;
+    }
     setSelectedId(null);
     setAssignmentId(null);
     setFollowup(null);

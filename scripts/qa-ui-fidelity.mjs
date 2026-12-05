@@ -258,7 +258,7 @@ try {
         await page.goto('http://localhost:3000/dashboard/'+route); await page.waitForLoadState('networkidle');
         await page.addScriptTag({path:process.env.BOAT_AXE_PATH});
         const audit=await page.evaluate(async()=>{
-          const r=await axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}});
+          const r=await window.axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21aa']}});
           return r.violations.map(v=>({id:v.id,impact:v.impact,nodes:v.nodes.map(n=>({target:n.target,summary:n.failureSummary}))}));
         });
         a11y.push({locale,route,violations:audit});

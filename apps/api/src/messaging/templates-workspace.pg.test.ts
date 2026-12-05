@@ -246,8 +246,10 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
       ).error,
       'Synthetic reason',
     );
-    const repeated = await controller.sync(owner, channel);
+    const { lastManualSyncAt: repeatedSyncAt, ...repeated } = await controller.sync(owner, channel);
     assert.deepEqual(repeated, { synced: 0, skippedDrafts: 1, unchanged: 1, moreAvailable: false, nextCursor: null });
+    assert.ok(repeatedSyncAt && Number.isFinite(Date.parse(repeatedSyncAt)));
+    assert.equal((await controller.availability(owner, channel)).lastManualSyncAt, repeatedSyncAt);
     const afterRepeat = (await controller.list(owner, channel)).find(row => row.id === rejected.id);
     assert.equal(afterRepeat.revision, rejected.revision);
     assert.deepEqual(afterRepeat.updated_at, rejected.updated_at);
@@ -261,8 +263,10 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     await assert.rejects(controller.submit(owner, channel, first.id), /already submitted/);
     await assert.rejects(controller.archive(owner, channel, first.id, { revision: 3 }), /changed/);
     assert.equal(calls.filter((call) => call.url.includes('/message_templates')).length, 4);
-    const continued = await controller.sync(owner, channel, 'qa-start');
+    const { lastManualSyncAt: continuedSyncAt, ...continued } = await controller.sync(owner, channel, 'qa-start');
     assert.deepEqual(continued, { synced: 0, skippedDrafts: 0, unchanged: 0, moreAvailable: false, nextCursor: null });
+    assert.ok(continuedSyncAt && Number.isFinite(Date.parse(continuedSyncAt)));
+    assert.equal((await controller.availability(owner, channel)).lastManualSyncAt, continuedSyncAt);
     assert.deepEqual(calls.slice(-2).map(call => new URL(call.url).searchParams.get('after')), ['qa-start', 'qa-end']);
     providerQuality = 'GREEN';
     pagedRefresh = true;

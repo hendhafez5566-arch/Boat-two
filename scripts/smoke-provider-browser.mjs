@@ -1,4 +1,3 @@
-/* global localStorage, window */
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createRequire } from 'node:module';

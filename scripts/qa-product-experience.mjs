@@ -1,4 +1,3 @@
-/* global localStorage, document, innerWidth */
 import { assertLocalAcceptance } from './acceptance-local.mjs';
 assertLocalAcceptance();
 import { Buffer } from 'node:buffer';

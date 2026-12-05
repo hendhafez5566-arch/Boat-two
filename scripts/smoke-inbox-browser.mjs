@@ -1,4 +1,3 @@
-/* global localStorage */
 import { createRequire } from 'node:module';
 import { randomUUID } from 'node:crypto';
 const local = createRequire(new URL('../apps/api/package.json', import.meta.url));

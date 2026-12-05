@@ -242,8 +242,8 @@ export class CommerceController {
   @Post('services') service(@Req() r: AuthedRequest, @Body() body: unknown) {
     return this.commerce.saveService(r.user.tenantId, parse(serviceSchema, body));
   }
-  @Get('appointments') appointments(@Req() r: AuthedRequest) {
-    return this.commerce.bookings(r.user.tenantId);
+  @Get('appointments') appointments(@Req() r: AuthedRequest, @Query('id') id: unknown) {
+    return this.commerce.bookings(r.user.tenantId, parse(z.string().uuid().optional(), id));
   }
   @Post('appointments') book(@Req() r: AuthedRequest, @Body() body: unknown) {
     return this.commerce.book(r.user.tenantId, parse(bookingSchema, body));

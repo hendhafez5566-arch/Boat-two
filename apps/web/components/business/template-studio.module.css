@@ -446,3 +446,71 @@
     flex-wrap: wrap;
   }
 }
+
+.starterLibrary {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid #e4e8f0;
+  border-radius: 9px;
+  background: #f8fafc;
+}
+.starterLibrary summary {
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 650;
+}
+.starterLibrary summary svg {
+  width: 16px;
+  height: 16px;
+  margin-inline: 6px;
+  vertical-align: middle;
+  color: #4f46e5;
+}
+.starterLibrary > small {
+  display: block;
+  margin-block: 6px 10px;
+}
+
+.starterLibrary summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  list-style: none;
+}
+.starterLibrary summary::-webkit-details-marker {
+  display: none;
+}
+.starterLibrary summary svg {
+  flex: none;
+  margin-inline: 0;
+}
+.starterLibrary summary::after {
+  content: '';
+  inline-size: 7px;
+  block-size: 7px;
+  margin-inline-start: auto;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+.starterLibrary[open] summary::after {
+  transform: rotate(225deg);
+}
+
+@media (max-width: 750px) {
+  .draftActions {
+    position: sticky;
+    inset-block-end: 0;
+    z-index: 2;
+    padding-block: 8px max(8px, env(safe-area-inset-bottom));
+    background: #fff;
+  }
+  :global(.bs-shell:has(.workspace-bottom-nav)) .draftActions {
+    inset-block-end: calc(80px + env(safe-area-inset-bottom, 0px));
+    padding-block-end: 8px;
+  }
+  .draft .draftActions button {
+    min-height: 44px;
+  }
+}

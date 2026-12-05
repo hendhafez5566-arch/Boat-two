@@ -9,6 +9,12 @@ test('dashboard uses thirty UTC days, platform scoping, distinct subscriptions a
   try {
     await pg.exec(`
       CREATE ROLE app_user NOSUPERUSER NOBYPASSRLS;
+      CREATE TABLE tenants(id text,settings jsonb);
+      INSERT INTO tenants VALUES ('two','{"timezone":"Asia/Dhaka"}'),('one','{"timezone":"UTC"}');
+      ALTER TABLE tenants ENABLE ROW LEVEL SECURITY;
+      ALTER TABLE tenants FORCE ROW LEVEL SECURITY;
+      CREATE POLICY visible_tenant ON tenants USING(id=current_setting('app.tenant_id',true));
+      GRANT SELECT ON tenants TO app_user;
       CREATE TABLE channels(id text,tenant_id text,type text);
       CREATE TABLE contact_channels(contact_id text,tenant_id text,channel_id text,created_at timestamptz);
       CREATE TABLE consent_history(contact_id text,tenant_id text,channel_id text,status text,created_at timestamptz);

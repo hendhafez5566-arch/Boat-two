@@ -1,4 +1,4 @@
-/* global document, localStorage, requestAnimationFrame, getComputedStyle */
+/* global requestAnimationFrame */
 import { assertLocalAcceptance } from './acceptance-local.mjs';
 assertLocalAcceptance();
 import { createRequire } from 'node:module';

@@ -18,15 +18,17 @@ export default function TemplatesCenter() {
   const [section,setSection]=useState<'whatsapp'|'text'>('whatsapp');
   const [view,setView]=useState<'manage'|'analytics'>('manage');
   const [selected,setSelected]=useState('');
+  const [editorDirty, setEditorDirty] = useState(false);
   const [pending,setPending]=useState<Destination|null>(null);
   const whatsapp=channels.data.filter(c=>c.type==='whatsapp');
   const active=whatsapp.find(c=>c.id===selected);
   function apply(next:Destination){
+    setEditorDirty(false);
     setSection(next.section);setSelected(next.selected);setView(next.view);
   }
   function navigate(next:Destination){
     if(next.section===section&&next.selected===selected&&next.view===view)return;
-    if(section==='whatsapp'&&active&&view==='manage')setPending(next);
+    if(editorDirty)setPending(next);
     else apply(next);
   }
   return <main className={styles.center}>
@@ -54,7 +56,7 @@ export default function TemplatesCenter() {
         {!channels.loading&&!channels.error&&!whatsapp.length&&<Link className="btn btn-primary" href="/dashboard/channels/connect/whatsapp">{t('ربط واتساب','Connect WhatsApp')}</Link>}
       </div>
       {channels.error?<Feedback error>{channels.error} <Button type="button" onClick={()=>void channels.reload()}>{t('إعادة المحاولة','Retry')}</Button></Feedback>:channels.loading&&!active?<LoadingState>{t('جارٍ تحميل الحسابات…','Loading accounts…')}</LoadingState>:!whatsapp.length?<Feedback>{t('لا توجد حسابات واتساب. اربط حسابًا لإدارة قوالبه.','No WhatsApp accounts. Connect an account to manage its templates.')}</Feedback>:!active?<p className={styles.accountHint}>{t('اختر الحساب لعرض قوالبه وإحصائياته.','Select an account to view its templates and analytics.')}</p>:null}
-      {active&&(view==='manage'?<TemplatesPanel key={active.id} params={{id:active.id}} embedded/>:<TemplateAnalytics key={active.id} channelId={active.id}/>)}
+      {active&&(view==='manage'?<TemplatesPanel key={active.id} params={{id:active.id}} embedded onEditorDirtyChange={setEditorDirty}/>:<TemplateAnalytics key={active.id} channelId={active.id}/>)}
     </>}
     {pending&&<ConfirmDialog open title={t('تغيير العرض','Change view')} confirmLabel={t('متابعة','Continue')} onClose={()=>setPending(null)} onConfirm={()=>{const next=pending;setPending(null);apply(next);}}>
       {t('قد تفقد التعديلات غير المحفوظة عند تغيير العرض.','Changing views may discard unsaved changes.')}
