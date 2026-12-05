@@ -39,9 +39,11 @@ type Booking = {
   calendar_error: string | null;
 };
 export default function Commerce({
-  initialTab, openOrders, orderId, orderOrigin,
+  initialTab, openOrders, orderId, orderOrigin, appointmentId, openAppointments,
 }: {
   initialTab?: string;
+  appointmentId?: string;
+  openAppointments?: boolean;
   openOrders?: boolean;
   orderId?: string;
   orderOrigin?: { conversationId: string; channelId: string };
@@ -49,7 +51,7 @@ export default function Commerce({
   const { t } = useLocale();
   const [channelId, setChannelId] = useChannelContext();
   const [appointmentTab,setAppointmentTab]=useState<'bookings'|'book'|'services'>('bookings');
-  const [tab, setTab] = useState(initialTab ?? (checkoutEnabled && openOrders ? 'orders' : 'products')),
+  const [tab, setTab] = useState(initialTab ?? (checkoutEnabled && openOrders ? 'orders' : openAppointments ? 'appointments' : 'products')),
     [busy, setBusy] = useState(false),
     [error, setError] = useState(''),
     [result, setResult] = useState('');
@@ -62,12 +64,15 @@ export default function Commerce({
   const statusLabel=(status:string)=>({confirmed:t('مؤكد','Confirmed'),cancelled:t('ملغى','Cancelled')} as Record<string,string>)[status]||status;
   const calendarLabel=(status:string)=>({not_requested:t('حجز محلي','Local booking'),synced:t('تمت المزامنة','Synced'),pending:t('بانتظار المزامنة','Pending'),failed:t('تعذرت المزامنة','Sync failed')} as Record<string,string>)[status]||status;
   const services = useData<Service[]>(tab === 'appointments' ? '/commerce/services' : null, []),
-    bookings = useData<Booking[]>(tab === 'appointments' ? '/commerce/appointments' : null, []),
+    bookings = useData<Booking[]>(tab === 'appointments'
+      ? '/commerce/appointments' + (appointmentId ? '?id=' + encodeURIComponent(appointmentId) : '')
+      : null, []),
     channels = useData<{ id: string; name: string; type: string }[]>('/channels', []),
     connections = useData<{ id: string; name: string; provider: string; enabled: boolean }[]>(
       tab === 'appointments' ? '/integrations' : null,
       [],
     );
+  const bookingRows = appointmentId ? bookings.data.filter(booking => booking.id === appointmentId) : bookings.data;
   const actionLock = useRef(false);
   const [bookingConfirmation,setBookingConfirmation]=useState<{booking:Booking;action:'cancel'|'calendar'}|null>(null);
   async function act(fn: () => Promise<unknown>, success?: string) {
@@ -269,13 +274,14 @@ export default function Commerce({
           </form>
           <section hidden={appointmentTab!=='bookings'} className={catalogStyles.appointmentPanel}>
             <div className={catalogStyles.appointmentToolbar}><h2><NavIcon name="calendar"/>{t('الحجوزات', 'Bookings')}</h2><Button variant="primary" type="button" onClick={()=>setAppointmentTab('book')}><NavIcon name="plus"/>{t('حجز موعد','Book appointment')}</Button></div>
-            <div className={catalogStyles.bookingMetrics}>{['all','confirmed','cancelled'].map(key=><button type="button" key={key} data-state={key} aria-pressed={bookingFilter===key} onClick={()=>setBookingFilter(key)}><NavIcon name={key==='all'?'calendar':key==='confirmed'?'circleCheck':'circleClose'}/><span>{key==='all'?t('كل الحجوزات','All bookings'):statusLabel(key)}<strong>{bookings.loading||bookings.error?'—':bookings.data.filter(b=>key==='all'||b.status===key).length}</strong></span></button>)}</div>
-            <FieldInput className={catalogStyles.bookingSearch} type="search" aria-label={t('بحث الحجوزات','Search bookings')} placeholder={t('ابحث بالخدمة أو العميل…','Search service or customer…')} value={bookingSearch} onChange={e=>setBookingSearch(e.target.value)}/>
+            {appointmentId && <Link className="btn" href="/dashboard/commerce?tab=appointments">{t('عرض كل الحجوزات','View all bookings')}</Link>}
+            {!appointmentId && <><div className={catalogStyles.bookingMetrics}>{['all','confirmed','cancelled'].map(key=><button type="button" key={key} data-state={key} aria-pressed={bookingFilter===key} onClick={()=>setBookingFilter(key)}><NavIcon name={key==='all'?'calendar':key==='confirmed'?'circleCheck':'circleClose'}/><span>{key==='all'?t('كل الحجوزات','All bookings'):statusLabel(key)}<strong>{bookings.loading||bookings.error?'—':bookings.data.filter(b=>key==='all'||b.status===key).length}</strong></span></button>)}</div>
+            <FieldInput className={catalogStyles.bookingSearch} type="search" aria-label={t('بحث الحجوزات','Search bookings')} placeholder={t('ابحث بالخدمة أو العميل…','Search service or customer…')} value={bookingSearch} onChange={e=>setBookingSearch(e.target.value)}/></>}
             {bookings.loading&&<LoadingState>{t('جارٍ التحميل…','Loading…')}</LoadingState>}
             {!bookings.loading&&!bookings.error&&bookings.data.length>0&&!bookings.data.some(b=>(bookingFilter==='all'||b.status===bookingFilter)&&[b.service_name,b.contact_name].join(' ').toLowerCase().includes(bookingSearch.trim().toLowerCase()))&&<p>{t('لا توجد حجوزات مطابقة.','No matching bookings.')}</p>}
-            {!bookings.loading&&!bookings.error&&!bookings.data.length&&<p className="muted">{t('لا توجد حجوزات مسجلة','No bookings recorded')}</p>}
-            {bookings.error && <p role="alert">{bookings.error}</p>}
-            {bookings.data.filter(b=>(bookingFilter==='all'||b.status===bookingFilter)&&[b.service_name,b.contact_name].join(' ').toLowerCase().includes(bookingSearch.trim().toLowerCase())).map((b) => (
+            {!bookings.loading&&!bookings.error&&!bookingRows.length&&<p className="muted">{appointmentId ? t('الحجز غير موجود أو غير متاح.','Booking not found or unavailable.') : t('لا توجد حجوزات مسجلة','No bookings recorded')}</p>}
+            {bookings.error && <p role="alert">{bookings.error} <Button type="button" onClick={()=>void bookings.reload()}>{t('إعادة المحاولة','Retry')}</Button></p>}
+            {bookingRows.filter(b=>(bookingFilter==='all'||b.status===bookingFilter)&&[b.service_name,b.contact_name].join(' ').toLowerCase().includes(bookingSearch.trim().toLowerCase())).map((b) => (
               <article className={catalogStyles.bookingRow} key={b.id}>
                 <div><strong>{b.service_name}</strong><small><NavIcon name="user"/>{b.contact_name}</small></div>
                 <div><time dateTime={b.starts_at}><NavIcon name="calendar"/>{new Date(b.starts_at).toLocaleString()}</time><small>{t('إلى','Until')} {new Date(b.ends_at).toLocaleString()}</small></div>

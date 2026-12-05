@@ -780,13 +780,15 @@ export class CommerceService {
       ).rows[0];
     });
   }
-  bookings(tenant: string) {
+  bookings(tenant: string, appointmentId?: string) {
     return this.db.withTenant(
       tenant,
       async (c) =>
         (
           await c.query(
-            'SELECT a.*,s.name AS service_name,ct.name AS contact_name FROM appointments a JOIN appointment_services s ON s.id=a.service_id JOIN contacts ct ON ct.id=a.contact_id ORDER BY a.starts_at DESC LIMIT 200',
+            'SELECT a.*,s.name AS service_name,ct.name AS contact_name FROM appointments a JOIN appointment_services s ON s.id=a.service_id JOIN contacts ct ON ct.id=a.contact_id' +
+              (appointmentId ? ' WHERE a.id=$1' : ' ORDER BY a.starts_at DESC LIMIT 200'),
+            appointmentId ? [appointmentId] : [],
           )
         ).rows,
     );

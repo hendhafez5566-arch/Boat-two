@@ -12,11 +12,15 @@ export default async function Page({ searchParams }: { searchParams: Promise<Que
   const orderOrigin = uuid.test(conversationId) && uuid.test(channelId)
     ? { conversationId, channelId }
     : undefined;
+  const appointmentId = typeof query.appointment === 'string' && uuid.test(query.appointment)
+    ? query.appointment : undefined;
   const openOrders = query.tab === 'orders' || Boolean(orderOrigin) || Boolean(orderId);
   return (
     <main>
       <Panel
-        key={JSON.stringify([openOrders, orderId, listContext, orderOrigin])}
+        key={JSON.stringify([openOrders, orderId, listContext, orderOrigin, query.tab, appointmentId])}
+        openAppointments={!openOrders && query.tab === 'appointments'}
+        appointmentId={appointmentId}
         openOrders={openOrders}
         orderId={orderId}
         orderOrigin={orderOrigin}
