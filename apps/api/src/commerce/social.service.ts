@@ -1,16 +1,57 @@
-import {BadRequestException,Injectable,OnModuleDestroy,OnModuleInit} from '@nestjs/common';
+import { PlansService } from '../plans/plans.service';
+import { marketingCounter, marketingUsage } from '../plans/marketing-usage';
+import {BadRequestException,ForbiddenException,Injectable,OnModuleDestroy,OnModuleInit} from '@nestjs/common';
 import {DatabaseService} from '../database/database.service';
 import {ChannelsService} from '../messaging/channels.service';
 import {ExternalEffects} from '../events/external-effect';
 import {GRAPH,graphPost,ProviderError} from '../messaging/adapters/adapter';
 import {env} from '../config/env';
+import {assertOwnedUpload} from '../inbox/files/owned-upload';
 import {socialSchema} from './contracts';
 import {z} from 'zod';
 class MediaNotReady extends Error {}
 @Injectable()
 export class SocialService implements OnModuleInit,OnModuleDestroy {
  private timer?:NodeJS.Timeout;private running=false;
- constructor(private db:DatabaseService,private channels:ChannelsService,private effects:ExternalEffects){}
+ constructor(private db:DatabaseService,private channels:ChannelsService,private effects:ExternalEffects,private plans:PlansService){}
+ usage(tenant: string) {
+  return this.db.withTenant(tenant, async c => marketingUsage(c,(await this.plans.getTenantPlan(c)).limits));
+ }
+ analytics(tenant: string, range: { from: string; until: string; channel?: 'facebook' | 'instagram' }) {
+  return this.db.withTenant(tenant, async c => {
+   const plan = await this.plans.getTenantPlan(c);
+   if (plan.features.social_reports === false) throw new ForbiddenException('Marketing reports are disabled in this plan');
+   const result = await c.query<{
+    day: string; channel: 'facebook' | 'instagram'; published: number;
+    scheduled: number; comments: number; automaticReplies: number;
+   }>(
+    `WITH activity AS (
+      SELECT ch.type::text AS channel, p.updated_at AS at, 'published' AS kind
+      FROM social_posts p JOIN channels ch ON ch.id=p.channel_id WHERE p.status='published'
+      UNION ALL
+      SELECT ch.type::text, p.scheduled_at, 'scheduled'
+      FROM social_posts p JOIN channels ch ON ch.id=p.channel_id WHERE p.status='scheduled'
+      UNION ALL
+      SELECT ch.type::text, mc.created_at, 'comment'
+      FROM marketing_comments mc JOIN channels ch ON ch.id=mc.channel_id
+      UNION ALL
+      SELECT ch.type::text, mc.replied_at, 'automatic'
+      FROM marketing_comments mc JOIN channels ch ON ch.id=mc.channel_id WHERE mc.automation_status='sent'
+    )
+    SELECT (at AT TIME ZONE 'UTC')::date::text AS day,channel,
+      count(*) FILTER (WHERE kind='published')::int AS published,
+      count(*) FILTER (WHERE kind='scheduled')::int AS scheduled,
+      count(*) FILTER (WHERE kind='comment')::int AS comments,
+      count(*) FILTER (WHERE kind='automatic')::int AS "automaticReplies"
+    FROM activity WHERE at >= $1::date::timestamp AT TIME ZONE 'UTC'
+      AND at < ($2::date + 1)::timestamp AT TIME ZONE 'UTC'
+      AND ($3::text IS NULL OR channel=$3)
+    GROUP BY 1,2 ORDER BY 1,2`,
+    [range.from,range.until,range.channel ?? null],
+   );
+   return { rows: result.rows };
+  });
+ }
  list(tenant:string){return this.db.withTenant(tenant,async c=>(await c.query('SELECT p.*,ch.name AS channel_name,ch.type AS channel_type FROM social_posts p JOIN channels ch ON ch.id=p.channel_id ORDER BY p.created_at DESC LIMIT 200')).rows);}
  index(tenant:string,q:{from?:string;until?:string;channelType?:string;format?:string;kind?:string;channelId?:string;status?:string;q:string;page:number;limit:number}){
   return this.db.withTenant(tenant,async c=>{
@@ -36,9 +77,35 @@ export class SocialService implements OnModuleInit,OnModuleDestroy {
  }
  detail(tenant:string,id:string){return this.db.withTenant(tenant,async c=>{const p=(await c.query('SELECT p.*,ch.name AS channel_name,ch.type AS channel_type FROM social_posts p JOIN channels ch ON ch.id=p.channel_id WHERE p.id=$1',[id])).rows[0];if(!p)throw new BadRequestException('Post not found');return p;});}
  cancel(tenant:string,id:string){return this.db.withTenant(tenant,async c=>{const row=(await c.query("UPDATE social_posts SET status='draft',scheduled_at=NULL,lease_until=NULL,error=NULL,updated_at=now() WHERE id=$1 AND status='scheduled' AND lease_until IS NULL AND NOT EXISTS (SELECT 1 FROM external_effects e WHERE e.effect_key LIKE 'social:'||social_posts.id::text||':%') RETURNING *",[id])).rows[0];if(!row)throw new BadRequestException('Only a scheduled post that has not started can be returned to draft');return row;});}
- save(tenant:string,input:z.infer<typeof socialSchema>,id?:string){return this.db.withTenant(tenant,async c=>{const channel=(await c.query("SELECT type FROM channels WHERE id=$1 AND type IN('facebook','instagram')",[input.channelId])).rows[0];if(!channel)throw new BadRequestException('Choose a Facebook page or Instagram professional account');if(channel.type==='instagram'&&['text','cta'].includes(input.kind))throw new BadRequestException('Instagram publishing requires image, video or carousel');if(id){const r=await c.query("UPDATE social_posts SET channel_id=$2,kind=$3,body=$4,media_urls=$5,link_url=$6,name=COALESCE($7,name),format=COALESCE($8,CASE WHEN kind<>$3 THEN CASE WHEN $3='cta' THEN 'cta' WHEN $3='carousel' THEN 'carousel' ELSE 'multimedia' END ELSE format END),updated_at=now() WHERE id=$1 AND status='draft' RETURNING *",[id,input.channelId,input.kind,input.body,JSON.stringify(input.mediaUrls),input.linkUrl??null,input.name??null,input.format??null]);if(!r.rowCount)throw new BadRequestException('Only a draft can be edited');return r.rows[0];}return(await c.query('INSERT INTO social_posts(tenant_id,channel_id,kind,body,media_urls,link_url,name,format) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',[tenant,input.channelId,input.kind,input.body,JSON.stringify(input.mediaUrls),input.linkUrl??null,input.name??'',input.format??(input.kind==='cta'?'cta':input.kind==='carousel'?'carousel':'multimedia')])).rows[0];});}
+ save(tenant:string,input:z.infer<typeof socialSchema>,id?:string){return this.db.withTenant(tenant,async c=>{const channel=(await c.query("SELECT type,status FROM channels WHERE id=$1 AND type IN('facebook','instagram')",[input.channelId])).rows[0];if(!channel)throw new BadRequestException('Choose a Facebook page or Instagram professional account');if(channel.type==='instagram'&&['text','cta'].includes(input.kind))throw new BadRequestException('Instagram publishing requires image, video or carousel');for(const url of input.mediaUrls)await assertOwnedUpload(c,url);if(id){const r=await c.query(`UPDATE social_posts SET channel_id=$2,kind=$3,body=$4,media_urls=$5,link_url=$6,name=COALESCE($7,name),format=COALESCE($8,CASE WHEN kind<>$3 THEN CASE WHEN $3='cta' THEN 'cta' WHEN $3='carousel' THEN 'carousel' ELSE 'multimedia' END ELSE format END),updated_at=now() WHERE id=$1 AND (status='draft' OR (status='scheduled' AND $9='active'
+ AND scheduled_at>clock_timestamp() AND lease_until IS NULL AND NOT EXISTS
+ (SELECT 1 FROM external_effects e WHERE e.effect_key LIKE 'social:'||social_posts.id::text||':%'))) RETURNING *`,[id,input.channelId,input.kind,input.body,JSON.stringify(input.mediaUrls),input.linkUrl??null,input.name??null,input.format??null,channel.status]);if(!r.rowCount)throw new BadRequestException('Only a draft or an unstarted future scheduled post can be edited');return r.rows[0];}await c.query('SELECT id FROM tenants FOR NO KEY UPDATE');
+ await this.plans.assertWithinLimit(c,'social_posts_per_month',await marketingCounter(c,'social_posts_per_month'));
+ return(await c.query('INSERT INTO social_posts(tenant_id,channel_id,kind,body,media_urls,link_url,name,format) VALUES($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *',[tenant,input.channelId,input.kind,input.body,JSON.stringify(input.mediaUrls),input.linkUrl??null,input.name??'',input.format??(input.kind==='cta'?'cta':input.kind==='carousel'?'carousel':'multimedia')])).rows[0];});}
+ async saveBatch(tenant: string, inputs: z.infer<typeof socialSchema>[]) {
+  if (new Set(inputs.map(input => input.channelId)).size !== inputs.length)
+    throw new BadRequestException('Choose each account only once');
+  return this.db.withTenant(tenant, async () => {
+   const posts = [];
+   for (const input of inputs) posts.push(await this.save(tenant, input));
+   return posts;
+  });
+ }
  async preview(tenant:string,id:string){const post=await this.db.withTenant(tenant,async c=>(await c.query('SELECT p.*,ch.type FROM social_posts p JOIN channels ch ON ch.id=p.channel_id WHERE p.id=$1',[id])).rows[0]);if(!post)throw new BadRequestException('Post not found');return{mock:true,published:false,provider:post.type,kind:post.kind,body:post.body,media:post.media_urls,link:post.link_url,steps:post.type==='instagram'?['Create media container(s)','Publish container']:post.kind==='carousel'?['Upload unpublished media','Create attached-media post']:['Create page post']};}
- async queue(tenant:string,id:string,scheduledAt:string){if(env.EXTERNAL_DELIVERY_ENABLED!=='true')throw new BadRequestException('External publishing disabled by operator');return this.db.withTenant(tenant,async c=>{const r=await c.query("UPDATE social_posts SET status='scheduled',scheduled_at=$2,updated_at=now() WHERE id=$1 AND status='draft' AND EXISTS (SELECT 1 FROM channels ch WHERE ch.id=social_posts.channel_id AND ch.status='active') RETURNING id,status,scheduled_at",[id,scheduledAt]);if(!r.rowCount)throw new BadRequestException('Only a draft on an active account can be queued');return r.rows[0];});}
+ async queue(tenant:string,id:string,scheduledAt:string,immediate=false){if(env.EXTERNAL_DELIVERY_ENABLED!=='true')throw new BadRequestException('External publishing disabled by operator');return this.db.withTenant(tenant,async c=>{
+ await c.query('SELECT id FROM tenants FOR NO KEY UPDATE');
+ if(!immediate)await this.plans.assertWithinLimit(c,'social_scheduled_posts',await marketingCounter(c,'social_scheduled_posts'));
+ const r=await c.query("UPDATE social_posts SET status='scheduled',scheduled_at=$2,updated_at=now() WHERE id=$1 AND status='draft' AND EXISTS (SELECT 1 FROM channels ch WHERE ch.id=social_posts.channel_id AND ch.status='active') RETURNING id,status,scheduled_at",[id,scheduledAt]);if(!r.rowCount)throw new BadRequestException('Only a draft on an active account can be queued');return r.rows[0];});}
+ async copy(tenant: string,id: string) {
+  return this.db.withTenant(tenant,async c=>{
+   const post=(await c.query("SELECT * FROM social_posts WHERE id=$1 AND status IN ('draft','scheduled','published')",[id])).rows[0];
+   if(!post)throw new BadRequestException('Post unavailable to copy');
+   return this.save(tenant,{
+    channelId:post.channel_id,name:post.name,format:post.format,body:post.body,kind:post.kind,
+    mediaUrls:post.media_urls,linkUrl:post.link_url??undefined,
+   });
+  });
+ }
  async retry(tenant:string,id:string){return this.db.withTenant(tenant,async c=>{const p=(await c.query("SELECT * FROM social_posts WHERE id=$1 AND status IN('failed','ambiguous')",[id])).rows[0];if(!p)throw new BadRequestException('Only a failed or reconciled ambiguous post can be copied');return this.save(tenant,{name:p.name??'',format:p.format,channelId:p.channel_id,kind:p.kind,body:p.body,mediaUrls:p.media_urls,linkUrl:p.link_url??undefined});});}
  onModuleInit(){if(process.env.NODE_ENV!=='test'){this.timer=setInterval(()=>void this.tick().catch(()=>undefined),5000);this.timer.unref();}}
  onModuleDestroy(){if(this.timer)clearInterval(this.timer);}

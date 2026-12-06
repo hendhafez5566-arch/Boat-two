@@ -13,6 +13,7 @@ export type MessagingAuthorization = {
 /** Read only; never logs or returns the bearer access token or App Secret. */
 export async function inspectMetaMessagingPermission(
   token: string,
+  requiredScope = 'whatsapp_business_messaging',
 ): Promise<MessagingAuthorization> {
   const unknown: MessagingAuthorization = {
     status: 'unknown',
@@ -68,7 +69,7 @@ export async function inspectMetaMessagingPermission(
     ]);
     if (!Array.isArray(data.scopes) && !Array.isArray(data.granular_scopes))
       return { ...unknown, ...details };
-    return scopes.has('whatsapp_business_messaging')
+    return scopes.has(requiredScope)
       ? {
           status: 'granted',
           ...details,

@@ -19,3 +19,13 @@ The baseline is Railway Preview at `9c0a40ad` on `qa/commercial-launch` (PR #48)
 - [Meta Marketing API](https://developers.facebook.com/documentation/ads-commerce/marketing-api)
 
 App configuration and approved scopes for each account must be verified before live comment automation or paid advertising can be accepted.
+
+## Implementation and verification
+
+- Posts use existing channel records, social publishing worker, attachment storage and AI budget ledger. A multi-account save creates one editable draft per account in one transaction. A schedule may be edited while it remains in the future and has no external effects.
+- The Meta webhook queue records Facebook feed comment additions and Instagram comment events. Public reply rules match whole phrases, support exclusions, prefer post-specific rules, and limit each author to one automatic attempt per channel per 24 hours. The effect ledger prevents an uncertain provider reply from being automatically replayed. The execution log indicates when a reply needs review.
+- Public replies require an active matching account, external delivery enabled, and a verified app token with `pages_manage_engagement` (Facebook) or `instagram_manage_comments` (Instagram with Facebook Login). Receiving live events also requires the relevant Meta App Review/Advanced Access and subscriptions to Facebook `feed` and Instagram `comments`. Existing messaging OAuth scopes remain in place pending confirmation of approved marketing scopes.
+- The report exports daily UTC activity from stored posts and comments. Reach, ad spend, attributed conversions, and campaign revenue are unavailable here. The paid ads page stores editable Click-to-WhatsApp drafts and budget proposals in the workspace. Draft saving never calls Marketing API.
+- Plan controls currently cover social accounts, new posts per month, scheduled posts, comment rules, automatic reply attempts per month, reporting access and ad drafting access. Automatic attempts count toward the cap even when the result is uncertain so retries cannot exceed the plan's allowance.
+
+Pending acceptance includes private replies and contact/Flow/Inbox handoff, Meta advertising account OAuth and ad lifecycle, external analytics and attribution, provider post deletion, and live Preview testing with signed-in test workspaces and approved Meta assets.

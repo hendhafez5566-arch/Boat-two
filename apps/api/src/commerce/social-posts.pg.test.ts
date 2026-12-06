@@ -73,7 +73,51 @@ test('social drafts preserve campaign metadata, migration is repeatable, and RLS
       [fb, tenant, foreign, other, ig],
     );
     await pg.exec(migration);
-    const service = new SocialService(db as never, {credentials:()=>({pageAccessToken:'synthetic-test-only'})} as never, new ExternalEffects(db as never));
+    await pg.exec(`CREATE TABLE tenants(id uuid PRIMARY KEY);
+      INSERT INTO tenants(id) VALUES ('${tenant}'), ('${other}');
+      CREATE TABLE flows(id uuid PRIMARY KEY,is_component boolean NOT NULL DEFAULT false);
+      CREATE TABLE audit_logs(tenant_id uuid,actor_id uuid,action text,resource_type text,resource_id text);
+      GRANT INSERT ON audit_logs TO app_user;
+      GRANT SELECT, UPDATE ON tenants TO app_user;`);
+    await pg.exec(readFileSync('src/database/migrations/132_marketing_comments.sql', 'utf8'));
+    await pg.exec(readFileSync('src/database/migrations/133_marketing_ad_drafts.sql', 'utf8'));
+    const limits:Record<string,number> = {};
+    const plan = {
+      getTenantPlan:async()=>({ features:{},limits }),
+      assertWithinLimit:async(_client:unknown,key:string,used:number)=>{
+        if (limits[key] !== undefined && limits[key] !== -1 && used >= limits[key])
+          throw new Error('test plan quota exhausted: ' + key);
+      },
+    } as never;
+    const service = new SocialService(db as never, {credentials:()=>({pageAccessToken:'synthetic-test-only'})} as never, new ExternalEffects(db as never),plan);
+    await pg.query(
+      `INSERT INTO marketing_comments(tenant_id,channel_id,provider_comment_id,provider_post_id,body)
+      VALUES ($1,$2,'123','124','التفاصيل'),($3,$4,'125','126','Other company')`,
+      [tenant, fb, other, foreign],
+    );
+    const { MarketingCommentsService } = await import('../messaging/marketing-comments.service');
+    const marketing = new MarketingCommentsService(db as never, { credentials:()=>({pageAccessToken:'synthetic-test-only'}) } as never, new ExternalEffects(db as never),plan);
+    const visibleComments = await marketing.comments(tenant, { page: 1, channelType: 'facebook' });
+    assert.deepEqual(visibleComments.items.map(row => row.body), ['التفاصيل']);
+    assert.equal((await marketing.comments(tenant, { page: 1, channelType: 'instagram' })).items.length, 0);
+    assert.deepEqual((await marketing.comments(other, { page: 1 })).items.map(row => row.body), ['Other company']);
+    await assert.rejects(
+      () => marketing.replyToComment(tenant, tenant, visibleComments.items[0].id, 'Thanks'),
+      /disabled/,
+    );
+    const { MarketingAdsController } = await import('./marketing-ads.controller');
+    const ads = new MarketingAdsController(db as never,plan);
+    const actor = { user:{ tenantId:tenant,userId:tenant } } as never;
+    const otherActor = { user:{ tenantId:other,userId:other } } as never;
+    const ad = {
+      name:'Umrah WhatsApp draft',body:'Ask for departure dates',country:'EG',audience:'Egypt travelers',
+      currency:'EGP',totalBudgetMinor:250000,startDate:'2027-01-02',endDate:'2027-01-05',facebookChannelId:fb,
+    };
+    const adDraft = await ads.create(actor,ad);
+    assert.equal((await ads.list(actor))[0].total_budget_minor,250000);
+    assert.equal((await ads.list(otherActor)).length,0);
+    await assert.rejects(() => ads.update(otherActor,adDraft.id,{...ad,facebookChannelId:foreign}), /Ad draft not found/);
+    await assert.rejects(() => ads.create(actor,{...ad,facebookChannelId:foreign}), /selected channel is unavailable/);
     const input = socialSchema.parse({
       name: '  Campaign  ',
       format: 'multimedia',
@@ -127,6 +171,22 @@ test('social drafts preserve campaign metadata, migration is repeatable, and RLS
     assert.equal(socialSchema.safeParse({ ...input, name: 'a'.repeat(121) }).success, false);
     assert.equal(socialSchema.safeParse({ ...input, format: 'invented' }).success, false);
     assert.equal(socialSchema.safeParse({ ...input, format: 'cta' }).success, false);
+    const batch = await service.saveBatch(tenant, [
+      { ...input, name: 'One group', body: 'Facebook caption' },
+      { ...input, channelId: ig, name: 'One group', body: 'Instagram caption' },
+    ]);
+    assert.deepEqual(batch.map(post => post.body), ['Facebook caption', 'Instagram caption']);
+    await assert.rejects(() => service.saveBatch(tenant, [input, input]), /only once/);
+    await assert.rejects(
+      () => service.saveBatch(tenant, [{ ...input, name: 'Atomic rollback' }, { ...input, channelId: foreign }]),
+      /Choose a Facebook/,
+    );
+    assert.equal((await service.index(tenant, { q: 'Atomic rollback', page: 1, limit: 10 })).total, 0);
+    const usage = await service.usage(tenant);
+    limits.social_posts_per_month = usage.social_posts_per_month.used;
+    await assert.rejects(() => service.save(tenant,input), /test plan quota exhausted/);
+    delete limits.social_posts_per_month;
+
     // Search all stored records, not just the legacy latest 200; escape SQL wildcard characters.
     const older=await service.save(tenant,socialSchema.parse({channelId:fb,format:'multimedia',kind:'text',name:'Literal_% older',body:'Searchable'}));
     await pg.query("INSERT INTO social_posts(tenant_id,channel_id,kind,body,media_urls,name,format) SELECT $1,$2,'text','Bulk draft','[]','Newer '||n,'multimedia' FROM generate_series(1,205) n",[tenant,fb]);
@@ -145,6 +205,44 @@ test('social drafts preserve campaign metadata, migration is repeatable, and RLS
     const requests:{url:string;body:any}[]=[];let readiness=0;
     globalThis.fetch=async(url,options)=>{assert.match(String(url),/^https:\/\/graph.facebook.com\/v21\.0\//);const body=options?.body?JSON.parse(String(options.body)):null;requests.push({url:String(url),body});if(body?.message==='Ambiguous fixture')throw Error('Synthetic lost response');if(String(url).includes('fields=status_code'))return new Response(JSON.stringify({status_code:readiness++===0?'IN_PROGRESS':'FINISHED'}));return new Response(JSON.stringify({id:'fake-'+requests.length}));};
     env.EXTERNAL_DELIVERY_ENABLED='true';
+    env.META_APP_ID = '4242';
+    env.META_APP_SECRET = 'test-only-secret';
+    const socialFetch = globalThis.fetch;
+    let automaticReplies = 0;
+    globalThis.fetch = async (url,options) => {
+      if (String(url).includes('/debug_token')) return new Response(JSON.stringify({
+        data: { app_id:'4242',is_valid:true,scopes:['pages_manage_engagement'] },
+      }));
+      if (String(url).endsWith('/800_801/comments')) {
+        assert.deepEqual(JSON.parse(String(options?.body)),{message:'أهلًا، إليك التفاصيل'});
+        automaticReplies++;
+        return new Response(JSON.stringify({id:'800_999'}));
+      }
+      return socialFetch(url,options);
+    };
+    const rule = await marketing.saveRule(tenant,tenant,{
+      channelId:fb,name:'Umrah',providerPostId:'800_800',keywords:['التفاصيل'],exclusions:['بدون رد'],
+      reply:'أهلًا، إليك التفاصيل',enabled:true,
+    });
+    assert.ok(rule.id);
+    const channel = { id:fb,tenant_id:tenant,type:'facebook' as const,name:'Page',status:'active' as const,credentials_enc:null,settings:{} };
+    const event = {
+      kind:'comment' as const,channelType:'facebook' as const,externalChannelId:'800',
+      externalCommentId:'800_801',externalPostId:'800_800',authorId:'123456',text:'التَّفاصيل؟',
+    };
+    await marketing.receive(channel,event);
+    await marketing.receive(channel,event);
+    await marketing.receive(channel,{...event,externalCommentId:'800_802'});
+    await marketing.receive(channel,{...event,externalCommentId:'800_803',authorId:'98765',text:'التفاصيل بدون رد'});
+    assert.equal(automaticReplies,1);
+    const execution = await marketing.comments(tenant,{page:1,automatedOnly:'true'});
+    assert.deepEqual(execution.items.map(row=>row.automation_status),['sent']);
+    const date = new Date().toISOString().slice(0,10);
+    const analytics = await service.analytics(tenant,{from:date,until:date,channel:'facebook'});
+    assert.equal(analytics.rows[0].comments,4);
+    assert.equal(analytics.rows[0].automaticReplies,1);
+    assert.equal((await service.analytics(other,{from:date,until:date})).rows[0].automaticReplies,0);
+    globalThis.fetch = socialFetch;
     const scheduledAt = new Date(Date.now() + 60_000);
     await service.queue(tenant, older.id, scheduledAt.toISOString());
     const range = {
@@ -161,6 +259,12 @@ test('social drafts preserve campaign metadata, migration is repeatable, and RLS
     assert.equal((await service.index(other, range)).total, 0);
     const preceding = { ...range, from: new Date().toISOString(), until: range.from };
     assert.equal((await service.index(tenant, preceding)).total, 0);
+    const updated = await service.save(tenant,{ ...input,name:'Literal_% older',body:'Scheduled caption' },older.id);
+    assert.equal(updated.status,'scheduled');
+    assert.equal(new Date(updated.scheduled_at).toISOString(),scheduledAt.toISOString());
+    const copied=await service.copy(tenant,older.id);
+    assert.equal(copied.status,'draft');
+    assert.equal(copied.scheduled_at,null);
     assert.equal((await service.cancel(tenant,older.id)).status,'draft');
     assert.equal((await service.index(tenant, range)).total, 0);
     await assert.rejects(()=>service.cancel(tenant,older.id),/Only a scheduled/);

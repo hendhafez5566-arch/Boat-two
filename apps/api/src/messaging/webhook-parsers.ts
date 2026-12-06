@@ -1,6 +1,18 @@
 import { MessageContent } from './message-content';
 
+export type MetaCommentEvent = {
+  kind: 'comment';
+  channelType: 'facebook' | 'instagram';
+  externalChannelId: string;
+  externalCommentId: string;
+  externalPostId: string;
+  authorName?: string;
+  authorId: string;
+  text: string;
+};
+
 export type InboundEvent =
+  | MetaCommentEvent
   | {
       kind: 'message';
       channelType: 'whatsapp' | 'facebook' | 'instagram' | 'telegram';
@@ -119,12 +131,44 @@ function whatsappContent(m: Obj): MessageContent {
 }
 
 /** فيسبوك (object=page) وإنستجرام (object=instagram) */
+function parseMetaComment(
+  channelType: MetaCommentEvent['channelType'],
+  entry: Obj,
+  change: Obj,
+): MetaCommentEvent | null {
+  const value = change.value;
+  if (!value || typeof entry.id !== 'string') return null;
+  const isPage = channelType === 'facebook';
+  if (isPage
+    ? change.field !== 'feed' || value.item !== 'comment' || value.verb !== 'add'
+    : change.field !== 'comments') return null;
+  const comment = isPage ? value.comment_id : value.id;
+  const post = isPage ? value.post_id : value.media?.id;
+  const text = isPage ? value.message : value.text;
+  const author = value.from;
+  if (!author?.id || author.id === entry.id) return null;
+  const validId = (id: unknown): id is string => typeof id === 'string' && /^\d+(?:_\d+)?$/.test(id) && id.length <= 100;
+  if (!validId(author.id) || !validId(comment) || !validId(post) || typeof text !== 'string' || !text.trim()) return null;
+  const name = isPage ? author.name : author.username;
+  return {
+    kind: 'comment', channelType, externalChannelId: entry.id,
+    externalCommentId: comment, externalPostId: post, authorId: author.id,
+    authorName: typeof name === 'string' ? name.slice(0, 200) : undefined,
+    text: text.slice(0, 5000),
+  };
+}
+
 export function parseMeta(body: Obj): InboundEvent[] {
   const channelType = body.object === 'instagram' ? 'instagram' : body.object === 'page' ? 'facebook' : null;
   if (!channelType) return [];
   const out: InboundEvent[] = [];
 
   for (const entry of body.entry ?? []) {
+    for (const change of Array.isArray(entry.changes) ? entry.changes : []) {
+      if (!change || typeof change !== 'object') continue;
+      const comment = parseMetaComment(channelType, entry, change);
+      if (comment) out.push(comment);
+    }
     for (const ev of entry.messaging ?? []) {
       const senderId: string | undefined = ev.sender?.id;
       if (!senderId || senderId === entry.id || ev.message?.is_echo) continue;

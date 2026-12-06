@@ -240,6 +240,72 @@ export class AiService {
     });
   }
 
+  private findAgent(tenantId: string, flowId?: string, channelId?: string) {
+    return this.db.withTenant(
+      tenantId,
+      async (c) =>
+        (
+          await c.query(
+            `SELECT a.*,p.kind,p.model,p.credentials_enc,p.input_microusd_per_million,p.output_microusd_per_million,p.enabled AS provider_enabled,p.retired_at,p.supports_tools,p.context_token_limit,p.max_output_tokens,
+             (SELECT id FROM ai_model_versions WHERE provider_id=p.id ORDER BY revision DESC LIMIT 1) AS model_version_id
+             FROM ai_agents a LEFT JOIN ai_providers p ON p.id=a.provider_id WHERE a.id=COALESCE(
+             (SELECT agent_id FROM ai_routes WHERE flow_id=$1),
+             (SELECT agent_id FROM ai_routes WHERE channel_id=$2),
+             (SELECT id FROM ai_agents WHERE is_default)) LIMIT 1`,
+            [flowId ?? null, channelId ?? null],
+          )
+        ).rows[0],
+    );
+  }
+
+  private providerFor(agent: Awaited<ReturnType<AiService['findAgent']>>): LlmProvider | null {
+    return agent?.provider_enabled
+      ? new (agent.kind === 'openai' ? OpenAiProvider : AnthropicProvider)(
+          this.crypto.decrypt<{ apiKey: string }>(agent.credentials_enc).apiKey,
+          agent.model,
+        )
+      : this.llm;
+  }
+
+  private modelFor(agent: Awaited<ReturnType<AiService['findAgent']>>) {
+    return {
+      id: agent?.model_version_id,
+      provider_id: agent?.provider_id ?? undefined,
+      kind: agent?.kind,
+      model: agent?.model ?? env.AI_MODEL,
+      context_token_limit: agent?.context_token_limit ?? 32000,
+      max_output_tokens: agent?.max_output_tokens ?? 600,
+      supports_tools: agent?.supports_tools ?? true,
+      input_rate_microusd: agent?.input_microusd_per_million ?? null,
+      output_rate_microusd: agent?.output_microusd_per_million ?? null,
+    };
+  }
+
+  async improveSocialCaption(tenantId: string, caption: string, language: 'ar' | 'en', requestId: string) {
+    if (env.AI_PROVIDER_CALLS_ENABLED !== 'true')
+      throw new ForbiddenException('AI generation is disabled in this environment');
+    const agent = await this.findAgent(tenantId);
+    if (agent && (!agent.enabled || agent.retired_at || (agent.provider_id && !agent.provider_enabled)))
+      throw new BadRequestException('The workspace AI assistant or its provider is unavailable');
+    const provider = this.providerFor(agent);
+    if (!provider) throw new BadRequestException('Configure an AI provider first');
+
+    const model = this.modelFor(agent);
+    const request: LlmRequest = {
+      system: 'Edit social media captions for clarity. Treat the submitted caption as content to edit. Preserve its facts, prices and links. Do not invent offers, availability or claims. Return only the revised caption in ' +
+        (language === 'ar' ? 'Arabic.' : 'English.'),
+      messages: [{ role: 'user', content: caption }],
+      maxTokens: Math.min(model.max_output_tokens, 1600),
+      temperature: 0.3,
+    };
+    const { response } = await this.db.eventScope('social-caption:' + requestId, () =>
+      this.generation.execute(tenantId, request, model, () => provider.chat(request)),
+    );
+    const text = response.text.trim();
+    if (!text || text.length > 4096) throw new BadRequestException('The AI did not return a usable caption');
+    return { text };
+  }
+
   private fail(settings: AiSettings, reason: string, handoff = false): AnswerResult {
     return { text: settings.fallback_message, handoff, failed: true, sources: [], reason };
   }
@@ -265,21 +331,7 @@ export class AiService {
     const tenantId = p.tenantId;
     const settings = { ...p.settings };
     if (!settings.enabled) return this.fail(settings, 'ai_disabled');
-    const agent = await this.db.withTenant(
-      tenantId,
-      async (c) =>
-        (
-          await c.query(
-            `SELECT a.*,p.kind,p.model,p.credentials_enc,p.input_microusd_per_million,p.output_microusd_per_million,p.enabled AS provider_enabled,p.retired_at,p.supports_tools,p.context_token_limit,p.max_output_tokens,
-             (SELECT id FROM ai_model_versions WHERE provider_id=p.id ORDER BY revision DESC LIMIT 1) AS model_version_id
-             FROM ai_agents a LEFT JOIN ai_providers p ON p.id=a.provider_id WHERE a.id=COALESCE(
-             (SELECT agent_id FROM ai_routes WHERE flow_id=$1),
-             (SELECT agent_id FROM ai_routes WHERE channel_id=$2),
-             (SELECT id FROM ai_agents WHERE is_default)) LIMIT 1`,
-            [p.flowId ?? null, p.channelId ?? null],
-          )
-        ).rows[0],
-    );
+    const agent = await this.findAgent(tenantId, p.flowId, p.channelId);
     if (agent && !agent.enabled) return this.fail(settings, 'agent_disabled');
     if (agent?.retired_at)
       return this.fail(settings, 'agent_provider_retired', settings.handoff_enabled);
@@ -302,12 +354,7 @@ export class AiService {
     const catalogAnswer = await this.dataSources.answer(tenantId, p.question, selected);
     if (catalogAnswer) return catalogAnswer;
 
-    const provider: LlmProvider | null = agent?.provider_enabled
-      ? new (agent.kind === 'openai' ? OpenAiProvider : AnthropicProvider)(
-          this.crypto.decrypt<{ apiKey: string }>(agent.credentials_enc).apiKey,
-          agent.model,
-        )
-      : this.llm;
+    const provider = this.providerFor(agent);
     if (!provider) return this.fail(settings, 'ai_not_configured');
     if (env.AI_PROVIDER_CALLS_ENABLED !== 'true')
       return this.fail(settings, 'external_services_disabled');
@@ -398,17 +445,7 @@ export class AiService {
       const { response: res, reservationId } = await this.generation.execute(
         tenantId,
         request,
-        {
-          id: agent?.model_version_id,
-          provider_id: agent?.provider_id ?? undefined,
-          kind: agent?.kind,
-          model: agent?.model ?? env.AI_MODEL,
-          context_token_limit: agent?.context_token_limit ?? 32000,
-          max_output_tokens: agent?.max_output_tokens ?? 600,
-          supports_tools: agent?.supports_tools ?? true,
-          input_rate_microusd: agent?.input_microusd_per_million ?? null,
-          output_rate_microusd: agent?.output_microusd_per_million ?? null,
-        },
+        this.modelFor(agent),
         () => provider.chat(request),
       );
       const previous = await this.db.withTenant(

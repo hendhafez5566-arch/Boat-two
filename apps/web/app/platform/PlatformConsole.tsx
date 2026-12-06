@@ -272,8 +272,21 @@ export default function Console({designReview=false,designPlans=null}:{designRev
     contacts: t('الحد الإجمالي للعملاء', 'Total contact limit'),
     ai_credits: t('رصيد الذكاء الاصطناعي الشهري', 'Monthly AI credits'),
   };
+  const marketingLimits = {
+    social_accounts: t('الحسابات الاجتماعية', 'Social accounts'),
+    social_posts_per_month: t('المنشورات الجديدة شهريًا', 'New posts per month'),
+    social_scheduled_posts: t('المنشورات المجدولة', 'Scheduled posts'),
+    social_comment_rules: t('قواعد ردود التعليقات', 'Comment reply rules'),
+    social_automatic_replies_per_month: t('محاولات الرد التلقائي شهريًا', 'Automatic reply attempts per month'),
+  };
+  const planLimits = (plan: { limits: Record<string,number> }) => ({
+    ...Object.fromEntries(Object.keys(marketingLimits).map(key => [key,-1])),
+    ...plan.limits,
+  });
+  const planFeatures = (plan: { features: Record<string,boolean> }) => ({social_reports:true,social_ads:true,...plan.features});
   const limitLabels: Record<string, string> = {
     ...primaryLimits,
+    ...marketingLimits,
     agents: t('مقاعد الفريق', 'Team seats'),
     bots: t('البوتات','Bots'),
     ai_agents:t('وكلاء الذكاء الاصطناعي','AI agents'),knowledge_sources:t('مصادر المعرفة','Knowledge sources'),automation_rules:t('قواعد الأتمتة','Automation rules'),campaigns_per_month:t('الحملات شهريًا','Monthly campaigns'),embedding_token_budget:t('رصيد توكنز المعرفة','Knowledge token budget'),
@@ -296,7 +309,7 @@ export default function Console({designReview=false,designPlans=null}:{designRev
     { id:'registration',label:t('إعدادات التسجيل','Registration settings'),permission:'settings.read' },
     { id: 'security', label: t('أمان الحساب', 'Account security'), permission: '' },
   ].filter(({ permission }) => !permission || permissions.includes(permission));
-  const featureLabels:Record<string,string>={api_access:t('الوصول إلى API','API access'),broadcasts:t('الحملات','Campaigns'),automations:t('الأتمتة','Automation'),white_label:t('العلامة التجارية الخاصة','White label')};
+  const featureLabels:Record<string,string>={social_ads:t('مسودات الإعلانات الممولة','Paid ad drafts'),social_reports:t('تقارير التسويق','Marketing reports'),api_access:t('الوصول إلى API','API access'),broadcasts:t('الحملات','Campaigns'),automations:t('الأتمتة','Automation'),white_label:t('العلامة التجارية الخاصة','White label')};
   const permissionLabels:Record<string,string>={'companies.read':t('عرض الشركات','View companies'),'companies.write':t('إدارة الشركات','Manage companies'),'users.read':t('عرض المستخدمين','View users'),'users.write':t('إدارة المستخدمين','Manage users'),'subscriptions.read':t('عرض الاشتراكات','View subscriptions'),'subscriptions.write':t('إدارة الاشتراكات','Manage subscriptions'),'plans.read':t('عرض الباقات','View plans'),'plans.write':t('إدارة الباقات','Manage plans'),'reports.read':t('عرض التقارير','View reports'),'audit.read':t('عرض سجل العمليات','View audit log'),'sessions.revoke':t('إبطال الجلسات','Revoke sessions'),'mfa.manage':t('إدارة المصادقة','Manage MFA'),'settings.read':t('عرض إعدادات التسجيل','View registration settings'),'settings.write':t('إدارة إعدادات التسجيل','Manage registration settings')};
   const canCloseEditor=()=>{if(lock.current||writeLock.current)return false;if(draft.current&&!confirm(t('تجاهل التغييرات غير المحفوظة؟','Discard unsaved changes?')))return false;draft.current=false;setStepUpCode('');setError('');setMessage('');return true;};
   const editorProps={canClose:canCloseEditor,disabled:busy||writing,verification:!designReview?<label className={styles.inlineVerification}>{t('رمز مصادقة جديد لكل حفظ','Fresh authenticator code for each save')}<input value={stepUpCode} onChange={e=>setStepUpCode(e.target.value.replace(/[^0-9]/g,'').slice(0,6))} inputMode="numeric" autoComplete="one-time-code" maxLength={6}/></label>:null,feedback:<>{error&&<p role="alert" className="notice error">{error}</p>}{message&&<p role="status" className="notice">{message}</p>}</>};
@@ -1075,13 +1088,13 @@ export default function Console({designReview=false,designPlans=null}:{designRev
                           e.preventDefault();
                           const f = new FormData(e.currentTarget);
                           const limits = Object.fromEntries(
-                            Object.keys(plan.limits).map((key) => [
+                            Object.keys(planLimits(plan)).map((key) => [
                               key,
                               Number(f.get('limit-' + key)),
                             ]),
                           );
                           const features = Object.fromEntries(
-                            Object.keys(plan.features).map((key) => [
+                            Object.keys(planFeatures(plan)).map((key) => [
                               key,
                               f.get('feature-' + key) === 'on',
                             ]),
@@ -1112,7 +1125,7 @@ export default function Console({designReview=false,designPlans=null}:{designRev
                           {t('متاحة', 'Available')}
                         </label>
                         <div className="form-grid">
-                          {Object.entries(plan.limits).map(([key, value]) => (
+                          {Object.entries(planLimits(plan)).map(([key, value]) => (
                             <label className="field" key={key}>
                               {limitLabels[key] ?? key}
                               <input
@@ -1126,7 +1139,7 @@ export default function Console({designReview=false,designPlans=null}:{designRev
                             </label>
                           ))}
                         </div>
-                        <h3>{t('المميزات','Features')}</h3><div className={styles.featureGrid}>{Object.entries(plan.features).map(([key, value]) => (
+                        <h3>{t('المميزات','Features')}</h3><div className={styles.featureGrid}>{Object.entries(planFeatures(plan)).map(([key, value]) => (
                           <label key={key}>
                             <input type="checkbox" name={'feature-' + key} defaultChecked={value} />{' '}
                             {featureLabels[key]??key}

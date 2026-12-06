@@ -35,7 +35,10 @@ const navigation = [
     links: [
       ['marketing', 'لوحة التسويق', 'Marketing Overview'],
       ['marketing/posts', 'المنشورات والجدولة', 'Posts & Calendar'],
+      ['marketing/comments', 'التعليقات والردود التلقائية', 'Comment Automation'],
       ['campaigns', 'حملات الرسائل', 'Messaging Campaigns'],
+      ['marketing/ads', 'الإعلانات الممولة', 'Paid Ads'],
+      ['marketing/analytics', 'التقارير والتحليلات', 'Marketing Analytics'],
     ],
   },
   {
@@ -311,7 +314,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
       ? path === '/dashboard/' + key || path.startsWith('/dashboard/' + key + '/')
       : path === '/dashboard';
   };
-  const navigationIcons: Record<string, string> = { marketing: 'reports', 'marketing/posts': 'calendar' };
+  const navigationIcons: Record<string, string> = { marketing: 'reports', 'marketing/posts': 'calendar', 'marketing/comments': 'chat', 'marketing/analytics': 'reports', 'marketing/ads': 'coins' };
   const iconFor = (key: string) => navigationIcons[key] ?? (key || 'grid');
   const searchHits = q.trim()
     ? links

@@ -1,3 +1,4 @@
+import { MarketingAdsController } from './marketing-ads.controller';
 import { MetaCatalogController } from './meta-catalog.controller';
 import { OrderWorkflowsModule } from './order-workflows.module';
 import { DataSourcesService } from './data-sources.service';
@@ -11,7 +12,7 @@ import { CommerceController } from './commerce.controller';
 @Module({
   imports: [MessagingModule, IntegrationsModule, OrderWorkflowsModule],
   providers: [CommerceService, SocialService, DataSourcesService],
-  controllers: [MetaCatalogController, CommerceController, DataSourcesController],
+  controllers: [MarketingAdsController, MetaCatalogController, CommerceController, DataSourcesController],
   exports: [CommerceService, DataSourcesService],
 })
 export class CommerceModule {}

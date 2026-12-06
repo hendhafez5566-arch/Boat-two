@@ -118,3 +118,18 @@
     margin-top: 12px;
   }
 }
+
+.reportTable {
+  overflow-x: auto;
+}
+.reportTable table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 560px;
+}
+.reportTable th,
+.reportTable td {
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  padding: 8px;
+}

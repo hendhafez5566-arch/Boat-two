@@ -1,3 +1,4 @@
+import { MarketingCommentsService } from './marketing-comments.service';
 import { HeldInboundController } from './held-inbound.controller';
 import { WhatsAppFlowsController } from './whatsapp-flows.controller';
 import { WhatsAppFlowsService } from './whatsapp-flows.service';
@@ -30,6 +31,7 @@ import { WidgetAssetController, WidgetController } from './widget.controller';
     WidgetAssetController,
   ],
   providers: [
+    MarketingCommentsService,
     WhatsAppTemplateSyncWorker,
     WhatsAppFlowsService,
     WhatsAppFlowsGateway,
@@ -42,6 +44,6 @@ import { WidgetAssetController, WidgetController } from './widget.controller';
     TelegramAdapter,
     MetaAdapter,
   ],
-  exports: [DeliveryBudget, MessagingService, ChannelsService, OutboundService],
+  exports: [MarketingCommentsService, DeliveryBudget, MessagingService, ChannelsService, OutboundService],
 })
 export class MessagingModule {}
