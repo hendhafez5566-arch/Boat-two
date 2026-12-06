@@ -21,15 +21,21 @@ const navigation = [
     ],
   },
   {
-    label: ['البوت والحملات', 'Bots & campaigns'],
+    label: ['البوت والأتمتة', 'Bots & automation'],
     links: [
       ['channels', 'قنوات الاتصال', 'Channels'],
       ['flows', 'مدير البوت', 'Bot Manager'],
       ['templates', 'القوالب', 'Templates'],
-      ['campaigns', 'الحملات', 'Campaigns'],
       ['sequences', 'التسلسلات', 'Sequences'],
       ['automations', 'الأتمتة', 'Automations'],
-      ['social', 'النشر الاجتماعي', 'Social Posting'],
+    ],
+  },
+  {
+    label: ['التسويق', 'Marketing'],
+    links: [
+      ['marketing', 'لوحة التسويق', 'Marketing Overview'],
+      ['marketing/posts', 'المنشورات والجدولة', 'Posts & Calendar'],
+      ['campaigns', 'حملات الرسائل', 'Messaging Campaigns'],
     ],
   },
   {
@@ -55,6 +61,7 @@ const destination = (key: string) =>
 const restrictedForAgents = [
   'channels',
   'social',
+  'marketing',
   'commerce',
   'integrations',
   'reports',
@@ -296,11 +303,16 @@ function DashboardShell({ children }: { children: ReactNode }) {
   const isFlowEditor = /^\/dashboard\/flows\/(?!new$)[^/]+$/.test(path);
   const compactNavigation = !mobile && (compactWorkspace ? !workspaceExpanded : collapsed);
   const focused = isInbox || /^\/dashboard\/flows\/[^/]+$/.test(path);
-  const allowedKey = (key: string) => role !== 'agent' || !restrictedForAgents.includes(key);
-  const isActive = (key: string) =>
-    key
+  const allowedKey = (key: string) => role !== 'agent' || !restrictedForAgents.includes(key.split('/')[0]);
+  const isActive = (key: string) => {
+    if (key === 'marketing/posts' && /^\/dashboard\/social(?:\/|$)/.test(path)) return true;
+    if (key === 'marketing') return path === destination(key);
+    return key
       ? path === '/dashboard/' + key || path.startsWith('/dashboard/' + key + '/')
       : path === '/dashboard';
+  };
+  const navigationIcons: Record<string, string> = { marketing: 'reports', 'marketing/posts': 'calendar' };
+  const iconFor = (key: string) => navigationIcons[key] ?? (key || 'grid');
   const searchHits = q.trim()
     ? links
         .filter(
@@ -384,7 +396,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
                       setOpen(false);
                     }}
                   >
-                    <NavIcon name={key || 'grid'} />
+                    <NavIcon name={iconFor(key)} />
                     <span className="nav-label">{t(titleAr, titleEn)}</span>
                   </Link>
                 ))}
@@ -468,7 +480,7 @@ function DashboardShell({ children }: { children: ReactNode }) {
                       aria-selected={index === searchIndex}
                       onMouseEnter={() => setSearchIndex(index)}
                     >
-                      <NavIcon name={k} />
+                      <NavIcon name={iconFor(k)} />
                       {t(ar, en)}
                     </Link>
                   ))}

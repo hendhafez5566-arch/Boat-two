@@ -266,7 +266,12 @@ export class CommerceController {
     return this.social.list(r.user.tenantId);
   }
   @Get('social/index') socialIndex(@Req() r: AuthedRequest,@Query() query:unknown){
-    const q=parse(z.object({format:z.enum(['multimedia','cta','carousel']).optional(),kind:z.enum(['text','link','image','video','carousel','cta']).optional(),channelId:z.string().uuid().optional(),status:z.enum(['draft','scheduled','sending','published','failed','ambiguous']).optional(),q:z.string().trim().max(150).default(''),page:z.coerce.number().int().min(1).max(100000).default(1),limit:z.coerce.number().int().min(1).max(100).default(10)}),query);
+    const q=parse(z.object({from:z.string().datetime().optional(),until:z.string().datetime().optional(),channelType:z.enum(['facebook','instagram']).optional(),format:z.enum(['multimedia','cta','carousel']).optional(),kind:z.enum(['text','link','image','video','carousel','cta']).optional(),channelId:z.string().uuid().optional(),status:z.enum(['draft','scheduled','sending','published','failed','ambiguous']).optional(),q:z.string().trim().max(150).default(''),page:z.coerce.number().int().min(1).max(100000).default(1),limit:z.coerce.number().int().min(1).max(100).default(10)}),query);
+    if ((q.from || q.until) && (!q.from || !q.until ||
+      Date.parse(q.until) <= Date.parse(q.from) ||
+      Date.parse(q.until) - Date.parse(q.from) > 43 * 86400_000)) {
+      throw new BadRequestException('Choose a calendar range of up to 43 days');
+    }
     return this.social.index(r.user.tenantId,q);
   }
   @Get('social/:id/detail') socialDetail(@Req() r:AuthedRequest,@Param('id',ParseUUIDPipe) id:string){return this.social.detail(r.user.tenantId,id);}

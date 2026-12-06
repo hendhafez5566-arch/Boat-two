@@ -309,7 +309,7 @@ export default function Campaigns() {
     <main className={styles.page}>
       <header className={styles.heading}>
         <div>
-          <h1><NavIcon name="campaigns" /> {t('الحملات', 'Campaigns')}</h1>
+          <h1><NavIcon name="campaigns" /> {t('حملات الرسائل', 'Messaging Campaigns')}</h1>
         </div>
         <div className={styles.headActions}>
           <nav className={styles.mode} aria-label={t('أقسام البث', 'Broadcast sections')}>

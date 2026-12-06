@@ -12,10 +12,13 @@ export class SocialService implements OnModuleInit,OnModuleDestroy {
  private timer?:NodeJS.Timeout;private running=false;
  constructor(private db:DatabaseService,private channels:ChannelsService,private effects:ExternalEffects){}
  list(tenant:string){return this.db.withTenant(tenant,async c=>(await c.query('SELECT p.*,ch.name AS channel_name,ch.type AS channel_type FROM social_posts p JOIN channels ch ON ch.id=p.channel_id ORDER BY p.created_at DESC LIMIT 200')).rows);}
- index(tenant:string,q:{format?:string;kind?:string;channelId?:string;status?:string;q:string;page:number;limit:number}){
+ index(tenant:string,q:{from?:string;until?:string;channelType?:string;format?:string;kind?:string;channelId?:string;status?:string;q:string;page:number;limit:number}){
   return this.db.withTenant(tenant,async c=>{
    const params:unknown[]=[];const conditions:string[]=[];
    const add=(sql:string,value:unknown)=>{params.push(value);conditions.push(sql.replaceAll('?',String(params.length)));};
+   if(q.from)add('p.scheduled_at >= $?',q.from);
+   if(q.until)add('p.scheduled_at < $?',q.until);
+   if(q.channelType)add('ch.type=$?',q.channelType);
    if(q.format)add('p.format=$?',q.format);
    if(q.channelId)add('p.channel_id=$?',q.channelId);
    if(q.status)add('p.status=$?',q.status);
@@ -24,8 +27,9 @@ export class SocialService implements OnModuleInit,OnModuleDestroy {
    else if(q.kind)add('p.kind=$?',q.kind);
    if(q.q)add("(p.name ILIKE $? OR p.body ILIKE $? OR p.id::text ILIKE $?)",'%'+q.q.replace(/[\\%_]/g,v=>'\\'+v)+'%');
    const where=conditions.length?' WHERE '+conditions.join(' AND '):'';
-   const total=Number((await c.query('SELECT count(*)::int AS n FROM social_posts p'+where,params)).rows[0].n);
-   const items=(await c.query('SELECT p.*,ch.name AS channel_name,ch.type AS channel_type FROM social_posts p JOIN channels ch ON ch.id=p.channel_id'+where+' ORDER BY p.created_at DESC,p.id LIMIT $'+(params.length+1)+' OFFSET $'+(params.length+2),[...params,q.limit,(q.page-1)*q.limit])).rows;
+   const source=' FROM social_posts p JOIN channels ch ON ch.id=p.channel_id';
+   const total=Number((await c.query('SELECT count(*)::int AS n'+source+where,params)).rows[0].n);
+   const items=(await c.query('SELECT p.*,ch.name AS channel_name,ch.type AS channel_type'+source+where+' ORDER BY '+(q.from?'p.scheduled_at,p.id':'p.created_at DESC,p.id')+' LIMIT $'+(params.length+1)+' OFFSET $'+(params.length+2),[...params,q.limit,(q.page-1)*q.limit])).rows;
    const counts=(await c.query('SELECT format,status,count(*)::int AS count FROM social_posts GROUP BY format,status')).rows;
    return {items,total,counts,page:q.page,limit:q.limit,publishingEnabled:env.EXTERNAL_DELIVERY_ENABLED==='true'};
   });

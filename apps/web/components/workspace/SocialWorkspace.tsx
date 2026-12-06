@@ -20,6 +20,11 @@ export default function SocialWorkspace({format,create=false}:{format:SocialForm
  const channels=useData<Channel[]>('/channels',[]);
  const accounts=channels.data.filter(c=>format==='multimedia'?['facebook','instagram'].includes(c.type):c.type==='facebook');
  const [search,setSearch]=useState(''),[channelFilter,setChannelFilter]=useState(''),[kindFilter,setKindFilter]=useState(''),[status,setStatus]=useState('');
+ useEffect(()=>{
+  if(create)return;
+  const post=new URLSearchParams(window.location.search).get('post');
+  if(post&&/^[\da-f-]{36}$/i.test(post))setSearch(post);
+ },[create,format]);
  const [page,setPage]=useState(1),[size,setSize]=useState(10);
  const path='/commerce/social/index?'+new URLSearchParams({format,q:search,page:String(page),limit:String(size),...(channelFilter?{channelId:channelFilter}:{}),...(kindFilter?{kind:kindFilter}:{}),...(status?{status}:{})});
  const posts=useData<Index>(path,{items:[],total:0,counts:[],publishingEnabled:false});

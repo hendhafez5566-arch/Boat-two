@@ -145,8 +145,24 @@ test('social drafts preserve campaign metadata, migration is repeatable, and RLS
     const requests:{url:string;body:any}[]=[];let readiness=0;
     globalThis.fetch=async(url,options)=>{assert.match(String(url),/^https:\/\/graph.facebook.com\/v21\.0\//);const body=options?.body?JSON.parse(String(options.body)):null;requests.push({url:String(url),body});if(body?.message==='Ambiguous fixture')throw Error('Synthetic lost response');if(String(url).includes('fields=status_code'))return new Response(JSON.stringify({status_code:readiness++===0?'IN_PROGRESS':'FINISHED'}));return new Response(JSON.stringify({id:'fake-'+requests.length}));};
     env.EXTERNAL_DELIVERY_ENABLED='true';
-    await service.queue(tenant,older.id,new Date(Date.now()+60000).toISOString());
+    const scheduledAt = new Date(Date.now() + 60_000);
+    await service.queue(tenant, older.id, scheduledAt.toISOString());
+    const range = {
+      q: 'Literal_%',
+      from: scheduledAt.toISOString(),
+      until: new Date(scheduledAt.getTime() + 86_400_000).toISOString(),
+      page: 1,
+      limit: 10,
+    };
+    const calendar = await service.index(tenant, { ...range, channelType: 'facebook' });
+    assert.deepEqual(calendar.items.map(post => post.id), [older.id]);
+    assert.equal(calendar.total, 1);
+    assert.equal((await service.index(tenant, { ...range, channelType: 'instagram' })).total, 0);
+    assert.equal((await service.index(other, range)).total, 0);
+    const preceding = { ...range, from: new Date().toISOString(), until: range.from };
+    assert.equal((await service.index(tenant, preceding)).total, 0);
     assert.equal((await service.cancel(tenant,older.id)).status,'draft');
+    assert.equal((await service.index(tenant, range)).total, 0);
     await assert.rejects(()=>service.cancel(tenant,older.id),/Only a scheduled/);
     const carousel=await service.save(tenant,{...input,name:'Worker carousel'});
     await service.queue(tenant,carousel.id,new Date().toISOString());await service.tick();
