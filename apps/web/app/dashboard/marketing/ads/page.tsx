@@ -204,6 +204,22 @@ export default function PaidAds() {
             className="stack"
             onSubmit={(event) => {
               event.preventDefault();
+              if (step === 3) {
+                const values = new FormData(event.currentTarget);
+                const startDate = String(values.get('startDate') ?? '');
+                const endDate = String(values.get('endDate') ?? '');
+                if (!startDate || !endDate || startDate > endDate) {
+                  setError(
+                    t(
+                      'اختر تاريخ بداية ونهاية بالترتيب الصحيح.',
+                      'Choose a start and end date in the correct order.',
+                    ),
+                  );
+                  return;
+                }
+                patch({ startDate, endDate });
+              }
+              setError('');
               if (step < 5) setStep(step + 1);
               else void save();
             }}
@@ -330,22 +346,11 @@ export default function PaidAds() {
                 </label>
                 <label className="field">
                   {t('بداية الإعلان', 'Start date')}
-                  <input
-                    type="date"
-                    required
-                    value={form.startDate}
-                    onChange={(event) => patch({ startDate: event.target.value })}
-                  />
+                  <input type="date" required name="startDate" defaultValue={form.startDate} />
                 </label>
                 <label className="field">
                   {t('نهاية الإعلان', 'End date')}
-                  <input
-                    type="date"
-                    required
-                    min={form.startDate}
-                    value={form.endDate}
-                    onChange={(event) => patch({ endDate: event.target.value })}
-                  />
+                  <input type="date" required name="endDate" defaultValue={form.endDate} />
                 </label>
               </>
             )}
