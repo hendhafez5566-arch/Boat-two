@@ -55,8 +55,14 @@ export class MarketingCommentsService {
     return this.db.withTenant(tenant, async (c) => {
       const rows = (
         await c.query(
-          `SELECT mc.id,mc.provider_post_id,mc.author_name,mc.body,mc.created_at,mc.reply_body,mc.replied_at,mc.automation_status,ch.name AS channel_name,ch.type
+          `SELECT mc.id,mc.provider_post_id,mc.author_name,mc.body,mc.created_at,mc.reply_body,mc.replied_at,mc.automation_status,mc.private_reply_at,route.conversation_id,ch.name AS channel_name,ch.type
      FROM marketing_comments mc JOIN channels ch ON ch.id=mc.channel_id
+     LEFT JOIN LATERAL (
+       SELECT cv.id AS conversation_id FROM contact_channels cc
+       JOIN conversations cv ON cv.contact_id=cc.contact_id AND cv.channel_id=cc.channel_id
+       WHERE cc.channel_id=mc.channel_id AND cc.external_id=mc.private_recipient_id
+       ORDER BY (cv.status<>'closed') DESC,cv.created_at DESC,cv.id LIMIT 1
+     ) route ON true
      WHERE ($1::text IS NULL OR ch.type::text=$1) AND (NOT $3::boolean OR mc.automation_status IS NOT NULL)
      ORDER BY mc.created_at DESC,mc.id DESC LIMIT 26 OFFSET $2`,
           [filters.channelType ?? null, (filters.page - 1) * 25, filters.automatedOnly === 'true'],
@@ -66,6 +72,9 @@ export class MarketingCommentsService {
         items: rows.slice(0, 25),
         hasMore: rows.length > 25,
         repliesEnabled: env.EXTERNAL_DELIVERY_ENABLED === 'true',
+        privateRepliesEnabled:
+          env.EXTERNAL_DELIVERY_ENABLED === 'true' &&
+          (await this.plans.getTenantPlan(c)).features.social_private_replies !== false,
       };
     });
   }
@@ -111,6 +120,84 @@ export class MarketingCommentsService {
         await c.query(
           `INSERT INTO audit_logs (tenant_id,actor_id,action,resource_type,resource_id)
      VALUES ($1,$2,'social_comment_reply','marketing_comments',$3)`,
+          [tenant, actor, id],
+        );
+      return { replied: true };
+    });
+  }
+
+  async replyPrivately(tenant: string, actor: string, id: string, text: string) {
+    if (env.EXTERNAL_DELIVERY_ENABLED !== 'true')
+      throw new BadRequestException('External replies are disabled in this environment');
+
+    const comment = await this.db.withTenant(tenant, async (c) => {
+      if ((await this.plans.getTenantPlan(c)).features.social_private_replies === false)
+        throw new BadRequestException('Private replies are disabled for this plan');
+      return (
+        await c.query(
+          `SELECT mc.provider_comment_id,mc.private_reply_at,ch.* FROM marketing_comments mc
+         JOIN channels ch ON ch.id=mc.channel_id WHERE mc.id=$1 AND ch.status='active'`,
+          [id],
+        )
+      ).rows[0];
+    });
+    if (!comment || !['facebook', 'instagram'].includes(comment.type))
+      throw new BadRequestException('Comment or active account unavailable');
+    if (comment.private_reply_at)
+      throw new BadRequestException('This comment already has a private reply');
+
+    const token = this.channels.credentials(comment).pageAccessToken;
+    const scopes =
+      comment.type === 'instagram'
+        ? ['pages_messaging', 'instagram_manage_comments']
+        : ['pages_messaging'];
+    for (const scope of scopes) {
+      if ((await inspectMetaMessagingPermission(token, scope)).status !== 'granted')
+        throw new BadRequestException('Required Meta permission could not be verified: ' + scope);
+    }
+    const read = async (path: string): Promise<Record<string, unknown>> => {
+      const result = await fetch(GRAPH + '/' + path, {
+        headers: { Authorization: 'Bearer ' + token },
+        signal: AbortSignal.timeout(8000),
+      });
+      if (!result.ok) throw new BadRequestException('Meta could not verify the comment or Page');
+      return result.json();
+    };
+    const commentId = encodeURIComponent(comment.provider_comment_id);
+    const timeField = comment.type === 'instagram' ? 'timestamp' : 'created_time';
+    const metadata = await read(commentId + '?fields=' + timeField);
+    const age =
+      typeof metadata[timeField] === 'string' ? Date.now() - Date.parse(metadata[timeField]) : NaN;
+    if (!Number.isFinite(age) || age < 0 || age >= 7 * 86400_000)
+      throw new BadRequestException(
+        'Meta private replies require a comment created within seven days',
+      );
+    // The Instagram asset is keyed by its professional-account ID, but its Page token identifies the sending Page.
+    const pageId =
+      comment.type === 'instagram' ? (await read('me?fields=id')).id : comment.external_id;
+    if (typeof pageId !== 'string' || !/^\d+$/.test(pageId))
+      throw new BadRequestException('Meta did not return the linked Page ID');
+
+    const path = pageId + '/messages';
+    const payload = { recipient: { comment_id: comment.provider_comment_id }, message: { text } };
+    const reply = await this.db.eventScope('marketing-comment-private:' + id, () =>
+      this.effects.execute(tenant, { path, payload }, async () => {
+        const result = await graphPost(GRAPH + '/' + path, token, payload);
+        if (typeof result.message_id !== 'string' || typeof result.recipient_id !== 'string')
+          throw new Error('Meta private reply outcome requires reconciliation');
+        return { messageId: result.message_id, recipientId: result.recipient_id };
+      }),
+    );
+    return this.db.withTenant(tenant, async (c) => {
+      const saved = await c.query(
+        `UPDATE marketing_comments SET private_reply_at=now(),private_message_id=$2,private_recipient_id=$3
+         WHERE id=$1 AND private_reply_at IS NULL RETURNING id`,
+        [id, reply.messageId, reply.recipientId],
+      );
+      if (saved.rowCount)
+        await c.query(
+          `INSERT INTO audit_logs(tenant_id,actor_id,action,resource_type,resource_id)
+         VALUES ($1,$2,'social_comment_private_reply','marketing_comments',$3)`,
           [tenant, actor, id],
         );
       return { replied: true };

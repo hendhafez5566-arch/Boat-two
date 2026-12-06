@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useData } from '../../../../components/business/useData';
 import { useLocale } from '../../../../components/product/locale';
+import { LeadScoring } from './LeadScoring';
 import styles from '../marketing.module.css';
 
 const metrics = [
@@ -168,6 +169,7 @@ export default function MarketingAnalytics() {
           'Reach, impressions, spend and attributed sales are currently unavailable in this report.',
         )}
       </p>
+      <LeadScoring />
     </main>
   );
 }

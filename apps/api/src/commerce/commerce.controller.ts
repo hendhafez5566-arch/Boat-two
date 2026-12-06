@@ -295,6 +295,15 @@ export class CommerceController {
     return this.marketingComments.replyToComment(r.user.tenantId, r.user.userId, id, input.text);
   }
 
+  @Post('social/comments/:id/private-reply') replyPrivatelyToSocialComment(
+    @Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown,
+  ) {
+    const input = parse(z.object({
+      confirm: z.literal(true), text: z.string().trim().min(1).max(1000),
+    }), body);
+    return this.marketingComments.replyPrivately(r.user.tenantId,r.user.userId,id,input.text);
+  }
+
   @Get('social/comment-rules') socialCommentRules(@Req() r: AuthedRequest) {
     return this.marketingComments.rules(r.user.tenantId);
   }

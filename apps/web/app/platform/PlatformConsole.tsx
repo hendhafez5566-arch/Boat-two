@@ -283,7 +283,7 @@ export default function Console({designReview=false,designPlans=null}:{designRev
     ...Object.fromEntries(Object.keys(marketingLimits).map(key => [key,-1])),
     ...plan.limits,
   });
-  const planFeatures = (plan: { features: Record<string,boolean> }) => ({social_reports:true,social_ads:true,...plan.features});
+  const planFeatures = (plan: { features: Record<string,boolean> }) => ({social_reports:true,social_ads:true,social_private_replies:true,social_lead_scoring:true,...plan.features});
   const limitLabels: Record<string, string> = {
     ...primaryLimits,
     ...marketingLimits,
@@ -309,7 +309,7 @@ export default function Console({designReview=false,designPlans=null}:{designRev
     { id:'registration',label:t('إعدادات التسجيل','Registration settings'),permission:'settings.read' },
     { id: 'security', label: t('أمان الحساب', 'Account security'), permission: '' },
   ].filter(({ permission }) => !permission || permissions.includes(permission));
-  const featureLabels:Record<string,string>={social_ads:t('مسودات الإعلانات الممولة','Paid ad drafts'),social_reports:t('تقارير التسويق','Marketing reports'),api_access:t('الوصول إلى API','API access'),broadcasts:t('الحملات','Campaigns'),automations:t('الأتمتة','Automation'),white_label:t('العلامة التجارية الخاصة','White label')};
+  const featureLabels:Record<string,string>={social_lead_scoring:t('تقييم العملاء المحتملين','Lead scoring'),social_private_replies:t('الردود الخاصة على التعليقات','Private comment replies'),social_ads:t('مسودات الإعلانات الممولة','Paid ad drafts'),social_reports:t('تقارير التسويق','Marketing reports'),api_access:t('الوصول إلى API','API access'),broadcasts:t('الحملات','Campaigns'),automations:t('الأتمتة','Automation'),white_label:t('العلامة التجارية الخاصة','White label')};
   const permissionLabels:Record<string,string>={'companies.read':t('عرض الشركات','View companies'),'companies.write':t('إدارة الشركات','Manage companies'),'users.read':t('عرض المستخدمين','View users'),'users.write':t('إدارة المستخدمين','Manage users'),'subscriptions.read':t('عرض الاشتراكات','View subscriptions'),'subscriptions.write':t('إدارة الاشتراكات','Manage subscriptions'),'plans.read':t('عرض الباقات','View plans'),'plans.write':t('إدارة الباقات','Manage plans'),'reports.read':t('عرض التقارير','View reports'),'audit.read':t('عرض سجل العمليات','View audit log'),'sessions.revoke':t('إبطال الجلسات','Revoke sessions'),'mfa.manage':t('إدارة المصادقة','Manage MFA'),'settings.read':t('عرض إعدادات التسجيل','View registration settings'),'settings.write':t('إدارة إعدادات التسجيل','Manage registration settings')};
   const canCloseEditor=()=>{if(lock.current||writeLock.current)return false;if(draft.current&&!confirm(t('تجاهل التغييرات غير المحفوظة؟','Discard unsaved changes?')))return false;draft.current=false;setStepUpCode('');setError('');setMessage('');return true;};
   const editorProps={canClose:canCloseEditor,disabled:busy||writing,verification:!designReview?<label className={styles.inlineVerification}>{t('رمز مصادقة جديد لكل حفظ','Fresh authenticator code for each save')}<input value={stepUpCode} onChange={e=>setStepUpCode(e.target.value.replace(/[^0-9]/g,'').slice(0,6))} inputMode="numeric" autoComplete="one-time-code" maxLength={6}/></label>:null,feedback:<>{error&&<p role="alert" className="notice error">{error}</p>}{message&&<p role="status" className="notice">{message}</p>}</>};

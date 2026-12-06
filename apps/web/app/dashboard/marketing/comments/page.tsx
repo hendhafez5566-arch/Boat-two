@@ -1,5 +1,6 @@
 'use client';
 
+import Link from 'next/link';
 import { useRef, useState } from 'react';
 import { useData } from '../../../../components/business/useData';
 import { useLocale } from '../../../../components/product/locale';
@@ -16,6 +17,8 @@ type Comment = {
   type: 'facebook' | 'instagram';
   created_at: string;
   reply_body: string | null;
+  private_reply_at: string | null;
+  conversation_id: string | null;
   automation_status: 'attempted' | 'sent' | 'review' | null;
 };
 
@@ -24,6 +27,7 @@ export default function CommentAutomation() {
   const [view, setView] = useState('rules');
   const [channel, setChannel] = useState('');
   const [page, setPage] = useState(1);
+  const [privateMode, setPrivateMode] = useState(false);
   const [selected, setSelected] = useState<Comment | null>(null);
   const [reply, setReply] = useState('');
   const [sendError, setSendError] = useState('');
@@ -36,7 +40,12 @@ export default function CommentAutomation() {
       ...(channel && { channelType: channel }),
       ...(view === 'log' && { automatedOnly: 'true' }),
     });
-  const comments = useData(path, { items: [] as Comment[], hasMore: false, repliesEnabled: false });
+  const comments = useData(path, {
+    items: [] as Comment[],
+    hasMore: false,
+    repliesEnabled: false,
+    privateRepliesEnabled: false,
+  });
   const date = new Intl.DateTimeFormat(language, { dateStyle: 'medium', timeStyle: 'short' });
   const ready = comments.loadedPath === path && !comments.loading && !comments.error;
   return (
@@ -148,12 +157,40 @@ export default function CommentAutomation() {
                         <button
                           className="btn"
                           onClick={() => {
+                            setPrivateMode(false);
                             setSelected(comment);
                             setReply('');
                             setSendError('');
                           }}
                         >
                           {t('رد علني', 'Public reply')}
+                        </button>
+                      )
+                    )}
+                    {comment.private_reply_at ? (
+                      <div className={styles.views}>
+                        <span>{t('تم إرسال رد خاص', 'Private reply sent')}</span>
+                        {comment.conversation_id && (
+                          <Link
+                            className="btn"
+                            href={'/dashboard/inbox?conversation=' + comment.conversation_id}
+                          >
+                            {t('فتح المحادثة', 'Open conversation')}
+                          </Link>
+                        )}
+                      </div>
+                    ) : (
+                      comments.data.privateRepliesEnabled && (
+                        <button
+                          className="btn"
+                          onClick={() => {
+                            setPrivateMode(true);
+                            setSelected(comment);
+                            setReply('');
+                            setSendError('');
+                          }}
+                        >
+                          {t('رد خاص', 'Private reply')}
                         </button>
                       )
                     )}
@@ -183,7 +220,7 @@ export default function CommentAutomation() {
         onClose={() => {
           if (!busy) setSelected(null);
         }}
-        title={t('رد علني', 'Public reply')}
+        title={privateMode ? t('رد خاص', 'Private reply') : t('رد علني', 'Public reply')}
       >
         {selected && (
           <form
@@ -195,10 +232,15 @@ export default function CommentAutomation() {
               setBusy(true);
               setSendError('');
               try {
-                await api('/commerce/social/comments/' + selected.id + '/reply', {
-                  method: 'POST',
-                  body: JSON.stringify({ text: reply, confirm: true }),
-                });
+                await api(
+                  '/commerce/social/comments/' +
+                    selected.id +
+                    (privateMode ? '/private-reply' : '/reply'),
+                  {
+                    method: 'POST',
+                    body: JSON.stringify({ text: reply, confirm: true }),
+                  },
+                );
                 setSelected(null);
                 await comments.reload();
               } catch (error) {
@@ -210,6 +252,14 @@ export default function CommentAutomation() {
             }}
           >
             <blockquote dir="auto">{selected.body}</blockquote>
+            {privateMode && (
+              <p className="notice">
+                {t(
+                  'يمكن إرسال رسالة خاصة واحدة. المتابعة متاحة بعد رد العميل.',
+                  'One private reply can be sent. Follow-up is available after the customer replies.',
+                )}
+              </p>
+            )}
             <label className="field">
               {t('نص الرد', 'Reply text')}
               <textarea
@@ -227,7 +277,11 @@ export default function CommentAutomation() {
               </p>
             )}
             <button className="btn btn-primary" disabled={busy || !reply.trim()}>
-              {busy ? t('جارٍ الإرسال…', 'Sending…') : t('نشر الرد علنًا', 'Publish public reply')}
+              {busy
+                ? t('جارٍ الإرسال…', 'Sending…')
+                : privateMode
+                  ? t('إرسال الرد الخاص', 'Send private reply')
+                  : t('نشر الرد علنًا', 'Publish public reply')}
             </button>
           </form>
         )}

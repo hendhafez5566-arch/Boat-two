@@ -76,11 +76,16 @@ test('social drafts preserve campaign metadata, migration is repeatable, and RLS
     await pg.exec(`CREATE TABLE tenants(id uuid PRIMARY KEY);
       INSERT INTO tenants(id) VALUES ('${tenant}'), ('${other}');
       CREATE TABLE flows(id uuid PRIMARY KEY,is_component boolean NOT NULL DEFAULT false);
+      CREATE TABLE contact_channels(contact_id uuid,channel_id uuid,external_id text);
+      CREATE TABLE conversations(id uuid,contact_id uuid,channel_id uuid,status text,created_at timestamptz DEFAULT now());
+      GRANT SELECT ON contact_channels,conversations TO app_user;
       CREATE TABLE audit_logs(tenant_id uuid,actor_id uuid,action text,resource_type text,resource_id text);
       GRANT INSERT ON audit_logs TO app_user;
       GRANT SELECT, UPDATE ON tenants TO app_user;`);
     await pg.exec(readFileSync('src/database/migrations/132_marketing_comments.sql', 'utf8'));
     await pg.exec(readFileSync('src/database/migrations/133_marketing_ad_drafts.sql', 'utf8'));
+    await pg.exec(readFileSync('src/database/migrations/134_marketing_private_replies.sql', 'utf8'));
+    await pg.exec(readFileSync('src/database/migrations/135_marketing_lead_scoring.sql', 'utf8'));
     const limits:Record<string,number> = {};
     const plan = {
       getTenantPlan:async()=>({ features:{},limits }),
@@ -109,6 +114,18 @@ test('social drafts preserve campaign metadata, migration is repeatable, and RLS
     const ads = new MarketingAdsController(db as never,plan);
     const actor = { user:{ tenantId:tenant,userId:tenant } } as never;
     const otherActor = { user:{ tenantId:other,userId:other } } as never;
+    const { MarketingLeadScoringController, scoreLead } = await import('./marketing-lead-scoring.controller');
+    const scoring = new MarketingLeadScoringController(db as never,plan);
+    const scoringRules = [
+      {kind:'tag' as const,key:'ready to order',points:30},
+      {kind:'minimum' as const,key:'budget',value:100,points:20},
+    ];
+    assert.equal(scoreLead({tags:['ready to order'],lifecycle:'lead',attributes:{budget:'150'}},scoringRules).score,50);
+    assert.equal(scoreLead({tags:[],lifecycle:'lead',attributes:{budget:'  '}},scoringRules).score,0);
+    await scoring.save(actor,{revision:0,threshold:50,rules:scoringRules});
+    await assert.rejects(()=>scoring.save(actor,{revision:0,threshold:50,rules:[]}),/settings changed/);
+    assert.equal((await scoring.get(actor)).revision,1);
+    assert.equal((await scoring.get(otherActor)).revision,0);
     const ad = {
       name:'Umrah WhatsApp draft',body:'Ask for departure dates',country:'EG',audience:'Egypt travelers',
       currency:'EGP',totalBudgetMinor:250000,startDate:'2027-01-02',endDate:'2027-01-05',facebookChannelId:fb,
@@ -220,6 +237,29 @@ test('social drafts preserve campaign metadata, migration is repeatable, and RLS
       }
       return socialFetch(url,options);
     };
+    let privateSends=0;
+    await pg.query("UPDATE channels SET external_id='800' WHERE id=$1",[fb]);
+    const publicProvider = globalThis.fetch;
+    globalThis.fetch = async (url,options)=>{
+      if (String(url).includes('/debug_token')) return new Response(JSON.stringify({
+        data:{app_id:'4242',is_valid:true,scopes:['pages_messaging','pages_manage_engagement']},
+      }));
+      if (String(url).includes('/123?fields=created_time')) return new Response(JSON.stringify({created_time:new Date(Date.now()-1000).toISOString()}));
+      if (String(url).endsWith('/800/messages')) {
+        assert.deepEqual(JSON.parse(String(options?.body)),{recipient:{comment_id:'123'},message:{text:'Thanks'}});
+        privateSends++;
+        return new Response(JSON.stringify({message_id:'message-1',recipient_id:'3201'}));
+      }
+      return publicProvider(url,options);
+    };
+    const commentId = visibleComments.items[0].id;
+    await assert.rejects(()=>marketing.replyPrivately(other,other,commentId,'Thanks'),/unavailable/);
+    await marketing.replyPrivately(tenant,tenant,commentId,'Thanks');
+    await assert.rejects(()=>marketing.replyPrivately(tenant,tenant,commentId,'Thanks'),/already has/);
+    assert.equal(privateSends,1);
+    const afterPrivate=await marketing.comments(tenant,{page:1});
+    assert.ok(afterPrivate.items[0].private_reply_at);
+    assert.equal(afterPrivate.items[0].conversation_id,null);
     const rule = await marketing.saveRule(tenant,tenant,{
       channelId:fb,name:'Umrah',providerPostId:'800_800',keywords:['التفاصيل'],exclusions:['بدون رد'],
       reply:'أهلًا، إليك التفاصيل',enabled:true,
@@ -242,6 +282,7 @@ test('social drafts preserve campaign metadata, migration is repeatable, and RLS
     assert.equal(analytics.rows[0].comments,4);
     assert.equal(analytics.rows[0].automaticReplies,1);
     assert.equal((await service.analytics(other,{from:date,until:date})).rows[0].automaticReplies,0);
+    await pg.query("UPDATE channels SET external_id='synthetic' WHERE id=$1",[fb]);
     globalThis.fetch = socialFetch;
     const scheduledAt = new Date(Date.now() + 60_000);
     await service.queue(tenant, older.id, scheduledAt.toISOString());
