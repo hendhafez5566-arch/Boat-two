@@ -30,11 +30,11 @@ function ConversationStatus({ item }: { item: Conversation }) {
 }
 
 const channelTones = {
-  whatsapp: 'mint', instagram: 'purple', telegram: 'blue', facebook: 'blue', web: 'gray',
+  whatsapp: 'mint', instagram: 'rose', telegram: 'cyan', facebook: 'blue', web: 'gray',
 } as const;
 
 function ChannelChip({ channel }: { channel: string }) {
-  return <StatusChip label={channelName(channel)} tone={channelTones[channel as keyof typeof channelTones] ?? 'gray'} icon="chatbubble-outline" />;
+  return <StatusChip variant="channel" label={channelName(channel)} tone={channelTones[channel as keyof typeof channelTones] ?? 'gray'} icon="chatbubble-outline" />;
 }
 
 export function ChatList({ onOpen, onExpired, initialFilter = 'mine' }: { onOpen: (item: Conversation) => void; onExpired: () => void; initialFilter?: InboxFilter }) {
@@ -136,7 +136,7 @@ export function ChatList({ onOpen, onExpired, initialFilter = 'mine' }: { onOpen
     <View style={s.searchBox}>
       <Ionicons name="search-outline" size={20} color={C.muted} />
       <TextInput value={search} onChangeText={setSearch} maxLength={100} placeholder="ابحث بالاسم أو رقم الهاتف..."
-        placeholderTextColor="#85928D" style={s.searchInput} textAlign="right"
+        placeholderTextColor={C.muted} style={s.searchInput} textAlign="right"
         accessibilityLabel="البحث في المحادثات" />
     </View>
     <ScrollView horizontal style={s.filters} showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterScroll}>
@@ -213,33 +213,42 @@ export function ChatRoom({ conversation, onBack, onExpired }: {
   const [menuOpen, setMenuOpen] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const list = useRef<FlatList<Message>>(null);
-  const polling = useRef(false);
+  const polling = useRef<Promise<void> | null>(null);
+  const sendingNow = useRef(false);
+  const loadingHistory = useRef(false);
   const loadedOlder = useRef(false);
   const nearBottom = useRef(true);
   const id = conversation.id;
 
-  const reload = useCallback(async () => {
-    if (polling.current) return;
-    polling.current = true;
-    try {
-      const [info, page] = await Promise.all([
-        request<ConversationDetail>('/conversations/' + id),
-        request<{ items: Message[]; hasMore: boolean }>('/conversations/' + id + '/messages?limit=100'),
-      ]);
-      setDetail(info);
-      setMessages(current => {
-        if (!page.items.length) return current;
-        const firstSeq = Number(page.items[0].seq);
-        const earlier = current.filter(message => Number(message.seq) < firstSeq);
-        return [...earlier, ...page.items];
-      });
-      if (!loadedOlder.current) setHasMore(page.hasMore);
-      if (info.unread_count > 0) void request('/conversations/' + id + '/read', 'POST').catch(() => undefined);
-      setNotice('');
-    } catch (e) {
-      setNotice(e instanceof Error ? e.message : 'تعذر تحميل الرسائل');
-      if (!getSession()) onExpired();
-    } finally { polling.current = false; }
+  const reload = useCallback(async (afterChange = false) => {
+    if (polling.current) {
+      await polling.current;
+      if (!afterChange) return;
+    }
+    const pending = (async () => {
+      try {
+        const [info, page] = await Promise.all([
+          request<ConversationDetail>('/conversations/' + id),
+          request<{ items: Message[]; hasMore: boolean }>('/conversations/' + id + '/messages?limit=100'),
+        ]);
+        setDetail(info);
+        setMessages(current => {
+          if (!page.items.length) return current;
+          const firstSeq = Number(page.items[0].seq);
+          const earlier = current.filter(message => Number(message.seq) < firstSeq);
+          return [...earlier, ...page.items];
+        });
+        if (!loadedOlder.current) setHasMore(page.hasMore);
+        if (info.unread_count > 0) void request('/conversations/' + id + '/read', 'POST').catch(() => undefined);
+        setNotice('');
+      } catch (e) {
+        setNotice(e instanceof Error ? e.message : 'تعذر تحميل الرسائل');
+        if (!getSession()) onExpired();
+      }
+    })();
+    polling.current = pending;
+    try { await pending; }
+    finally { if (polling.current === pending) polling.current = null; }
   }, [id, onExpired]);
 
   useEffect(() => {
@@ -261,7 +270,9 @@ export function ChatRoom({ conversation, onBack, onExpired }: {
   }, [menuOpen, contactOpen, followUp, quickOpen, onBack]);
 
   async function older() {
-    if (!hasMore || !messages[0] || loadingOlder) return;
+    if (!hasMore || !messages[0] || loadingHistory.current) return;
+    loadingHistory.current = true;
+    nearBottom.current = false;
     setLoadingOlder(true);
     try {
       const page = await request<{ items: Message[]; hasMore: boolean }>(
@@ -271,7 +282,7 @@ export function ChatRoom({ conversation, onBack, onExpired }: {
       setMessages(current => [...page.items.filter(item => !current.some(m => m.id === item.id)), ...current]);
       setHasMore(page.hasMore);
     } catch (e) { Alert.alert('تعذر التحميل', String(e)); }
-    finally { setLoadingOlder(false); }
+    finally { loadingHistory.current = false; setLoadingOlder(false); }
   }
 
   const latest = detail ?? conversation;
@@ -282,7 +293,8 @@ export function ChatRoom({ conversation, onBack, onExpired }: {
 
   async function submit() {
     const text = draft.trim();
-    if ((!text && (!attachment || noteMode)) || sending || composeBlocked) return;
+    if ((!text && (!attachment || noteMode)) || sendingNow.current || composeBlocked) return;
+    sendingNow.current = true;
     setSending(true);
     setSendError('');
     try {
@@ -303,12 +315,12 @@ export function ChatRoom({ conversation, onBack, onExpired }: {
         setReply(''); setAttachment(null); uploaded.current = null;
       }
       nearBottom.current = true;
-      await reload();
+      await reload(true);
       list.current?.scrollToEnd({ animated: true });
     } catch (e) {
       setSendError(e instanceof Error ? e.message : 'راجع الاتصال والصلاحيات');
       if (!getSession()) onExpired();
-    } finally { setSending(false); }
+    } finally { sendingNow.current = false; setSending(false); }
   }
 
   async function attach() {
@@ -342,7 +354,7 @@ export function ChatRoom({ conversation, onBack, onExpired }: {
     setMenuOpen(false);
     try {
       await request(endpoint, method, body);
-      await reload();
+      await reload(true);
     } catch (e) {
       Alert.alert('تعذر تنفيذ ' + label, e instanceof Error ? e.message : 'غير مسموح بالإجراء');
       if (!getSession()) onExpired();
@@ -421,6 +433,7 @@ export function ChatRoom({ conversation, onBack, onExpired }: {
     {whatsappExpired && <Banner text="انتهت نافذة رد واتساب (24 ساعة). اختَر قالبًا معتمدًا لمتابعة المحادثة." />}
     {detail?.status === 'closed' && <Banner text="المحادثة مغلقة. يمكن للموظف فتحها من قائمة الإجراءات إذا كان لديه صلاحية." />}
     <FlatList ref={list} data={messages} keyExtractor={item => item.id} renderItem={({ item }) => <MessageBubble item={item} />}
+      maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
       contentContainerStyle={s.messageList}
       ListHeaderComponent={hasMore ? <Pressable onPress={() => void older()} style={s.loadOlder}>
         {loadingOlder ? <ActivityIndicator color={C.green} /> : <Text style={{ color: C.green }}>تحميل رسائل أقدم</Text>}
@@ -463,7 +476,7 @@ export function ChatRoom({ conversation, onBack, onExpired }: {
         <Ionicons name="document-text-outline" color={C.accent} size={17} />
       </Pressable>}
     {templatesOpen && <TemplatesSheet conversationId={id} onClose={() => setTemplatesOpen(false)} onSent={() => {
-      setTemplatesOpen(false); nearBottom.current = true; void reload();
+      setTemplatesOpen(false); nearBottom.current = true; void reload(true);
     }} />}
     {attachment && !noteMode && <View style={s.noteBar}>
       <IconButton name="close" label="إزالة المرفق" disabled={sending} onPress={() => { setAttachment(null); uploaded.current = null; }} />
@@ -471,7 +484,7 @@ export function ChatRoom({ conversation, onBack, onExpired }: {
     </View>}
     {sendError ? <Banner text={sendError} danger /> : null}
     {noteMode && <View style={s.noteBar}>
-      <IconButton name="close" label="إغلاق الملاحظة" onPress={() => { setNoteMode(false); setSendError(''); }} />
+      <IconButton name="close" label="إغلاق الملاحظة" disabled={sending} onPress={() => { setNoteMode(false); setSendError(''); }} />
       <Text style={s.noteText}>ملاحظة داخلية · تظهر للفريق فقط</Text>
     </View>}
     <View style={s.composerArea}>
@@ -480,12 +493,12 @@ export function ChatRoom({ conversation, onBack, onExpired }: {
         style={[s.sendButton, (sending || (!draft.trim() && (!attachment || noteMode)) || composeBlocked) && { opacity: .45 }]}>
         {sending ? <ActivityIndicator color="white" /> : <Ionicons name={noteMode ? "checkmark" : "send"} size={19} color="white" />}
       </Pressable>
-      <TextInput value={draft} onChangeText={noteMode ? setNote : setReply} multiline maxLength={noteMode ? 2000 : attachment ? 1024 : 4096} editable={!composeBlocked}
-        textAlign="right" placeholder={noteMode ? 'اكتب ملاحظة للفريق…' : whatsappExpired ? 'الرد الحر غير متاح' : 'اكتب رسالة…'}
-        placeholderTextColor="#627588" accessibilityLabel={noteMode ? "نص الملاحظة" : "نص الرسالة"} style={s.composer} />
+      <TextInput value={draft} onChangeText={noteMode ? setNote : setReply} multiline maxLength={noteMode ? 2000 : attachment ? 1024 : 4096} editable={!composeBlocked && !sending}
+        textAlign="right" placeholder={noteMode ? 'اكتب ملاحظة للفريق…' : !detail ? 'جارٍ تحميل المحادثة…' : latest.status === 'closed' ? 'المحادثة مغلقة' : whatsappExpired ? 'اختَر قالب واتساب للرد' : 'اكتب رسالة…'}
+        placeholderTextColor={C.muted} accessibilityLabel={noteMode ? "نص الملاحظة" : "نص الرسالة"} style={s.composer} />
       {!noteMode && !composeBlocked && <>
         <IconButton name="attach-outline" label="إرفاق ملف" color={C.accent} disabled={sending} onPress={() => void attach()} />
-        {!attachment && <IconButton name="flash-outline" label="ردود سريعة" color={C.accent}
+        {!attachment && <IconButton name="flash-outline" label="ردود سريعة" color={C.accent} disabled={sending}
           onPress={() => setQuickOpen(open => !open)} />}
       </>}
     </View>
@@ -540,7 +553,7 @@ const s = StyleSheet.create({
   mediaHint: { flexDirection: 'row', gap: 4, padding: 8, alignItems: 'center' },
   eventWrap: { alignSelf: 'center', marginVertical: 8, backgroundColor: '#DEE9E6', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, maxWidth: '85%' },
   eventText: { color: '#556F65', fontSize: 11, textAlign: 'center' },
-  composerArea: { backgroundColor: C.wallpaper, flexDirection: 'row', alignItems: 'flex-end', padding: 8, gap: 7, paddingBottom: 12 },
-  composer: { flex: 1, backgroundColor: 'white', borderRadius: 22, maxHeight: 135, minHeight: 45, paddingVertical: 10, paddingHorizontal: 14, color: C.ink, fontSize: 15 },
+  composerArea: { backgroundColor: C.white, borderTopWidth: 1, borderColor: C.line, flexDirection: 'row', alignItems: 'flex-end', padding: 8, gap: 7, paddingBottom: 12 },
+  composer: { flex: 1, backgroundColor: C.background, borderWidth: 1, borderColor: C.line, borderRadius: 16, maxHeight: 135, minHeight: 45, paddingVertical: 10, paddingHorizontal: 14, color: C.ink, fontSize: 15 },
   sendButton: { backgroundColor: C.accent, borderRadius: 25, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 });

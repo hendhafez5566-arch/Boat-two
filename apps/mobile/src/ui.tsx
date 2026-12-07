@@ -11,9 +11,9 @@ export const C = {
   wallpaper: '#EEF3F7',
   white: '#FFFFFF',
   background: '#F4F7FB',
-  muted: '#50657A',
+  muted: '#41566A',
   ink: '#142C43',
-  line: '#DDE6EE',
+  line: '#CAD6E0',
   blue: '#2353A5',
   red: '#A92B42',
 };
@@ -24,14 +24,16 @@ const tones = {
   purple: ['#EFE8FF', '#6240A0'],
   amber: ['#FFF0D3', '#84520B'],
   gray: ['#E9EFF5', '#4C6278'],
+  rose: ['#FCE7F3', '#8B2558'],
+  cyan: ['#DFF3FB', '#14506A'],
   red: ['#FCE6EB', '#A92B42'],
 } as const;
 export type Tone = keyof typeof tones;
 type Icon = React.ComponentProps<typeof Ionicons>['name'];
 
-export function StatusChip({ label, tone, icon }: { label: string; tone: Tone; icon: Icon }) {
+export function StatusChip({ label, tone, icon, variant = "status" }: { label: string; tone: Tone; icon: Icon; variant?: "status" | "channel" }) {
   const [backgroundColor, color] = tones[tone];
-  return <View style={[styles.chip, { backgroundColor }]}>
+  return <View style={[styles.chip, variant === "channel" ? { backgroundColor: C.white, borderColor: color } : { backgroundColor, borderColor: backgroundColor }]}>
     <Text numberOfLines={1} style={[styles.chipText, { color }]}>{label}</Text>
     <Ionicons name={icon} color={color} size={13} />
   </View>;
@@ -105,13 +107,13 @@ export const styles = StyleSheet.create({
   headerTitle: { color: 'white', fontSize: 28, fontWeight: '900', textAlign: 'right' },
   headerSubtitle: { color: '#B9D2E3', fontSize: 12, marginTop: 3, textAlign: 'right' },
   headerIcon: { width: 46, height: 46, borderRadius: 15, backgroundColor: '#214B60', borderWidth: 1, borderColor: '#37687A', alignItems: 'center', justifyContent: 'center' },
-  chip: { alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
+  chip: { borderWidth: 1, alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
   chipText: { fontSize: 11, fontWeight: '800', flexShrink: 1 },
   iconButton: { minWidth: 44, minHeight: 44, padding: 10, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
   pill: { backgroundColor: '#F1F5F2', borderRadius: 18, paddingHorizontal: 15, paddingVertical: 9, marginRight: 7 },
-  pillSelected: { backgroundColor: '#DDF5ED' },
+  pillSelected: { backgroundColor: C.greenDark },
   pillText: { color: C.muted, fontWeight: '600', fontSize: 13 },
-  pillTextSelected: { color: C.accent, fontWeight: '800' },
+  pillTextSelected: { color: C.white, fontWeight: '800' },
   primary: { backgroundColor: C.green, paddingVertical: 14, paddingHorizontal: 22, alignItems: 'center', borderRadius: 14, minWidth: 116 },
   primaryLabel: { color: 'white', fontSize: 15, fontWeight: '800' },
   placeholder: { flex: 1, minHeight: 220, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 35, gap: 16 },

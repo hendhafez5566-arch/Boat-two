@@ -3,7 +3,7 @@
     "name": "Bot Two Team",
     "slug": "bot-two-team",
     "scheme": "bottwoteam",
-    "version": "0.2.0",
+    "version": "0.2.1",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "ios": {
@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.bottwo.team",
-      "versionCode": 2
+      "versionCode": 3
     },
     "plugins": [
       "expo-secure-store"

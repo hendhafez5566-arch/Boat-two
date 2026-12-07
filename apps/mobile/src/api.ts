@@ -48,14 +48,23 @@ export async function restoreSession(): Promise<Session | null> {
 }
 async function send(path: string, init: RequestInit, token?: string): Promise<Response> {
   if (!apiConfigured()) throw new Error('اضبط EXPO_PUBLIC_API_URL بعنوان API آمن أولاً.');
-  return fetch(ROOT + path, {
-    ...init,
-    headers: {
-      ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
-      ...(token ? { Authorization: 'Bearer ' + token } : {}),
-      ...init.headers,
-    },
-  });
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), init.body instanceof FormData ? 90000 : 20000);
+  try {
+    return await fetch(ROOT + path, {
+      ...init,
+      signal: controller.signal,
+      headers: {
+        ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
+        ...(token ? { Authorization: 'Bearer ' + token } : {}),
+        ...init.headers,
+      },
+    });
+  } catch {
+    throw new Error(controller.signal.aborted ? 'الخادم اتأخر في الرد. راجع المحادثة قبل إعادة الإرسال.' : 'تعذّر الاتصال بالخادم. تأكد من الإنترنت وحاول مرة أخرى.');
+  } finally {
+    clearTimeout(timer);
+  }
 }
 async function readResponse<T>(response: Response): Promise<T> {
   const payload = await response.json().catch(() => ({}));
@@ -101,9 +110,9 @@ export async function request<T>(path: string, method = 'GET', body?: unknown): 
   const init: RequestInit = { method, ...(body === undefined ? {} : { body: body instanceof FormData ? body : JSON.stringify(body) }) };
   const isCurrent = () => active?.tenantId === session.tenantId;
   let response = await send(path, init, session.accessToken);
-  if (!isCurrent()) throw new Error('تغيرت الشركة الحالية.');
+  if (!isCurrent()) throw new Error(active ? 'تغيرت الشركة الحالية.' : 'انتهت الجلسة، سجل الدخول مرة أخرى.');
   if (response.status === 401 && (active?.accessToken !== session.accessToken || await refresh())) {
-    if (!isCurrent()) throw new Error('تغيرت الشركة الحالية.');
+    if (!isCurrent()) throw new Error(active ? 'تغيرت الشركة الحالية.' : 'انتهت الجلسة، سجل الدخول مرة أخرى.');
     response = await send(path, init, active?.accessToken);
   }
   if (!isCurrent() && active) throw new Error('تغيرت الشركة الحالية.');

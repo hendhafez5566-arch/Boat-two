@@ -171,7 +171,7 @@ export default function App() {
         const value = await restoreSession();
         if (value) await request('/auth/me');
         if (!cancelled) setSession(getSession());
-      } catch { if (!cancelled) setSession(null); }
+      } catch { if (!cancelled) setSession(getSession()); }
       finally { if (!cancelled) setBooting(false); }
     })();
     return () => { cancelled = true; };
