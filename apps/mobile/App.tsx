@@ -225,7 +225,7 @@ const styles = StyleSheet.create({
   loginFoot: { color: C.muted, marginTop: 26, fontSize: 12 },
   tabbar: { backgroundColor: 'white', borderTopWidth: 1, borderColor: C.line, flexDirection: 'row', minHeight: 68, justifyContent: 'space-around', paddingBottom: 2 },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4, borderTopWidth: 3, borderTopColor: 'transparent' },
-  activeTab: { borderTopColor: C.accent, backgroundColor: '#EAF7F3' },
+  activeTab: { borderTopColor: C.accent, backgroundColor: '#E3F2E7' },
   tabLabel: { color: C.muted, fontSize: 11, fontWeight: '600' },
   activeTabText: { color: C.green, fontWeight: '800' },
   account: { flex: 1, backgroundColor: C.background },

@@ -3,7 +3,7 @@
     "name": "Bot Two Team",
     "slug": "bot-two-team",
     "scheme": "bottwoteam",
-    "version": "0.2.2",
+    "version": "0.2.3",
     "orientation": "portrait",
     "userInterfaceStyle": "light",
     "ios": {
@@ -12,7 +12,7 @@
     },
     "android": {
       "package": "com.bottwo.team",
-      "versionCode": 4,
+      "versionCode": 5,
       "softwareKeyboardLayoutMode": "resize"
     },
     "plugins": [

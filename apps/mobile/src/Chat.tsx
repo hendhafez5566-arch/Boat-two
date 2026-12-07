@@ -1,10 +1,11 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator, Alert, AppState, BackHandler, FlatList, Keyboard, Linking, KeyboardAvoidingView, Platform, Pressable,
-  RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
+  RefreshControl, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { getSession, request } from './api';
 import type { Conversation, ConversationDetail, Message } from './models';
 import { calendar, channelName, clock, messagePreview } from './models';
@@ -139,9 +140,9 @@ export function ChatList({ onOpen, onExpired, initialFilter = 'mine' }: { onOpen
         placeholderTextColor={C.muted} style={s.searchInput} textAlign="right"
         accessibilityLabel="البحث في المحادثات" />
     </View>
-    <ScrollView horizontal style={s.filters} showsHorizontalScrollIndicator={false} contentContainerStyle={s.filterScroll}>
+    <View style={s.filters}>
       {filters.map(f => <Pill key={f.id} selected={f.id === filter} onPress={() => setFilter(f.id)}>{f.name}</Pill>)}
-    </ScrollView>
+    </View>
     {error ? <Banner text={error} danger /> : null}
     <FlatList data={items} keyExtractor={item => item.id} renderItem={renderConversation}
       refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load()} tintColor={C.green} />}
@@ -194,6 +195,7 @@ function MessageBubble({ item }: { item: Message }) {
 export function ChatRoom({ conversation, onBack, onExpired }: {
   conversation: Conversation; onBack: () => void; onExpired: () => void;
 }) {
+  const { top } = useSafeAreaInsets();
   const [detail, setDetail] = useState<ConversationDetail | null>(null);
   const [messages, setMessages] = useState<Message[]>([]);
   const [hasMore, setHasMore] = useState(false);
@@ -387,7 +389,7 @@ export function ChatRoom({ conversation, onBack, onExpired }: {
 
   const handle = detail?.handled_by ?? conversation.handled_by;
   const contact = detail?.contact_name || conversation.contact_name || 'عميل';
-  return <KeyboardAvoidingView style={s.room} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+  return <KeyboardAvoidingView style={s.room} behavior={Platform.OS === 'web' ? undefined : 'padding'} keyboardVerticalOffset={top}>
     <View style={s.roomHeader}>
       <IconButton name="arrow-back" label="الرجوع للمحادثات" color="white" onPress={onBack} />
       <Pressable accessibilityRole="button" accessibilityLabel="بيانات العميل" onPress={() => setPanel(current => current === 'contact' ? null : 'contact')} style={{ flex: 1, alignItems: 'flex-end', marginRight: 8 }}>
@@ -410,7 +412,7 @@ export function ChatRoom({ conversation, onBack, onExpired }: {
     {notice ? <Banner text={notice} danger /> : null}
     {whatsappExpired && <Banner text="انتهت نافذة رد واتساب (24 ساعة). اختَر قالبًا معتمدًا لمتابعة المحادثة." />}
     {detail?.status === 'closed' && <Banner text="المحادثة مغلقة. يمكن للموظف فتحها من قائمة الإجراءات إذا كان لديه صلاحية." />}
-    <FlatList ref={list} data={messages} keyExtractor={item => item.id} renderItem={({ item }) => <MessageBubble item={item} />}
+    <FlatList ref={list} style={s.messageViewport} keyboardShouldPersistTaps="handled" data={messages} keyExtractor={item => item.id} renderItem={({ item }) => <MessageBubble item={item} />}
       maintainVisibleContentPosition={{ minIndexForVisible: 1 }}
       contentContainerStyle={s.messageList}
       ListHeaderComponent={hasMore ? <Pressable onPress={() => void older()} style={s.loadOlder}>
@@ -530,11 +532,10 @@ const s = StyleSheet.create({
   page: { flex: 1, backgroundColor: C.background },
   searchBox: { marginHorizontal: 14, marginTop: 14, marginBottom: 6, paddingHorizontal: 13, backgroundColor: 'white', borderWidth: 1, borderColor: C.line, borderRadius: 15, flexDirection: 'row', alignItems: 'center' },
   searchInput: { flex: 1, height: 47, paddingHorizontal: 9, fontSize: 14, color: C.ink },
-  filters: { flexGrow: 0 },
-  filterScroll: { paddingHorizontal: 13, paddingVertical: 9, alignItems: 'center' },
+  filters: { flexShrink: 0, flexDirection: 'row-reverse', flexWrap: 'wrap', paddingHorizontal: 14, paddingBottom: 10, gap: 7 },
   inboxList: { flexGrow: 1, paddingHorizontal: 12, paddingVertical: 4 },
-  chatItem: { marginBottom: 8, borderWidth: 1, borderColor: C.line, borderRadius: 17, backgroundColor: 'white', flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 10, gap: 9 },
-  chatItemUnread: { borderRightWidth: 4, borderRightColor: C.accent, backgroundColor: '#F3FCFA' },
+  chatItem: { marginBottom: 8, borderWidth: 1, borderColor: C.line, borderRadius: 14, backgroundColor: C.white, flexDirection: 'row', alignItems: 'center', paddingVertical: 12, paddingHorizontal: 10, gap: 9 },
+  chatItemUnread: { borderRightWidth: 4, borderRightColor: C.accent, backgroundColor: '#EDF7F0' },
   chatTitleRow: { flexDirection: 'row', gap: 6, alignItems: 'center', justifyContent: 'flex-end' },
   chatTitle: { fontSize: 16, fontWeight: '900', color: C.ink, textAlign: 'right', flexShrink: 1 },
   preview: { fontSize: 13, color: C.muted, textAlign: 'right', marginTop: 4 },
@@ -566,20 +567,21 @@ const s = StyleSheet.create({
   actionMenu: { position: 'absolute', top: 56, right: 12, zIndex: 50, width: 190, backgroundColor: 'white', borderRadius: 15, paddingVertical: 6, elevation: 8, shadowColor: 'black', shadowOpacity: .14, shadowRadius: 12 },
   actionMenuItem: { paddingHorizontal: 16, paddingVertical: 12 },
   actionMenuText: { color: C.ink, textAlign: 'right', fontSize: 14 },
+  messageViewport: { flex: 1, minHeight: 0 },
   messageList: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12, flexGrow: 1 },
   bubbleRow: { width: '100%', marginVertical: 4 },
   bubbleMineRow: { alignItems: 'flex-end' },
   bubbleOtherRow: { alignItems: 'flex-start' },
   bubble: { maxWidth: '86%', minWidth: 96, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 13, elevation: 1 },
-  bubbleMine: { backgroundColor: C.outgoing, borderWidth: 1, borderColor: '#C8DDD7', borderBottomRightRadius: 4 },
-  bubbleOther: { backgroundColor: C.white, borderWidth: 1, borderColor: '#DFE5EF', borderBottomLeftRadius: 4 },
+  bubbleMine: { backgroundColor: C.outgoing, borderWidth: 1, borderColor: '#BDD9C7', borderBottomRightRadius: 4 },
+  bubbleOther: { backgroundColor: C.white, borderWidth: 1, borderColor: C.line, borderBottomLeftRadius: 4 },
   bubbleText: { color: C.ink, fontSize: 16, lineHeight: 24, textAlign: 'auto' },
   bubbleFooter: { flexDirection: 'row', alignItems: 'center', gap: 4, justifyContent: 'flex-end', marginTop: 5 },
   bubbleTime: { fontSize: 10, color: C.muted },
   mediaHint: { flexDirection: 'row', gap: 4, padding: 8, alignItems: 'center' },
   eventWrap: { alignSelf: 'center', marginVertical: 8, backgroundColor: '#DEE9E6', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 12, maxWidth: '85%' },
   eventText: { color: '#556F65', fontSize: 11, textAlign: 'center' },
-  composerArea: { backgroundColor: C.white, borderTopWidth: 1, borderColor: C.line, flexDirection: 'row', alignItems: 'flex-end', padding: 8, gap: 7, paddingBottom: 12 },
+  composerArea: { flexShrink: 0, backgroundColor: C.white, borderTopWidth: 1, borderColor: C.line, flexDirection: 'row', alignItems: 'flex-end', padding: 8, gap: 7, paddingBottom: 12 },
   composer: { flex: 1, backgroundColor: C.background, borderWidth: 1, borderColor: C.line, borderRadius: 16, maxHeight: 135, minHeight: 45, paddingVertical: 10, paddingHorizontal: 14, color: C.ink, fontSize: 15 },
   sendButton: { backgroundColor: C.accent, borderRadius: 25, width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
 });
