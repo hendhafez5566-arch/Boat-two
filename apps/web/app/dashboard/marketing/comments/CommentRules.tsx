@@ -1,5 +1,7 @@
 'use client';
 
+import Link from 'next/link';
+
 import { useRef, useState } from 'react';
 import { useData } from '../../../../components/business/useData';
 import { useLocale } from '../../../../components/product/locale';
@@ -84,17 +86,26 @@ export function CommentRules({ canSend }: { canSend: boolean }) {
     { items: [] as Post[] },
   );
   const [providerChannel, setProviderChannel] = useState('');
+  const [providerCursors, setProviderCursors] = useState<string[]>([]);
+  const pageCursor = providerCursors.at(-1);
   const providerPath =
     providerChannel && providerChannel === draft?.channelId
-      ? '/commerce/social/channels/' + encodeURIComponent(providerChannel) + '/provider-posts'
+      ? '/commerce/social/channels/' +
+        encodeURIComponent(providerChannel) +
+        '/provider-posts' +
+        (pageCursor ? '?' + new URLSearchParams({ after: pageCursor }) : '')
       : null;
-  const providerPosts = useData<{ id: string; label: string }[]>(providerPath, []);
+  const providerPosts = useData(providerPath, {
+    items: [] as { id: string; label: string }[],
+    nextCursor: null as string | null,
+  });
   const patch = (fields: Partial<Draft>) =>
     setDraft((current) => current && { ...current, ...fields });
   function open(rule?: Rule) {
     setDraft(rule ? toDraft(rule) : emptyDraft);
     setStep(0);
     setProviderChannel('');
+    setProviderCursors([]);
     setError('');
   }
   async function save(candidate: Draft) {
@@ -154,6 +165,15 @@ export function CommentRules({ canSend }: { canSend: boolean }) {
           {t('إنشاء قاعدة', 'Create rule')}
         </button>
       </header>
+      {!channels.loading && !channels.error && !accounts.length && (
+        <p className="notice">
+          {t(
+            'إنشاء القاعدة يحتاج ربط صفحة فيسبوك أو حساب إنستجرام احترافي أولًا.',
+            'To create a rule, connect a Facebook Page or Instagram professional account first.',
+          )}{' '}
+          <Link href="/dashboard/channels">{t('قنوات الاتصال', 'Channels')}</Link>
+        </p>
+      )}
       {(rules.error || channels.error) && (
         <div role="alert" className="notice error">
           {t('تعذر تحميل القواعد أو الحسابات.', 'Could not load rules or accounts.')}
@@ -245,7 +265,11 @@ export function CommentRules({ canSend }: { canSend: boolean }) {
                   <select
                     required
                     value={draft.channelId}
-                    onChange={(event) => patch({ channelId: event.target.value, post: '' })}
+                    onChange={(event) => {
+                      setProviderChannel('');
+                      setProviderCursors([]);
+                      patch({ channelId: event.target.value, post: '' });
+                    }}
                   >
                     <option value="">{t('اختر الحساب', 'Choose an account')}</option>
                     {accounts.map((channel) => (
@@ -275,25 +299,55 @@ export function CommentRules({ canSend }: { canSend: boolean }) {
                 )}
                 {providerPath &&
                   providerPosts.loadedPath === providerPath &&
-                  providerPosts.data.length > 0 && (
+                  providerPosts.data.items.length > 0 && (
                     <label className="field">
                       {t('اختيار منشور من Meta', 'Select a Meta post')}
                       <select
                         value={
-                          providerPosts.data.some((post) => post.id === draft.post)
+                          providerPosts.data.items.some((post) => post.id === draft.post)
                             ? draft.post
                             : ''
                         }
                         onChange={(event) => patch({ post: event.target.value })}
                       >
                         <option value="">{t('اختر منشورًا', 'Choose a post')}</option>
-                        {providerPosts.data.map((post) => (
+                        {providerPosts.data.items.map((post) => (
                           <option value={post.id} key={post.id}>
                             {post.label || post.id}
                           </option>
                         ))}
                       </select>
                     </label>
+                  )}
+                {providerPath &&
+                  providerPosts.loadedPath === providerPath &&
+                  !providerPosts.error && (
+                    <div className={styles.views}>
+                      {!providerPosts.data.items.length && (
+                        <p>
+                          {t('لا توجد منشورات في هذه الصفحة.', 'There are no posts on this page.')}
+                        </p>
+                      )}
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={!providerCursors.length || providerPosts.loading}
+                        onClick={() => setProviderCursors(providerCursors.slice(0, -1))}
+                      >
+                        {t('المنشورات السابقة', 'Previous posts')}
+                      </button>
+                      <button
+                        type="button"
+                        className="btn"
+                        disabled={!providerPosts.data.nextCursor || providerPosts.loading}
+                        onClick={() => {
+                          if (providerPosts.data.nextCursor)
+                            setProviderCursors([...providerCursors, providerPosts.data.nextCursor]);
+                        }}
+                      >
+                        {t('المنشورات التالية', 'Next posts')}
+                      </button>
+                    </div>
                   )}
                 {chosen && (
                   <label className="field">

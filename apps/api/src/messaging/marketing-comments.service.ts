@@ -220,7 +220,7 @@ export class MarketingCommentsService {
     return token;
   }
 
-  async providerPosts(tenant: string, channelId: string) {
+  async providerPosts(tenant: string, channelId: string, after?: string) {
     const channel = await this.db.withTenant(
       tenant,
       async (c) =>
@@ -243,7 +243,7 @@ export class MarketingCommentsService {
     const edge = instagram ? 'media' : 'published_posts';
     const fields = instagram ? 'id,caption' : 'id,message';
     const result = await fetch(
-      `${GRAPH}/${channel.external_id}/${edge}?fields=${fields}&limit=50`,
+      `${GRAPH}/${channel.external_id}/${edge}?${new URLSearchParams({ fields, limit: '50', ...(after && { after }) })}`,
       {
         headers: { Authorization: 'Bearer ' + token },
         redirect: 'error',
@@ -252,15 +252,23 @@ export class MarketingCommentsService {
     );
     if (!result.ok)
       throw new BadRequestException('Meta could not list published posts for this account');
-    const payload: { data?: { id?: unknown; caption?: unknown; message?: unknown }[] } =
-      await result.json();
+    const payload: {
+      data?: { id?: unknown; caption?: unknown; message?: unknown }[];
+      paging?: { next?: unknown; cursors?: { after?: unknown } };
+    } = await result.json();
     if (!Array.isArray(payload.data)) throw new BadRequestException('Unexpected Meta post list');
 
-    return payload.data.flatMap((post) => {
+    const items = payload.data.flatMap((post) => {
       if (typeof post?.id !== 'string' || !/^\d+(?:_\d+)?$/.test(post.id)) return [];
       const label = instagram ? post.caption : post.message;
       return [{ id: post.id, label: typeof label === 'string' ? label.slice(0, 160) : '' }];
     });
+    const cursor = payload.paging?.cursors?.after;
+    return {
+      items,
+      nextCursor:
+        payload.paging?.next && typeof cursor === 'string' && cursor.length <= 2048 ? cursor : null,
+    };
   }
 
   rules(tenant: string) {

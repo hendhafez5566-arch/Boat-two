@@ -5,6 +5,7 @@ import { useData } from '../../../../components/business/useData';
 import { useLocale } from '../../../../components/product/locale';
 import { Dialog } from '../../../../components/product/ProductUI';
 import { api } from '../../../../lib/api';
+import { MetaAds } from './MetaAds';
 import styles from '../marketing.module.css';
 
 const base = '/commerce/social/ad-drafts';
@@ -146,8 +147,8 @@ export default function PaidAds() {
       </header>
       <p className="notice" role="status">
         {t(
-          'حفظ المسودة متاح. ربط الحساب الإعلاني وإرسال الإعلان إلى Meta غير متاحَين حاليًا.',
-          'Draft saving is available. Meta ad account linking and submission are currently unavailable.',
+          'المسودات تُحفظ داخل Bot Two. إرسال مسودة جديدة إلى Meta غير متاح حاليًا.',
+          'Drafts are saved in Bot Two. Submitting new drafts to Meta is currently unavailable.',
         )}
       </p>
       <section className={styles.panel}>
@@ -413,6 +414,7 @@ export default function PaidAds() {
           </form>
         )}
       </Dialog>
+      <MetaAds />
     </main>
   );
 }

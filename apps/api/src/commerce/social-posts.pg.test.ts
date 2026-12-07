@@ -87,6 +87,7 @@ test('social drafts preserve campaign metadata, migration is repeatable, and RLS
     await pg.exec(readFileSync('src/database/migrations/134_marketing_private_replies.sql', 'utf8'));
     await pg.exec(readFileSync('src/database/migrations/135_marketing_lead_scoring.sql', 'utf8'));
     await pg.exec(readFileSync('src/database/migrations/136_marketing_comment_reply_visibility.sql', 'utf8'));
+    await pg.exec(readFileSync('src/database/migrations/137_marketing_meta_ad_accounts.sql', 'utf8'));
     const limits:Record<string,number> = {};
     const plan = {
       getTenantPlan:async()=>({ features:{},limits }),
@@ -226,6 +227,42 @@ test('social drafts preserve campaign metadata, migration is repeatable, and RLS
     env.META_APP_ID = '4242';
     env.META_APP_SECRET = 'test-only-secret';
     const socialFetch = globalThis.fetch;
+    const {MarketingMetaAdsController}=await import('./marketing-meta-ads.controller');
+    const {CryptoService}=await import('../messaging/crypto.service');
+    const metaAds=new MarketingMetaAdsController(db as never,new CryptoService(),plan);
+    const syntheticToken='fake-only-meta-account-token';
+    let mutations=0;
+    globalThis.fetch=async (input,options)=>{
+      const url=new URL(String(input));
+      if(url.pathname.endsWith('/debug_token'))return Response.json({data:{app_id:'4242',is_valid:true,scopes:['ads_read','ads_management']}});
+      if(url.pathname.endsWith('/act_700'))return Response.json({account_id:'700',name:'Synthetic account',currency:'EGP'});
+      if(url.pathname.endsWith('/act_700/ads'))return Response.json({
+        data:[{id:url.searchParams.has('after')?'702':'701',name:'Synthetic ad',effective_status:'PAUSED'}],
+        ...(!url.searchParams.has('after')&&{paging:{next:'https://unused.invalid',cursors:{after:'cursor-1'}}}),
+      });
+      if(url.pathname.endsWith('/act_700/insights'))return Response.json({data:[{ad_id:'701',spend:'0',impressions:'10'}]});
+      if(url.pathname.endsWith('/701')&&options?.method==='GET')return Response.json({id:'701',account_id:'700'});
+      if(url.pathname.endsWith('/701')&&options?.method==='POST'){mutations++;return Response.json({success:true});}
+      throw Error('Unexpected mock provider request');
+    };
+    const linked=await metaAds.connect(actor,{accountId:'700',token:syntheticToken});
+    const listing=await metaAds.list(actor);
+    assert.equal(listing.accounts.length,1);
+    assert.ok(!JSON.stringify(listing).includes(syntheticToken));
+    assert.equal((await metaAds.list(otherActor)).accounts.length,0);
+    await assert.rejects(()=>metaAds.objects(otherActor,linked.id,{}),/not found/);
+    const firstAds=await metaAds.objects(actor,linked.id,{});
+    assert.equal(firstAds.items[0].id,'701');
+    assert.equal((await metaAds.objects(actor,linked.id,{after:firstAds.nextCursor})).items[0].id,'702');
+    const adInsights=await metaAds.insights(actor,linked.id);
+    assert.equal(adInsights.items[0].spend,'0');
+    assert.equal(adInsights.items[0].reach,null);
+    env.EXTERNAL_DELIVERY_ENABLED='false';
+    await assert.rejects(()=>metaAds.status(actor,linked.id,'701',{status:'ACTIVE',confirm:true}),/disabled/);
+    env.EXTERNAL_DELIVERY_ENABLED='true';
+    await metaAds.status(actor,linked.id,'701',{status:'PAUSED',confirm:true});
+    assert.equal(mutations,1);
+    globalThis.fetch=socialFetch;
     let automaticReplies = 0;
     globalThis.fetch = async (url,options) => {
       if (String(url).includes('/debug_token')) return new Response(JSON.stringify({
@@ -246,7 +283,8 @@ test('social drafts preserve campaign metadata, migration is repeatable, and RLS
         data:{app_id:'4242',is_valid:true,scopes:['pages_messaging','pages_manage_engagement','pages_read_engagement']},
       }));
       if (String(url).includes('/800/published_posts?')) return new Response(JSON.stringify({
-        data:[{id:'800_809',message:'Published outside Bot Two'}],
+        data:[{id:String(url).includes('after=post-cursor')?'800_810':'800_809',message:'Published outside Bot Two'}],
+        paging:{next:'https://unused.invalid',cursors:{after:'post-cursor'}},
       }));
       if (/\/(123|800_810)\?fields=created_time$/.test(String(url))) return new Response(JSON.stringify({created_time:new Date(Date.now()-1000).toISOString()}));
       if (String(url).endsWith('/800/messages')) {
@@ -256,7 +294,9 @@ test('social drafts preserve campaign metadata, migration is repeatable, and RLS
       }
       return publicProvider(url,options);
     };
-    assert.deepEqual(await marketing.providerPosts(tenant,fb),[{id:'800_809',label:'Published outside Bot Two'}]);
+    const postPage=await marketing.providerPosts(tenant,fb);
+    assert.deepEqual(postPage.items,[{id:'800_809',label:'Published outside Bot Two'}]);
+    assert.equal((await marketing.providerPosts(tenant,fb,postPage.nextCursor??undefined)).items[0].id,'800_810');
     await assert.rejects(()=>marketing.providerPosts(other,fb),/active Facebook/);
     const commentId = visibleComments.items[0].id;
     await assert.rejects(()=>marketing.replyPrivately(other,other,commentId,'Thanks'),/unavailable/);

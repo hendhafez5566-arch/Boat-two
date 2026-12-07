@@ -306,9 +306,10 @@ export class CommerceController {
   }
 
   @Get('social/channels/:id/provider-posts') providerPosts(
-    @Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string,
+    @Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Query('after') cursor: unknown,
   ) {
-    return this.marketingComments.providerPosts(r.user.tenantId, id);
+    const after = parse(z.string().max(2048).optional(), cursor);
+    return this.marketingComments.providerPosts(r.user.tenantId, id, after);
   }
 
   @Get('social/comment-rules') socialCommentRules(@Req() r: AuthedRequest) {
