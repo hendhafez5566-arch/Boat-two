@@ -60,6 +60,8 @@ export function TemplatesSheet({ conversationId, onClose, onSent }: {
 
   return <Modal visible animationType="slide" transparent onRequestClose={() => { if (!busy) onClose(); }}>
     <View style={styles.backdrop}>
+      <Pressable accessibilityRole="button" accessibilityLabel="إغلاق القوالب من الخارج" disabled={busy}
+        style={StyleSheet.absoluteFillObject} onPress={onClose} />
       <View style={styles.sheet}>
         <View style={styles.heading}>
           <IconButton name="close" label="إغلاق القوالب" disabled={busy} onPress={onClose} />

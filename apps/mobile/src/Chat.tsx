@@ -1,6 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  ActivityIndicator, Alert, AppState, BackHandler, FlatList, Linking, KeyboardAvoidingView, Platform, Pressable,
+  ActivityIndicator, Alert, AppState, BackHandler, FlatList, Keyboard, Linking, KeyboardAvoidingView, Platform, Pressable,
   RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import * as DocumentPicker from 'expo-document-picker';
@@ -203,14 +203,12 @@ export function ChatRoom({ conversation, onBack, onExpired }: {
   const [sendError, setSendError] = useState('');
   const [noteMode, setNoteMode] = useState(false);
   const [note, setNote] = useState('');
-  const [quickOpen, setQuickOpen] = useState(false);
+  const [panel, setPanel] = useState<'menu' | 'contact' | 'quick' | null>(null);
   const [followUp, setFollowUp] = useState<{ title: string; hours: number } | null>(null);
-  const [contactOpen, setContactOpen] = useState(false);
   const [attachment, setAttachment] = useState<DocumentPicker.DocumentPickerAsset | null>(null);
   const uploaded = useRef<UploadedMedia | null>(null);
   const [templatesOpen, setTemplatesOpen] = useState(false);
   const [notice, setNotice] = useState('');
-  const [menuOpen, setMenuOpen] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const list = useRef<FlatList<Message>>(null);
   const polling = useRef<Promise<void> | null>(null);
@@ -218,6 +216,10 @@ export function ChatRoom({ conversation, onBack, onExpired }: {
   const loadingHistory = useRef(false);
   const loadedOlder = useRef(false);
   const nearBottom = useRef(true);
+  const scrollForComposer = useRef(false);
+  const scrollToLatest = useCallback(() => {
+    requestAnimationFrame(() => list.current?.scrollToEnd({ animated: false }));
+  }, []);
   const id = conversation.id;
 
   const reload = useCallback(async (afterChange = false) => {
@@ -258,16 +260,21 @@ export function ChatRoom({ conversation, onBack, onExpired }: {
   }, [reload]);
 
   useEffect(() => {
+    const keyboard = Keyboard.addListener('keyboardDidShow', () => {
+      if (scrollForComposer.current) scrollToLatest();
+    });
+    return () => keyboard.remove();
+  }, [scrollToLatest]);
+
+  useEffect(() => {
     const back = BackHandler.addEventListener('hardwareBackPress', () => {
-      if (menuOpen) setMenuOpen(false);
-      else if (contactOpen) setContactOpen(false);
+      if (panel) setPanel(null);
       else if (followUp) setFollowUp(null);
-      else if (quickOpen) setQuickOpen(false);
       else onBack();
       return true;
     });
     return () => back.remove();
-  }, [menuOpen, contactOpen, followUp, quickOpen, onBack]);
+  }, [panel, followUp, onBack]);
 
   async function older() {
     if (!hasMore || !messages[0] || loadingHistory.current) return;
@@ -316,7 +323,7 @@ export function ChatRoom({ conversation, onBack, onExpired }: {
       }
       nearBottom.current = true;
       await reload(true);
-      list.current?.scrollToEnd({ animated: true });
+      scrollToLatest();
     } catch (e) {
       setSendError(e instanceof Error ? e.message : 'راجع الاتصال والصلاحيات');
       if (!getSession()) onExpired();
@@ -341,7 +348,7 @@ export function ChatRoom({ conversation, onBack, onExpired }: {
       }
       setSendError('');
       uploaded.current = null;
-      setQuickOpen(false);
+      setPanel(null);
       setAttachment(file);
     } catch {
       setSendError('تعذر اختيار الملف.');
@@ -351,7 +358,7 @@ export function ChatRoom({ conversation, onBack, onExpired }: {
   async function action(label: string, endpoint: string, method: 'POST' | 'PATCH', body?: object) {
     if (actionBusy) return;
     setActionBusy(true);
-    setMenuOpen(false);
+    setPanel(null);
     try {
       await request(endpoint, method, body);
       await reload(true);
@@ -383,52 +390,23 @@ export function ChatRoom({ conversation, onBack, onExpired }: {
   return <KeyboardAvoidingView style={s.room} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <View style={s.roomHeader}>
       <IconButton name="arrow-back" label="الرجوع للمحادثات" color="white" onPress={onBack} />
-      <Pressable accessibilityRole="button" accessibilityLabel="بيانات العميل" onPress={() => setContactOpen(open => !open)} style={{ flex: 1, alignItems: 'flex-end', marginRight: 8 }}>
+      <Pressable accessibilityRole="button" accessibilityLabel="بيانات العميل" onPress={() => setPanel(current => current === 'contact' ? null : 'contact')} style={{ flex: 1, alignItems: 'flex-end', marginRight: 8 }}>
         <Text numberOfLines={1} style={s.roomName}>{contact}</Text>
-        <Text style={s.roomSubtitle}>{channelName(detail?.channel_type || conversation.channel_type)} · {handle === 'bot' ? 'البوت يرد' : 'موظف يتابع'}</Text>
+        <Text style={s.roomSubtitle}>{channelName(detail?.channel_type || conversation.channel_type)}</Text>
       </Pressable>
       <RoundAvatar name={contact} size={40} />
-      <IconButton name="ellipsis-vertical" label="إجراءات المحادثة" color="white" onPress={() => setMenuOpen(x => !x)} />
+      <IconButton name="ellipsis-vertical" label="إجراءات المحادثة" color="white" disabled={sending} onPress={() => { Keyboard.dismiss(); setPanel(current => current === 'menu' ? null : 'menu'); }} />
     </View>
     <View style={s.roomTools}>
-      <Pressable disabled={actionBusy || !detail} accessibilityRole="button" style={s.takeover}
+      <Pressable disabled={actionBusy || !detail} accessibilityRole="button" style={[s.takeover, handle === 'bot' ? s.takeoverHuman : s.takeoverBot]}
         onPress={() => void action(handle === 'bot' ? 'الاستلام' : 'الإرجاع للبوت',
           '/conversations/' + id + (handle === 'bot' ? '/takeover' : '/release'), 'POST')}>
-        <Text style={s.takeoverLabel}>{handle === 'bot' ? 'استلام المحادثة' : 'إرجاع للبوت'}</Text>
-        <Ionicons name={handle === 'bot' ? 'hand-left-outline' : 'hardware-chip-outline'} color={C.accent} size={15} />
+        <Text style={[s.takeoverLabel, { color: handle === "bot" ? C.green : C.purple }]}>{handle === 'bot' ? 'استلام المحادثة' : 'إرجاع للبوت'}</Text>
+        <Ionicons name={handle === 'bot' ? 'hand-left-outline' : 'hardware-chip-outline'} color={handle === "bot" ? C.green : C.purple} size={15} />
       </Pressable>
-      <ConversationStatus item={latest} />
+      <StatusChip label={handle === "bot" ? "البوت يرد" : "موظف يتابع"} tone={handle === "bot" ? "purple" : "mint"}
+        icon={handle === "bot" ? "hardware-chip-outline" : "person-outline"} />
     </View>
-    {contactOpen && <View style={s.details}>
-      <Text style={s.detailsTitle}>{contact}</Text>
-      <Text selectable style={s.detailsCopy}>{latest.contact_phone || detail?.contact_email || 'لا توجد بيانات اتصال إضافية'}</Text>
-      {latest.contact_phone && detail?.contact_email ? <Text selectable style={s.detailsCopy}>{detail.contact_email}</Text> : null}
-    </View>}
-    {menuOpen && <View style={s.actionMenu}>
-      {detail?.contact_id && <Pressable style={s.actionMenuItem} onPress={() => {
-        setMenuOpen(false); setFollowUp({ title: '', hours: 24 });
-      }}>
-        <Text style={s.actionMenuText}>إنشاء مهمة متابعة</Text>
-      </Pressable>}
-
-      <Pressable style={s.actionMenuItem} onPress={() => {
-        setMenuOpen(false); setNoteMode(mode => !mode); setSendError('');
-      }}>
-        <Text style={s.actionMenuText}>{noteMode ? 'الرجوع للرد' : 'كتابة ملاحظة داخلية'}</Text>
-      </Pressable>
-      {latest.status !== 'open' && <Pressable style={s.actionMenuItem} onPress={() => void action('إعادة الفتح', '/conversations/' + id, 'PATCH', { status: 'open' })}>
-        <Text style={s.actionMenuText}>إعادة فتح المحادثة</Text>
-      </Pressable>}
-      <Pressable style={s.actionMenuItem} onPress={() => void action('التعليق', '/conversations/' + id, 'PATCH', { status: 'pending' })}>
-        <Text style={s.actionMenuText}>تعليق المحادثة</Text>
-      </Pressable>
-      <Pressable style={s.actionMenuItem} onPress={() => void action('الإغلاق', '/conversations/' + id, 'PATCH', { status: 'closed' })}>
-        <Text style={s.actionMenuText}>إغلاق المحادثة</Text>
-      </Pressable>
-      <Pressable style={s.actionMenuItem} onPress={() => void action('تمييز المحادثة', '/conversations/' + id, 'PATCH', { important: !latest.important })}>
-        <Text style={s.actionMenuText}>{latest.important ? 'إلغاء التمييز' : 'تمييز المحادثة'}</Text>
-      </Pressable>
-    </View>}
     {notice ? <Banner text={notice} danger /> : null}
     {whatsappExpired && <Banner text="انتهت نافذة رد واتساب (24 ساعة). اختَر قالبًا معتمدًا لمتابعة المحادثة." />}
     {detail?.status === 'closed' && <Banner text="المحادثة مغلقة. يمكن للموظف فتحها من قائمة الإجراءات إذا كان لديه صلاحية." />}
@@ -444,7 +422,10 @@ export function ChatRoom({ conversation, onBack, onExpired }: {
         nearBottom.current = contentOffset.y + layoutMeasurement.height >= contentSize.height - 90;
       }}
       scrollEventThrottle={160}
-      onContentSizeChange={() => { if (!loadingOlder && nearBottom.current) list.current?.scrollToEnd({ animated: false }); }}
+      onLayout={() => { if (scrollForComposer.current) scrollToLatest(); }}
+      onContentSizeChange={() => {
+        if (!loadingHistory.current && (nearBottom.current || scrollForComposer.current)) scrollToLatest();
+      }}
     />
     {followUp && <View style={s.details}>
       <Text style={s.detailsTitle}>مهمة متابعة · {contact}</Text>
@@ -461,14 +442,6 @@ export function ChatRoom({ conversation, onBack, onExpired }: {
           <Text style={s.takeoverLabel}>{actionBusy ? 'جارٍ الحفظ…' : 'حفظ المهمة'}</Text>
         </Pressable>
       </View>
-    </View>}
-    {quickOpen && !noteMode && <View style={s.details}>
-      <Text style={s.detailsTitle}>ردود سريعة</Text>
-      {['أهلًا بحضرتك، إزاي أقدر أساعدك؟', 'وصلتنا رسالتك، هنراجع التفاصيل ونرد عليك قريب.', 'شكرًا لتواصلك معانا.'].map(text =>
-        <Pressable key={text} accessibilityRole="button" style={s.actionMenuItem} onPress={() => {
-          setReply(previous => previous ? (previous + '\n' + text).slice(0, 4096) : text);
-          setQuickOpen(false);
-        }}><Text style={s.actionMenuText}>{text}</Text></Pressable>)}
     </View>}
     {whatsappExpired && !noteMode && latest.status !== 'closed' &&
       <Pressable style={s.templateAccess} accessibilityRole="button" onPress={() => setTemplatesOpen(true)}>
@@ -494,14 +467,62 @@ export function ChatRoom({ conversation, onBack, onExpired }: {
         {sending ? <ActivityIndicator color="white" /> : <Ionicons name={noteMode ? "checkmark" : "send"} size={19} color="white" />}
       </Pressable>
       <TextInput value={draft} onChangeText={noteMode ? setNote : setReply} multiline maxLength={noteMode ? 2000 : attachment ? 1024 : 4096} editable={!composeBlocked && !sending}
+        onFocus={() => {
+          scrollForComposer.current = true;
+          nearBottom.current = true;
+          scrollToLatest();
+        }}
+        onBlur={() => { scrollForComposer.current = false; }}
         textAlign="right" placeholder={noteMode ? 'اكتب ملاحظة للفريق…' : !detail ? 'جارٍ تحميل المحادثة…' : latest.status === 'closed' ? 'المحادثة مغلقة' : whatsappExpired ? 'اختَر قالب واتساب للرد' : 'اكتب رسالة…'}
         placeholderTextColor={C.muted} accessibilityLabel={noteMode ? "نص الملاحظة" : "نص الرسالة"} style={s.composer} />
       {!noteMode && !composeBlocked && <>
         <IconButton name="attach-outline" label="إرفاق ملف" color={C.accent} disabled={sending} onPress={() => void attach()} />
         {!attachment && <IconButton name="flash-outline" label="ردود سريعة" color={C.accent} disabled={sending}
-          onPress={() => setQuickOpen(open => !open)} />}
+          onPress={() => { Keyboard.dismiss(); setPanel(current => current === 'quick' ? null : 'quick'); }} />}
       </>}
     </View>
+    {panel && <View style={s.panelLayer} pointerEvents="box-none">
+      <Pressable accessibilityRole="button" accessibilityLabel="إغلاق القائمة بالضغط خارجها" style={s.panelBackdrop}
+        onPress={() => setPanel(null)} />
+    {panel === "contact" && <View style={[s.actionMenu, s.widePanel]}>
+      <Text style={s.detailsTitle}>{contact}</Text>
+      <Text selectable style={s.detailsCopy}>{latest.contact_phone || detail?.contact_email || 'لا توجد بيانات اتصال إضافية'}</Text>
+      {latest.contact_phone && detail?.contact_email ? <Text selectable style={s.detailsCopy}>{detail.contact_email}</Text> : null}
+    </View>}
+    {panel === "menu" && <View style={s.actionMenu}>
+      {detail?.contact_id && <Pressable style={s.actionMenuItem} onPress={() => {
+        setPanel(null); setFollowUp({ title: '', hours: 24 });
+      }}>
+        <Text style={s.actionMenuText}>إنشاء مهمة متابعة</Text>
+      </Pressable>}
+
+      <Pressable style={s.actionMenuItem} onPress={() => {
+        setPanel(null); setNoteMode(mode => !mode); setSendError('');
+      }}>
+        <Text style={s.actionMenuText}>{noteMode ? 'الرجوع للرد' : 'كتابة ملاحظة داخلية'}</Text>
+      </Pressable>
+      {latest.status !== 'open' && <Pressable style={s.actionMenuItem} onPress={() => void action('إعادة الفتح', '/conversations/' + id, 'PATCH', { status: 'open' })}>
+        <Text style={s.actionMenuText}>إعادة فتح المحادثة</Text>
+      </Pressable>}
+      <Pressable style={s.actionMenuItem} onPress={() => void action('التعليق', '/conversations/' + id, 'PATCH', { status: 'pending' })}>
+        <Text style={s.actionMenuText}>تعليق المحادثة</Text>
+      </Pressable>
+      <Pressable style={s.actionMenuItem} onPress={() => void action('الإغلاق', '/conversations/' + id, 'PATCH', { status: 'closed' })}>
+        <Text style={s.actionMenuText}>إغلاق المحادثة</Text>
+      </Pressable>
+      <Pressable style={s.actionMenuItem} onPress={() => void action('تمييز المحادثة', '/conversations/' + id, 'PATCH', { important: !latest.important })}>
+        <Text style={s.actionMenuText}>{latest.important ? 'إلغاء التمييز' : 'تمييز المحادثة'}</Text>
+      </Pressable>
+    </View>}
+    {panel === "quick" && <View style={[s.actionMenu, s.widePanel]}>
+      <Text style={s.detailsTitle}>ردود سريعة</Text>
+      {['أهلًا بحضرتك، إزاي أقدر أساعدك؟', 'وصلتنا رسالتك، هنراجع التفاصيل ونرد عليك قريب.', 'شكرًا لتواصلك معانا.'].map(text =>
+        <Pressable key={text} accessibilityRole="button" style={s.actionMenuItem} onPress={() => {
+          setReply(previous => previous ? (previous + '\n' + text).slice(0, 4096) : text);
+          setPanel(null);
+        }}><Text style={s.actionMenuText}>{text}</Text></Pressable>)}
+    </View>}
+    </View>}
   </KeyboardAvoidingView>;
 }
 
@@ -524,7 +545,7 @@ const s = StyleSheet.create({
   unreadText: { color: '#fff', fontWeight: '800', fontSize: 11 },
   loadOlder: { alignSelf: 'center', padding: 12, marginVertical: 8 },
   room: { flex: 1, backgroundColor: C.wallpaper },
-  roomHeader: { minHeight: 66, backgroundColor: C.greenDark, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 3 },
+  roomHeader: { minHeight: 62, backgroundColor: C.greenDark, flexDirection: 'row', alignItems: 'center', paddingHorizontal: 8 },
   roomName: { fontSize: 17, fontWeight: '800', color: 'white', textAlign: 'right' },
   roomSubtitle: { fontSize: 11, color: '#DAEDE7', textAlign: 'right', marginTop: 3 },
   details: { backgroundColor: '#F8FBFD', borderBottomWidth: 1, borderColor: C.line, padding: 11, gap: 5 },
@@ -532,21 +553,26 @@ const s = StyleSheet.create({
   detailsCopy: { fontSize: 13, color: C.muted, textAlign: 'right' },
   choices: { flexDirection: 'row', justifyContent: 'flex-end', flexWrap: 'wrap' },
   templateAccess: { flexDirection: 'row', minHeight: 44, gap: 7, alignItems: 'center', justifyContent: 'center', backgroundColor: '#DDF5ED' },
-  roomTools: { minHeight: 51, paddingHorizontal: 12, backgroundColor: 'white', borderBottomWidth: 1, borderColor: C.line, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  roomTools: { minHeight: 57, paddingVertical: 5, columnGap: 8, paddingHorizontal: 12, backgroundColor: 'white', borderBottomWidth: 1, borderColor: C.line, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   takeover: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 44, paddingHorizontal: 9 },
+  takeoverHuman: { backgroundColor: '#DDF5ED', borderRadius: 12 },
+  takeoverBot: { backgroundColor: '#EFE8FF', borderRadius: 12 },
   takeoverLabel: { color: C.accent, fontSize: 12, fontWeight: '800' },
   noteBar: { backgroundColor: '#FFF0D3', paddingHorizontal: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
   noteText: { color: '#84520B', fontSize: 12, fontWeight: '800' },
-  actionMenu: { position: 'absolute', top: 66, right: 10, zIndex: 50, width: 190, backgroundColor: 'white', borderRadius: 15, paddingVertical: 6, elevation: 8, shadowColor: 'black', shadowOpacity: .14, shadowRadius: 12 },
+  panelLayer: { ...StyleSheet.absoluteFillObject, zIndex: 50, elevation: 9 },
+  panelBackdrop: { ...StyleSheet.absoluteFillObject, backgroundColor: '#101D341F' },
+  widePanel: { width: 268, maxWidth: '92%', paddingHorizontal: 10 },
+  actionMenu: { position: 'absolute', top: 56, right: 12, zIndex: 50, width: 190, backgroundColor: 'white', borderRadius: 15, paddingVertical: 6, elevation: 8, shadowColor: 'black', shadowOpacity: .14, shadowRadius: 12 },
   actionMenuItem: { paddingHorizontal: 16, paddingVertical: 12 },
   actionMenuText: { color: C.ink, textAlign: 'right', fontSize: 14 },
-  messageList: { padding: 12, paddingBottom: 20, flexGrow: 1 },
+  messageList: { paddingHorizontal: 12, paddingTop: 12, paddingBottom: 12, flexGrow: 1 },
   bubbleRow: { width: '100%', marginVertical: 4 },
   bubbleMineRow: { alignItems: 'flex-end' },
   bubbleOtherRow: { alignItems: 'flex-start' },
   bubble: { maxWidth: '86%', minWidth: 96, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 13, elevation: 1 },
-  bubbleMine: { backgroundColor: C.outgoing, borderTopRightRadius: 4 },
-  bubbleOther: { backgroundColor: 'white', borderTopLeftRadius: 4 },
+  bubbleMine: { backgroundColor: C.outgoing, borderWidth: 1, borderColor: '#C8DDD7', borderBottomRightRadius: 4 },
+  bubbleOther: { backgroundColor: C.white, borderWidth: 1, borderColor: '#DFE5EF', borderBottomLeftRadius: 4 },
   bubbleText: { color: C.ink, fontSize: 16, lineHeight: 24, textAlign: 'auto' },
   bubbleFooter: { flexDirection: 'row', alignItems: 'center', gap: 4, justifyContent: 'flex-end', marginTop: 5 },
   bubbleTime: { fontSize: 10, color: C.muted },

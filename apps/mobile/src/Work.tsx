@@ -101,6 +101,8 @@ export function OrdersScreen({ onExpired }: { onExpired: () => void }) {
         </View>
       </Pressable>} />
     {current && <View style={s.sheetBackdrop}>
+      <Pressable accessibilityRole="button" accessibilityLabel="إغلاق نافذة الطلب" disabled={busy}
+        style={StyleSheet.absoluteFillObject} onPress={() => setCurrent(null)} />
       <View style={s.sheet}>
         <View style={s.cardHeading}>
           <IconButton name="close" onPress={() => setCurrent(null)} />

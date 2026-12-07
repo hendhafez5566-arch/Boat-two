@@ -7,8 +7,8 @@ export const C = {
   greenDark: '#102B40',
   accent: '#08766E',
   lime: '#08766E',
-  outgoing: '#D9F2EB',
-  wallpaper: '#EEF3F7',
+  outgoing: '#E3F4EE',
+  wallpaper: '#F0F3F9',
   white: '#FFFFFF',
   background: '#F4F7FB',
   muted: '#41566A',
@@ -16,6 +16,7 @@ export const C = {
   line: '#CAD6E0',
   blue: '#2353A5',
   red: '#A92B42',
+  purple: '#6240A0',
 };
 
 const tones = {
@@ -107,7 +108,7 @@ export const styles = StyleSheet.create({
   headerTitle: { color: 'white', fontSize: 28, fontWeight: '900', textAlign: 'right' },
   headerSubtitle: { color: '#B9D2E3', fontSize: 12, marginTop: 3, textAlign: 'right' },
   headerIcon: { width: 46, height: 46, borderRadius: 15, backgroundColor: '#214B60', borderWidth: 1, borderColor: '#37687A', alignItems: 'center', justifyContent: 'center' },
-  chip: { borderWidth: 1, alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
+  chip: { borderWidth: 1, alignSelf: 'center', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
   chipText: { fontSize: 11, fontWeight: '800', flexShrink: 1 },
   iconButton: { minWidth: 44, minHeight: 44, padding: 10, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
   pill: { backgroundColor: '#F1F5F2', borderRadius: 18, paddingHorizontal: 15, paddingVertical: 9, marginRight: 7 },

@@ -12,7 +12,7 @@ import {
 import type { Conversation } from './src/models';
 import { ChatList, ChatRoom } from './src/Chat';
 import { OrdersScreen, TasksScreen } from './src/Work';
-import { Banner, C, IconButton, PrimaryButton, RoundAvatar, ScreenHeader } from './src/ui';
+import { Banner, C, IconButton, PrimaryButton, RoundAvatar, ScreenHeader, StatusChip } from './src/ui';
 
 type MainTab = 'chats' | 'tasks' | 'orders' | 'account';
 
@@ -38,10 +38,10 @@ function Login({ onSuccess }: { onSuccess: (value: Session) => void }) {
         <Text style={styles.inputLabel}>البريد الإلكتروني</Text>
         <TextInput style={styles.loginInput} placeholder="name@company.com" keyboardType="email-address"
           autoCapitalize="none" autoCorrect={false} value={email} onChangeText={setEmail}
-          accessibilityLabel="البريد الإلكتروني" placeholderTextColor="#A7B0AC" />
+          accessibilityLabel="البريد الإلكتروني" placeholderTextColor={C.muted} />
         <Text style={styles.inputLabel}>كلمة المرور</Text>
         <TextInput style={styles.loginInput} placeholder="••••••••" secureTextEntry value={password}
-          onChangeText={setPassword} accessibilityLabel="كلمة المرور" placeholderTextColor="#A7B0AC"
+          onChangeText={setPassword} accessibilityLabel="كلمة المرور" placeholderTextColor={C.muted}
           onSubmitEditing={() => void submit()} />
         {error ? <Banner text={error} danger /> : null}
         {!apiConfigured() && <Banner text={'يرجى ضبط EXPO_PUBLIC_API_URL بعنوان خادم HTTPS. ' + (apiRoot() || 'غير محدد')} danger />}
@@ -58,17 +58,32 @@ function AccountScreen({ session, onChanged, onExpired }: {
   const [me, setMe] = useState<MeResponse | null>(null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
+  const [available, setAvailable] = useState<boolean | null>(null);
+  const [loadingAvailability, setLoadingAvailability] = useState(true);
   const load = useCallback(async () => {
-    try { setMe(await request<MeResponse>('/auth/me')); setError(''); }
-    catch (e) { setError(e instanceof Error ? e.message : 'تعذر تحميل الحساب'); if (!getSession()) onExpired(); }
+    setLoadingAvailability(true);
+    try {
+      const profile = await request<MeResponse>('/auth/me');
+      setMe(profile);
+      const team = await request<{ members: { user_id: string; available: boolean }[] }>('/team');
+      const current = team.members.find(member => member.user_id === profile.user.id);
+      setAvailable(typeof current?.available === 'boolean' ? current.available : null);
+      setError('');
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'تعذر تحميل الحساب');
+      if (!getSession()) onExpired();
+    } finally {
+      setLoadingAvailability(false);
+    }
   }, [onExpired]);
   useEffect(() => { void load(); }, [load]);
 
   async function availability(available: boolean) {
     setBusy('availability');
     try {
-      await request('/team/me/availability', 'PATCH', { available });
-      Alert.alert('تم', available ? 'تم تحديث حالتك إلى متاح' : 'تم تحديث حالتك إلى غير متاح');
+      const saved = await request<{ available: boolean }>('/team/me/availability', 'PATCH', { available });
+      setAvailable(saved.available);
+      setError('');
     } catch (e) { Alert.alert('تعذر تغيير الحالة', String(e)); }
     finally { setBusy(''); }
   }
@@ -87,7 +102,7 @@ function AccountScreen({ session, onChanged, onExpired }: {
   }
   const roleName = session.role === 'agent' ? 'موظف' : session.role === 'owner' ? 'مالك الشركة' : 'مدير';
   return <ScrollView style={styles.account} contentContainerStyle={{ paddingBottom: 35 }}>
-    <ScreenHeader title="حسابي" subtitle="الشركة وحالة التوفر" icon="person-circle-outline" />
+    <ScreenHeader title="حسابي" subtitle="الشركة وحالة التوفر" icon="person-circle-outline" onRefresh={busy ? undefined : () => void load()} />
     {error ? <Banner text={error} danger /> : null}
     <View style={styles.profileCard}>
       <RoundAvatar name={me?.user?.full_name || me?.user?.email} size={72} />
@@ -97,14 +112,24 @@ function AccountScreen({ session, onChanged, onExpired }: {
     </View>
     <Text style={styles.sectionTitle}>حالة الموظف</Text>
     <View style={styles.settingCard}>
-      <Text style={styles.muted}>حدد هل أنت متاح لاستلام محادثات جديدة</Text>
+      <View style={styles.availabilityHeading}>
+        <StatusChip label={loadingAvailability ? 'جارٍ تحميل الحالة' : available === null ? 'الحالة غير مؤكدة' : available ? 'متاح' : 'غير متاح'}
+          tone={available === true ? 'mint' : available === false ? 'amber' : 'gray'}
+          icon={available === true ? 'checkmark-circle-outline' : available === false ? 'moon-outline' : 'help-circle-outline'} />
+        <Text style={styles.muted}>حالتك الحالية</Text>
+      </View>
       <View style={styles.buttonsRow}>
-        <Pressable disabled={Boolean(busy)} style={styles.statusButton} onPress={() => void availability(true)}>
-          <Ionicons name="checkmark-circle-outline" color={C.green} size={20} /><Text style={styles.statusText}>متاح</Text>
-        </Pressable>
-        <Pressable disabled={Boolean(busy)} style={styles.statusButton} onPress={() => void availability(false)}>
-          <Ionicons name="moon-outline" color={C.muted} size={20} /><Text style={styles.statusText}>غير متاح</Text>
-        </Pressable>
+        {[true, false].map(value => {
+          const selected = available === value;
+          const color = value ? '#096156' : '#84520B';
+          return <Pressable key={String(value)} accessibilityRole="button"
+            accessibilityState={{ selected }} disabled={Boolean(busy) || loadingAvailability || selected}
+            style={[styles.statusButton, selected && { borderColor: color, backgroundColor: value ? '#DDF5ED' : '#FFF0D3' }]}
+            onPress={() => void availability(value)}>
+            <Ionicons name={value ? 'checkmark-circle-outline' : 'moon-outline'} color={color} size={20} />
+            <Text style={[styles.statusText, { color }]}>{value ? 'متاح' : 'غير متاح'}</Text>
+          </Pressable>;
+        })}
       </View>
     </View>
     <Text style={styles.sectionTitle}>الشركة</Text>
@@ -210,6 +235,7 @@ const styles = StyleSheet.create({
   roleText: { backgroundColor: '#E0F4E9', color: C.green, paddingHorizontal: 15, paddingVertical: 7, borderRadius: 15, fontWeight: '800', overflow: 'hidden' },
   sectionTitle: { fontSize: 16, fontWeight: '800', color: C.ink, textAlign: 'right', paddingHorizontal: 20, marginTop: 17, marginBottom: 8 },
   settingCard: { backgroundColor: 'white', marginHorizontal: 15, padding: 16, borderRadius: 15, borderWidth: 1, borderColor: C.line, gap: 15 },
+  availabilityHeading: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   buttonsRow: { flexDirection: 'row', justifyContent: 'space-evenly', gap: 10 },
   statusButton: { borderWidth: 1, borderColor: C.line, padding: 13, borderRadius: 12, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 9, flex: 1 },
   statusText: { color: C.ink, fontWeight: '700' },
