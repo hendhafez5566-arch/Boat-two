@@ -3,26 +3,58 @@ import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-nati
 import { Ionicons } from '@expo/vector-icons';
 
 export const C = {
-  green: '#075E54',
-  greenDark: '#064B45',
-  accent: '#128C7E',
-  lime: '#25D366',
-  outgoing: '#D9FDD3',
-  wallpaper: '#EAE6DE',
+  green: '#143A53',
+  greenDark: '#102B40',
+  accent: '#08766E',
+  lime: '#08766E',
+  outgoing: '#D9F2EB',
+  wallpaper: '#EEF3F7',
   white: '#FFFFFF',
-  background: '#F7F9F8',
-  muted: '#667781',
-  ink: '#142B28',
-  line: '#E8EDEA',
-  blue: '#2683D3',
-  red: '#C74747',
+  background: '#F4F7FB',
+  muted: '#50657A',
+  ink: '#142C43',
+  line: '#DDE6EE',
+  blue: '#2353A5',
+  red: '#A92B42',
 };
 
-export function IconButton({ name, onPress, color = C.green, size = 22, disabled = false }: {
-  name: React.ComponentProps<typeof Ionicons>['name'];
-  onPress: () => void; color?: string; size?: number; disabled?: boolean;
+const tones = {
+  mint: ['#DDF5ED', '#096156'],
+  blue: ['#E7EFFF', '#265395'],
+  purple: ['#EFE8FF', '#6240A0'],
+  amber: ['#FFF0D3', '#84520B'],
+  gray: ['#E9EFF5', '#4C6278'],
+  red: ['#FCE6EB', '#A92B42'],
+} as const;
+export type Tone = keyof typeof tones;
+type Icon = React.ComponentProps<typeof Ionicons>['name'];
+
+export function StatusChip({ label, tone, icon }: { label: string; tone: Tone; icon: Icon }) {
+  const [backgroundColor, color] = tones[tone];
+  return <View style={[styles.chip, { backgroundColor }]}>
+    <Text numberOfLines={1} style={[styles.chipText, { color }]}>{label}</Text>
+    <Ionicons name={icon} color={color} size={13} />
+  </View>;
+}
+
+export function ScreenHeader({ title, subtitle, icon, onRefresh }: {
+  title: string; subtitle: string; icon: Icon; onRefresh?: () => void;
 }) {
-  return <Pressable accessibilityRole="button" onPress={onPress} disabled={disabled}
+  return <View style={styles.screenHeader}>
+    {onRefresh ? <IconButton name="refresh-outline" label="تحديث" color="#D6EAF9" onPress={onRefresh} /> : null}
+    <View style={styles.headerCopy}>
+      <Text accessibilityRole="header" style={styles.headerTitle}>{title}</Text>
+      <Text style={styles.headerSubtitle}>{subtitle}</Text>
+    </View>
+    <View style={styles.headerIcon}><Ionicons name={icon} size={22} color="#AAEBDD" /></View>
+  </View>;
+}
+
+export function IconButton({ name, onPress, label, color = C.green, size = 22, disabled = false }: {
+  name: React.ComponentProps<typeof Ionicons>['name'];
+  onPress: () => void; label?: string; color?: string; size?: number; disabled?: boolean;
+}) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} disabled={disabled}
     style={({ pressed }) => [styles.iconButton, pressed && { opacity: .65 }]}>
     <Ionicons name={name} size={size} color={disabled ? '#B5BFBA' : color} />
   </Pressable>;
@@ -38,7 +70,7 @@ export function RoundAvatar({ name, size = 52 }: { name?: string; size?: number 
 export function Pill({ children, selected, onPress }: {
   children: React.ReactNode; selected?: boolean; onPress: () => void;
 }) {
-  return <Pressable accessibilityRole="button" onPress={onPress}
+  return <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress}
     style={[styles.pill, selected && styles.pillSelected]}>
     <Text style={[styles.pillText, selected && styles.pillTextSelected]}>{children}</Text>
   </Pressable>;
@@ -68,11 +100,18 @@ export function Banner({ text, danger = false }: { text: string; danger?: boolea
 }
 
 export const styles = StyleSheet.create({
-  iconButton: { padding: 10, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
-  pill: { backgroundColor: '#F1F5F2', borderRadius: 18, paddingHorizontal: 15, paddingVertical: 9, marginRight: 8 },
-  pillSelected: { backgroundColor: '#D2EFE1' },
-  pillText: { color: '#52645E', fontWeight: '600', fontSize: 13 },
-  pillTextSelected: { color: C.green, fontWeight: '800' },
+  screenHeader: { backgroundColor: C.greenDark, flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 18, paddingTop: 12, paddingBottom: 21 },
+  headerCopy: { flex: 1, alignItems: 'flex-end' },
+  headerTitle: { color: 'white', fontSize: 28, fontWeight: '900', textAlign: 'right' },
+  headerSubtitle: { color: '#B9D2E3', fontSize: 12, marginTop: 3, textAlign: 'right' },
+  headerIcon: { width: 46, height: 46, borderRadius: 15, backgroundColor: '#214B60', borderWidth: 1, borderColor: '#37687A', alignItems: 'center', justifyContent: 'center' },
+  chip: { alignSelf: 'flex-start', maxWidth: '100%', flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8 },
+  chipText: { fontSize: 11, fontWeight: '800', flexShrink: 1 },
+  iconButton: { minWidth: 44, minHeight: 44, padding: 10, borderRadius: 14, justifyContent: 'center', alignItems: 'center' },
+  pill: { backgroundColor: '#F1F5F2', borderRadius: 18, paddingHorizontal: 15, paddingVertical: 9, marginRight: 7 },
+  pillSelected: { backgroundColor: '#DDF5ED' },
+  pillText: { color: C.muted, fontWeight: '600', fontSize: 13 },
+  pillTextSelected: { color: C.accent, fontWeight: '800' },
   primary: { backgroundColor: C.green, paddingVertical: 14, paddingHorizontal: 22, alignItems: 'center', borderRadius: 14, minWidth: 116 },
   primaryLabel: { color: 'white', fontSize: 15, fontWeight: '800' },
   placeholder: { flex: 1, minHeight: 220, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 35, gap: 16 },

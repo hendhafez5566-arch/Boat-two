@@ -12,7 +12,7 @@ import {
 import type { Conversation } from './src/models';
 import { ChatList, ChatRoom } from './src/Chat';
 import { OrdersScreen, TasksScreen } from './src/Work';
-import { Banner, C, IconButton, PrimaryButton, RoundAvatar } from './src/ui';
+import { Banner, C, IconButton, PrimaryButton, RoundAvatar, ScreenHeader } from './src/ui';
 
 type MainTab = 'chats' | 'tasks' | 'orders' | 'account';
 
@@ -31,9 +31,9 @@ function Login({ onSuccess }: { onSuccess: (value: Session) => void }) {
   }
   return <KeyboardAvoidingView style={styles.loginOuter} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
     <ScrollView contentContainerStyle={styles.loginContainer} keyboardShouldPersistTaps="handled">
-      <View style={styles.logoCircle}><Ionicons name="chatbubbles" size={45} color="white" /></View>
+      <View style={styles.logoCircle}><Ionicons name="chatbubbles-outline" size={42} color="#AAEBDD" /></View>
       <Text style={styles.loginTitle}>Bot Two Team</Text>
-      <Text style={styles.loginSubtitle}>شغلك ومحادثات عملائك في مكان واحد</Text>
+      <Text style={styles.loginSubtitle}>صندوق محادثات فريقك</Text>
       <View style={styles.loginForm}>
         <Text style={styles.inputLabel}>البريد الإلكتروني</Text>
         <TextInput style={styles.loginInput} placeholder="name@company.com" keyboardType="email-address"
@@ -87,7 +87,7 @@ function AccountScreen({ session, onChanged, onExpired }: {
   }
   const roleName = session.role === 'agent' ? 'موظف' : session.role === 'owner' ? 'مالك الشركة' : 'مدير';
   return <ScrollView style={styles.account} contentContainerStyle={{ paddingBottom: 35 }}>
-    <View style={styles.accountHeader}><Text style={styles.headerName}>حسابي</Text></View>
+    <ScreenHeader title="حسابي" subtitle="الشركة وحالة التوفر" icon="person-circle-outline" />
     {error ? <Banner text={error} danger /> : null}
     <View style={styles.profileCard}>
       <RoundAvatar name={me?.user?.full_name || me?.user?.email} size={72} />
@@ -135,7 +135,7 @@ function Workspace({ session, onSession, onExpired }: {
   const [conversation, setConversation] = useState<Conversation | null>(null);
   const isManager = session.role === 'owner' || session.role === 'admin';
   const tabs: { id: MainTab; label: string; icon: React.ComponentProps<typeof Ionicons>['name'] }[] = [
-    { id: 'chats', label: 'الشات', icon: 'chatbubbles-outline' },
+    { id: 'chats', label: 'المحادثات', icon: 'chatbubbles-outline' },
     { id: 'tasks', label: 'مهامي', icon: 'checkmark-done-outline' },
     ...(isManager ? [{ id: 'orders' as MainTab, label: 'الطلبات', icon: 'receipt-outline' as const }] : []),
     { id: 'account', label: 'حسابي', icon: 'person-circle-outline' },
@@ -177,8 +177,8 @@ export default function App() {
     return () => { cancelled = true; };
   }, []);
   return <SafeAreaProvider>
-    <SafeAreaView style={styles.app} edges={['top', 'bottom']}>
-      <StatusBar backgroundColor={C.greenDark} barStyle="light-content" />
+    <SafeAreaView style={[styles.app, session && { backgroundColor: C.greenDark }]} edges={['top', 'bottom']}>
+      <StatusBar barStyle={session ? "light-content" : "dark-content"} />
       {booting ? <View style={styles.loading}><ActivityIndicator size="large" color={C.green} /></View> :
         session ? <Workspace key={session.tenantId} session={session} onSession={setSession} onExpired={expired} /> :
           <Login onSuccess={setSession} />}
@@ -187,25 +187,23 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
-  app: { flex: 1, backgroundColor: 'white' },
+  app: { flex: 1, backgroundColor: C.background },
   loading: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   loginOuter: { flex: 1, backgroundColor: C.background },
   loginContainer: { flexGrow: 1, justifyContent: 'center', alignItems: 'center', paddingHorizontal: 22, paddingVertical: 36 },
-  logoCircle: { width: 94, height: 94, borderRadius: 30, backgroundColor: C.green, alignItems: 'center', justifyContent: 'center', marginBottom: 22 },
+  logoCircle: { width: 94, height: 94, borderRadius: 30, backgroundColor: C.greenDark, borderWidth: 4, borderColor: '#DDF5ED', alignItems: 'center', justifyContent: 'center', marginBottom: 22 },
   loginTitle: { fontSize: 30, color: C.ink, fontWeight: '900' },
   loginSubtitle: { fontSize: 15, color: C.muted, marginTop: 8, textAlign: 'center' },
   loginForm: { width: '100%', backgroundColor: 'white', borderRadius: 22, padding: 22, marginTop: 32, gap: 13, borderWidth: 1, borderColor: C.line },
   inputLabel: { color: C.ink, fontSize: 14, textAlign: 'right', fontWeight: '700' },
   loginInput: { borderWidth: 1, borderColor: C.line, borderRadius: 12, padding: 14, color: C.ink, textAlign: 'left', fontSize: 15 },
   loginFoot: { color: C.muted, marginTop: 26, fontSize: 12 },
-  tabbar: { backgroundColor: 'white', borderTopWidth: 1, borderColor: C.line, flexDirection: 'row', minHeight: 64, justifyContent: 'space-around', paddingBottom: 2 },
+  tabbar: { backgroundColor: 'white', borderTopWidth: 1, borderColor: C.line, flexDirection: 'row', minHeight: 68, justifyContent: 'space-around', paddingBottom: 2 },
   tab: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: 4, borderTopWidth: 3, borderTopColor: 'transparent' },
-  activeTab: { borderTopColor: C.accent, backgroundColor: '#F3FAF6' },
+  activeTab: { borderTopColor: C.accent, backgroundColor: '#EAF7F3' },
   tabLabel: { color: C.muted, fontSize: 11, fontWeight: '600' },
   activeTabText: { color: C.green, fontWeight: '800' },
   account: { flex: 1, backgroundColor: C.background },
-  accountHeader: { backgroundColor: C.green, padding: 18 },
-  headerName: { fontSize: 24, color: 'white', fontWeight: '800', textAlign: 'right' },
   profileCard: { backgroundColor: 'white', alignItems: 'center', margin: 15, borderRadius: 20, padding: 24, gap: 7, borderWidth: 1, borderColor: C.line },
   profileName: { fontSize: 21, color: C.ink, fontWeight: '900' },
   muted: { color: C.muted, fontSize: 13, lineHeight: 21, textAlign: 'right' },

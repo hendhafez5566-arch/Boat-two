@@ -51,7 +51,7 @@ async function send(path: string, init: RequestInit, token?: string): Promise<Re
   return fetch(ROOT + path, {
     ...init,
     headers: {
-      'Content-Type': 'application/json',
+      ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
       ...(token ? { Authorization: 'Bearer ' + token } : {}),
       ...init.headers,
     },
@@ -79,19 +79,18 @@ async function refresh(): Promise<boolean> {
   if (refreshing) return refreshing;
   const previous = active;
   const current = (async () => {
-    try {
-      const response = await send('/auth/refresh', {
-        method: 'POST', body: JSON.stringify({ refreshToken: previous.refreshToken }),
-      });
-      const value = await readResponse<Pick<Session, 'accessToken' | 'refreshToken'>>(response);
-      if (active?.refreshToken !== previous.refreshToken) return active !== null;
-      if (!value.accessToken || !value.refreshToken) throw new Error('Invalid refresh response');
-      await saveSession({ ...previous, accessToken: value.accessToken, refreshToken: value.refreshToken });
-      return true;
-    } catch {
+    const response = await send('/auth/refresh', {
+      method: 'POST', body: JSON.stringify({ refreshToken: previous.refreshToken }),
+    });
+    if (response.status === 401 || response.status === 403) {
       if (active?.refreshToken === previous.refreshToken) await saveSession(null);
       return false;
     }
+    const value = await readResponse<Pick<Session, 'accessToken' | 'refreshToken'>>(response);
+    if (active?.refreshToken !== previous.refreshToken) return active !== null;
+    if (!value.accessToken || !value.refreshToken) throw new Error('Invalid refresh response');
+    await saveSession({ ...previous, accessToken: value.accessToken, refreshToken: value.refreshToken });
+    return true;
   })();
   refreshing = current;
   try { return await current; } finally { if (refreshing === current) refreshing = null; }
@@ -99,13 +98,17 @@ async function refresh(): Promise<boolean> {
 export async function request<T>(path: string, method = 'GET', body?: unknown): Promise<T> {
   const session = active;
   if (!session) throw new Error('انتهت الجلسة، سجل الدخول مرة أخرى.');
-  const init: RequestInit = { method, ...(body === undefined ? {} : { body: JSON.stringify(body) }) };
+  const init: RequestInit = { method, ...(body === undefined ? {} : { body: body instanceof FormData ? body : JSON.stringify(body) }) };
+  const isCurrent = () => active?.tenantId === session.tenantId;
   let response = await send(path, init, session.accessToken);
-  if (response.status === 401 && await refresh()) {
+  if (!isCurrent()) throw new Error('تغيرت الشركة الحالية.');
+  if (response.status === 401 && (active?.accessToken !== session.accessToken || await refresh())) {
+    if (!isCurrent()) throw new Error('تغيرت الشركة الحالية.');
     response = await send(path, init, active?.accessToken);
   }
+  if (!isCurrent() && active) throw new Error('تغيرت الشركة الحالية.');
   if (response.status === 401) {
-    await saveSession(null);
+    if (isCurrent()) await saveSession(null);
     throw new Error('انتهت الجلسة، سجل الدخول مرة أخرى.');
   }
   return readResponse<T>(response);

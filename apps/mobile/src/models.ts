@@ -10,6 +10,7 @@ export type MessageContent = {
 export type Conversation = {
   id: string;
   contact_name: string;
+  contact_id?: string;
   contact_phone?: string;
   channel_type: ChannelType;
   channel_name?: string;
