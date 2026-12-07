@@ -41,6 +41,7 @@ const commentRuleSchema = z.object({
   keywords: z.array(z.string().trim().min(1).max(100)).max(20),
   exclusions: z.array(z.string().trim().min(1).max(100)).max(20),
   reply: z.string().trim().min(1).max(1000),
+  replyVisibility: z.enum(['public','private']).default('public'),
   enabled: z.boolean(),
 });
 
@@ -302,6 +303,12 @@ export class CommerceController {
       confirm: z.literal(true), text: z.string().trim().min(1).max(1000),
     }), body);
     return this.marketingComments.replyPrivately(r.user.tenantId,r.user.userId,id,input.text);
+  }
+
+  @Get('social/channels/:id/provider-posts') providerPosts(
+    @Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.marketingComments.providerPosts(r.user.tenantId, id);
   }
 
   @Get('social/comment-rules') socialCommentRules(@Req() r: AuthedRequest) {

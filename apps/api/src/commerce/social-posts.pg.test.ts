@@ -86,6 +86,7 @@ test('social drafts preserve campaign metadata, migration is repeatable, and RLS
     await pg.exec(readFileSync('src/database/migrations/133_marketing_ad_drafts.sql', 'utf8'));
     await pg.exec(readFileSync('src/database/migrations/134_marketing_private_replies.sql', 'utf8'));
     await pg.exec(readFileSync('src/database/migrations/135_marketing_lead_scoring.sql', 'utf8'));
+    await pg.exec(readFileSync('src/database/migrations/136_marketing_comment_reply_visibility.sql', 'utf8'));
     const limits:Record<string,number> = {};
     const plan = {
       getTenantPlan:async()=>({ features:{},limits }),
@@ -242,16 +243,21 @@ test('social drafts preserve campaign metadata, migration is repeatable, and RLS
     const publicProvider = globalThis.fetch;
     globalThis.fetch = async (url,options)=>{
       if (String(url).includes('/debug_token')) return new Response(JSON.stringify({
-        data:{app_id:'4242',is_valid:true,scopes:['pages_messaging','pages_manage_engagement']},
+        data:{app_id:'4242',is_valid:true,scopes:['pages_messaging','pages_manage_engagement','pages_read_engagement']},
       }));
-      if (String(url).includes('/123?fields=created_time')) return new Response(JSON.stringify({created_time:new Date(Date.now()-1000).toISOString()}));
+      if (String(url).includes('/800/published_posts?')) return new Response(JSON.stringify({
+        data:[{id:'800_809',message:'Published outside Bot Two'}],
+      }));
+      if (/\/(123|800_810)\?fields=created_time$/.test(String(url))) return new Response(JSON.stringify({created_time:new Date(Date.now()-1000).toISOString()}));
       if (String(url).endsWith('/800/messages')) {
-        assert.deepEqual(JSON.parse(String(options?.body)),{recipient:{comment_id:'123'},message:{text:'Thanks'}});
+        assert.deepEqual(JSON.parse(String(options?.body)),{recipient:{comment_id:privateSends===0?'123':'800_810'},message:{text:'Thanks'}});
         privateSends++;
         return new Response(JSON.stringify({message_id:'message-1',recipient_id:'3201'}));
       }
       return publicProvider(url,options);
     };
+    assert.deepEqual(await marketing.providerPosts(tenant,fb),[{id:'800_809',label:'Published outside Bot Two'}]);
+    await assert.rejects(()=>marketing.providerPosts(other,fb),/active Facebook/);
     const commentId = visibleComments.items[0].id;
     await assert.rejects(()=>marketing.replyPrivately(other,other,commentId,'Thanks'),/unavailable/);
     await marketing.replyPrivately(tenant,tenant,commentId,'Thanks');
@@ -282,6 +288,17 @@ test('social drafts preserve campaign metadata, migration is repeatable, and RLS
     assert.equal(analytics.rows[0].comments,4);
     assert.equal(analytics.rows[0].automaticReplies,1);
     assert.equal((await service.analytics(other,{from:date,until:date})).rows[0].automaticReplies,0);
+    await marketing.saveRule(tenant,tenant,{
+      channelId:fb,name:'Private reply',providerPostId:'800_809',keywords:[],exclusions:[],
+      reply:'Thanks',enabled:true,replyVisibility:'private',
+    });
+    const privateEvent={...event,externalCommentId:'800_810',externalPostId:'800_809',authorId:'987654'};
+    await marketing.receive(channel,privateEvent);
+    await marketing.receive(channel,privateEvent);
+    await marketing.receive(channel,{...privateEvent,externalCommentId:'800_811'});
+    assert.equal(privateSends,2);
+    const deliveryLog=await marketing.comments(tenant,{page:1,automatedOnly:'true'});
+    assert.equal(deliveryLog.items.filter(row=>row.automation_status==='sent'&&row.private_reply_at).length,1);
     await pg.query("UPDATE channels SET external_id='synthetic' WHERE id=$1",[fb]);
     globalThis.fetch = socialFetch;
     const scheduledAt = new Date(Date.now() + 60_000);

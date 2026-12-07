@@ -17,6 +17,7 @@ export type CommentRuleInput = {
   exclusions: string[];
   reply: string;
   enabled: boolean;
+  replyVisibility?: 'public' | 'private';
 };
 
 function words(value: string) {
@@ -126,7 +127,7 @@ export class MarketingCommentsService {
     });
   }
 
-  async replyPrivately(tenant: string, actor: string, id: string, text: string) {
+  async replyPrivately(tenant: string, actor: string | null, id: string, text: string) {
     if (env.EXTERNAL_DELIVERY_ENABLED !== 'true')
       throw new BadRequestException('External replies are disabled in this environment');
 
@@ -146,15 +147,7 @@ export class MarketingCommentsService {
     if (comment.private_reply_at)
       throw new BadRequestException('This comment already has a private reply');
 
-    const token = this.channels.credentials(comment).pageAccessToken;
-    const scopes =
-      comment.type === 'instagram'
-        ? ['pages_messaging', 'instagram_manage_comments']
-        : ['pages_messaging'];
-    for (const scope of scopes) {
-      if ((await inspectMetaMessagingPermission(token, scope)).status !== 'granted')
-        throw new BadRequestException('Required Meta permission could not be verified: ' + scope);
-    }
+    const token = await this.verifiedPrivateToken(comment);
     const read = async (path: string): Promise<Record<string, unknown>> => {
       const result = await fetch(GRAPH + '/' + path, {
         headers: { Authorization: 'Bearer ' + token },
@@ -190,9 +183,10 @@ export class MarketingCommentsService {
     );
     return this.db.withTenant(tenant, async (c) => {
       const saved = await c.query(
-        `UPDATE marketing_comments SET private_reply_at=now(),private_message_id=$2,private_recipient_id=$3
+        `UPDATE marketing_comments SET private_reply_at=now(),private_message_id=$2,private_recipient_id=$3,
+         automation_status=CASE WHEN $4 THEN 'sent' ELSE automation_status END
          WHERE id=$1 AND private_reply_at IS NULL RETURNING id`,
-        [id, reply.messageId, reply.recipientId],
+        [id, reply.messageId, reply.recipientId, actor === null],
       );
       if (saved.rowCount)
         await c.query(
@@ -204,6 +198,19 @@ export class MarketingCommentsService {
     });
   }
 
+  private async verifiedPrivateToken(channel: ChannelRow) {
+    const token = this.channels.credentials(channel).pageAccessToken;
+    const scopes =
+      channel.type === 'instagram'
+        ? ['pages_messaging', 'instagram_manage_comments']
+        : ['pages_messaging'];
+    for (const scope of scopes) {
+      if ((await inspectMetaMessagingPermission(token, scope)).status !== 'granted')
+        throw new BadRequestException('Required Meta permission could not be verified: ' + scope);
+    }
+    return token;
+  }
+
   private async verifiedToken(channel: ChannelRow) {
     const token = this.channels.credentials(channel).pageAccessToken;
     const scope =
@@ -213,13 +220,56 @@ export class MarketingCommentsService {
     return token;
   }
 
+  async providerPosts(tenant: string, channelId: string) {
+    const channel = await this.db.withTenant(
+      tenant,
+      async (c) =>
+        (
+          await c.query<ChannelRow & { external_id: string }>(
+            "SELECT * FROM channels WHERE id=$1 AND status='active' AND type IN ('facebook','instagram')",
+            [channelId],
+          )
+        ).rows[0],
+    );
+    if (!channel || !/^\d+$/.test(channel.external_id))
+      throw new BadRequestException('An active Facebook or Instagram account is required');
+
+    const instagram = channel.type === 'instagram';
+    const token = this.channels.credentials(channel).pageAccessToken;
+    const scope = instagram ? 'instagram_basic' : 'pages_read_engagement';
+    if ((await inspectMetaMessagingPermission(token, scope)).status !== 'granted')
+      throw new BadRequestException('Required Meta permission could not be verified: ' + scope);
+
+    const edge = instagram ? 'media' : 'published_posts';
+    const fields = instagram ? 'id,caption' : 'id,message';
+    const result = await fetch(
+      `${GRAPH}/${channel.external_id}/${edge}?fields=${fields}&limit=50`,
+      {
+        headers: { Authorization: 'Bearer ' + token },
+        redirect: 'error',
+        signal: AbortSignal.timeout(8000),
+      },
+    );
+    if (!result.ok)
+      throw new BadRequestException('Meta could not list published posts for this account');
+    const payload: { data?: { id?: unknown; caption?: unknown; message?: unknown }[] } =
+      await result.json();
+    if (!Array.isArray(payload.data)) throw new BadRequestException('Unexpected Meta post list');
+
+    return payload.data.flatMap((post) => {
+      if (typeof post?.id !== 'string' || !/^\d+(?:_\d+)?$/.test(post.id)) return [];
+      const label = instagram ? post.caption : post.message;
+      return [{ id: post.id, label: typeof label === 'string' ? label.slice(0, 160) : '' }];
+    });
+  }
+
   rules(tenant: string) {
     return this.db.withTenant(
       tenant,
       async (c) =>
         (
           await c.query(
-            `SELECT id,channel_id,name,provider_post_id,keywords,exclusions,reply,enabled
+            `SELECT id,channel_id,name,provider_post_id,keywords,exclusions,reply,enabled,reply_visibility
        FROM marketing_comment_rules ORDER BY created_at DESC,id`,
           )
         ).rows,
@@ -242,7 +292,15 @@ export class MarketingCommentsService {
     if (input.enabled) {
       if (channel.status !== 'active' || env.EXTERNAL_DELIVERY_ENABLED !== 'true')
         throw new BadRequestException('An active account and external sending are required');
-      await this.verifiedToken(channel);
+      if (input.replyVisibility === 'private') {
+        await this.db.withTenant(tenant, async (c) => {
+          if ((await this.plans.getTenantPlan(c)).features.social_private_replies === false)
+            throw new BadRequestException('Private replies are disabled for this plan');
+        });
+        await this.verifiedPrivateToken(channel);
+      } else {
+        await this.verifiedToken(channel);
+      }
     }
     return this.db.withTenant(tenant, async (c) => {
       if (!id) {
@@ -261,16 +319,17 @@ export class MarketingCommentsService {
         input.exclusions,
         input.reply,
         input.enabled,
+        input.replyVisibility ?? 'public',
       ];
       const result = id
         ? await c.query(
             `UPDATE marketing_comment_rules SET channel_id=$1,name=$2,provider_post_id=$3,keywords=$4,
-         exclusions=$5,reply=$6,enabled=$7 WHERE id=$8 RETURNING id`,
+         exclusions=$5,reply=$6,enabled=$7,reply_visibility=$8 WHERE id=$9 RETURNING id`,
             [...values, id],
           )
         : await c.query(
-            `INSERT INTO marketing_comment_rules(channel_id,name,provider_post_id,keywords,exclusions,reply,enabled,tenant_id)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING id`,
+            `INSERT INTO marketing_comment_rules(channel_id,name,provider_post_id,keywords,exclusions,reply,enabled,reply_visibility,tenant_id)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9) RETURNING id`,
             [...values, tenant],
           );
       if (!result.rowCount) throw new BadRequestException('Rule not found');
@@ -313,8 +372,14 @@ export class MarketingCommentsService {
       if (repliedRecently.rowCount) return null;
 
       const rules = (
-        await c.query<{ id: string; reply: string; keywords: string[]; exclusions: string[] }>(
-          `SELECT id,reply,keywords,exclusions FROM marketing_comment_rules
+        await c.query<{
+          id: string;
+          reply: string;
+          keywords: string[];
+          exclusions: string[];
+          reply_visibility: 'public' | 'private';
+        }>(
+          `SELECT id,reply,keywords,exclusions,reply_visibility FROM marketing_comment_rules
          WHERE channel_id=$1 AND enabled AND (provider_post_id IS NULL OR provider_post_id=$2)
          ORDER BY (provider_post_id IS NOT NULL) DESC,created_at,id`,
           [channel.id, event.externalPostId],
@@ -334,15 +399,17 @@ export class MarketingCommentsService {
         "UPDATE marketing_comments SET rule_id=$2,automation_status='attempted' WHERE id=$1",
         [stored.id, rule.id],
       );
-      return { id: stored.id, text: rule.reply };
+      return { id: stored.id, text: rule.reply, visibility: rule.reply_visibility };
     });
     if (!comment) return;
     try {
-      await this.replyToComment(channel.tenant_id, null, comment.id, comment.text);
+      if (comment.visibility === 'private')
+        await this.replyPrivately(channel.tenant_id, null, comment.id, comment.text);
+      else await this.replyToComment(channel.tenant_id, null, comment.id, comment.text);
     } catch {
       await this.db.withTenant(channel.tenant_id, (c) =>
         c.query(
-          "UPDATE marketing_comments SET automation_status='review' WHERE id=$1 AND replied_at IS NULL",
+          "UPDATE marketing_comments SET automation_status='review' WHERE id=$1 AND automation_status='attempted'",
           [comment.id],
         ),
       );

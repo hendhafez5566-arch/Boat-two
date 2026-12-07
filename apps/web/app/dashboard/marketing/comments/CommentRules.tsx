@@ -15,6 +15,7 @@ type Rule = {
   keywords: string[];
   exclusions: string[];
   reply: string;
+  reply_visibility: 'public' | 'private';
   enabled: boolean;
 };
 type Channel = { id: string; name: string; type: string; status: string };
@@ -27,6 +28,7 @@ type Draft = {
   keywords: string;
   exclusions: string;
   reply: string;
+  replyVisibility: 'public' | 'private';
   enabled: boolean;
 };
 const emptyDraft: Draft = {
@@ -36,6 +38,7 @@ const emptyDraft: Draft = {
   keywords: '',
   exclusions: '',
   reply: '',
+  replyVisibility: 'public',
   enabled: false,
 };
 const split = (value: string) => [
@@ -55,6 +58,7 @@ function toDraft(rule: Rule): Draft {
     keywords: rule.keywords.join('\n'),
     exclusions: rule.exclusions.join('\n'),
     reply: rule.reply,
+    replyVisibility: rule.reply_visibility ?? 'public',
     enabled: rule.enabled,
   };
 }
@@ -79,11 +83,18 @@ export function CommentRules({ canSend }: { canSend: boolean }) {
       : null,
     { items: [] as Post[] },
   );
+  const [providerChannel, setProviderChannel] = useState('');
+  const providerPath =
+    providerChannel && providerChannel === draft?.channelId
+      ? '/commerce/social/channels/' + encodeURIComponent(providerChannel) + '/provider-posts'
+      : null;
+  const providerPosts = useData<{ id: string; label: string }[]>(providerPath, []);
   const patch = (fields: Partial<Draft>) =>
     setDraft((current) => current && { ...current, ...fields });
   function open(rule?: Rule) {
     setDraft(rule ? toDraft(rule) : emptyDraft);
     setStep(0);
+    setProviderChannel('');
     setError('');
   }
   async function save(candidate: Draft) {
@@ -101,6 +112,7 @@ export function CommentRules({ canSend }: { canSend: boolean }) {
           keywords: split(candidate.keywords),
           exclusions: split(candidate.exclusions),
           reply: candidate.reply,
+          replyVisibility: candidate.replyVisibility,
           enabled: candidate.enabled,
         }),
       });
@@ -116,7 +128,7 @@ export function CommentRules({ canSend }: { canSend: boolean }) {
   const steps = [
     t('القناة والمنشور', 'Channel and post'),
     t('شروط التشغيل', 'Trigger conditions'),
-    t('الرد العلني', 'Public reply'),
+    t('إجراء الرد', 'Reply action'),
     t('المراجعة', 'Review'),
   ];
   const canContinue =
@@ -243,6 +255,46 @@ export function CommentRules({ canSend }: { canSend: boolean }) {
                     ))}
                   </select>
                 </label>
+                {chosen?.status === 'active' && (
+                  <button
+                    className="btn"
+                    type="button"
+                    disabled={!!providerPath && providerPosts.loading}
+                    onClick={() => {
+                      if (providerPath) void providerPosts.reload();
+                      else setProviderChannel(chosen.id);
+                    }}
+                  >
+                    {t('جلب المنشورات من Meta', 'Load posts from Meta')}
+                  </button>
+                )}
+                {providerPath && providerPosts.error && (
+                  <p className="notice error" role="alert">
+                    {providerPosts.error}
+                  </p>
+                )}
+                {providerPath &&
+                  providerPosts.loadedPath === providerPath &&
+                  providerPosts.data.length > 0 && (
+                    <label className="field">
+                      {t('اختيار منشور من Meta', 'Select a Meta post')}
+                      <select
+                        value={
+                          providerPosts.data.some((post) => post.id === draft.post)
+                            ? draft.post
+                            : ''
+                        }
+                        onChange={(event) => patch({ post: event.target.value })}
+                      >
+                        <option value="">{t('اختر منشورًا', 'Choose a post')}</option>
+                        {providerPosts.data.map((post) => (
+                          <option value={post.id} key={post.id}>
+                            {post.label || post.id}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                  )}
                 {chosen && (
                   <label className="field">
                     {t('معرّف المنشور لدى Meta، اختياري', 'Meta post ID, optional')}
@@ -301,16 +353,32 @@ export function CommentRules({ canSend }: { canSend: boolean }) {
               </>
             )}
             {step === 2 && (
-              <label className="field">
-                {t('نص الرد العلني', 'Public reply text')}
-                <textarea
-                  required
-                  value={draft.reply}
-                  maxLength={1000}
-                  rows={4}
-                  onChange={(event) => patch({ reply: event.target.value })}
-                />
-              </label>
+              <>
+                <label className="field">
+                  {t('طريقة الرد', 'Reply visibility')}
+                  <select
+                    value={draft.replyVisibility}
+                    onChange={(event) =>
+                      patch({
+                        replyVisibility: event.target.value === 'private' ? 'private' : 'public',
+                      })
+                    }
+                  >
+                    <option value="public">{t('رد علني', 'Public reply')}</option>
+                    <option value="private">{t('رسالة خاصة', 'Private reply')}</option>
+                  </select>
+                </label>
+                <label className="field">
+                  {t('نص الرد', 'Reply text')}
+                  <textarea
+                    required
+                    value={draft.reply}
+                    maxLength={1000}
+                    rows={4}
+                    onChange={(event) => patch({ reply: event.target.value })}
+                  />
+                </label>
+              </>
             )}
             {step === 3 && (
               <>
@@ -318,6 +386,11 @@ export function CommentRules({ canSend }: { canSend: boolean }) {
                   <strong>
                     {draft.name} · {chosen?.name}
                   </strong>
+                  <p>
+                    {draft.replyVisibility === 'private'
+                      ? t('رسالة خاصة واحدة', 'One private reply')
+                      : t('رد علني', 'Public reply')}
+                  </p>
                   <p dir="auto">{draft.reply}</p>
                 </div>
                 <label>
