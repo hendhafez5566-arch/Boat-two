@@ -75,7 +75,14 @@ export function parseWhatsApp(body: Obj): InboundEvent[] {
           contactExternalId: m.from,
           contactName: names[m.from],
           externalMessageId: m.id,
-          content: whatsappContent(m),
+          content: {
+            ...whatsappContent(m),
+            ...(m.referral?.source_type === 'ad' &&
+              typeof m.referral.source_id === 'string' &&
+              /^\d{1,32}$/.test(m.referral.source_id)
+              ? { metaAdReferral: { adId: m.referral.source_id } }
+              : {}),
+          },
         });
       }
       for (const s of v.statuses ?? []) {

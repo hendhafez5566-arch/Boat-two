@@ -32,8 +32,23 @@ export function MetaAds() {
   const connection = useData(base + '/accounts', {
     accounts: [] as Account[],
     externalWritesEnabled: false,
+    oauthEnabled: false,
   });
   const flows = useData<{ id: string; name: string; is_component?: boolean }[]>('/flows', []);
+  const [oauthCursor, setOauthCursor] = useState('');
+  const oauth = useData(
+    connection.data.oauthEnabled
+      ? base +
+          '/oauth/accounts' +
+          (oauthCursor ? '?' + new URLSearchParams({ after: oauthCursor }) : '')
+      : null,
+    {
+      items: [] as { id: string; name: string; currency: string }[],
+      sessionId: null as string | null,
+      nextCursor: null as string | null,
+    },
+  );
+  const [providerAccount, setProviderAccount] = useState('');
   const [account, setAccount] = useState('');
   const [kind, setKind] = useState<'ads' | 'campaigns'>('ads');
   const [cursors, setCursors] = useState<string[]>([]);
@@ -43,6 +58,11 @@ export function MetaAds() {
   const lock = useRef(false);
   const chosen = connection.data.accounts.find((row) => row.id === account);
   const path = chosen ? base + '/accounts/' + chosen.id : null;
+  const health = useData(path ? path + '/health' : null, {
+    status: '',
+    expiresAt: null as string | null,
+    canManage: false,
+  });
   const cursor = cursors.at(-1);
   const objectPath =
     path && !insights
@@ -70,8 +90,116 @@ export function MetaAds() {
   return (
     <section className={styles.panel}>
       <h2>{t('الحسابات والإعلانات المرتبطة', 'Connected Meta accounts and ads')}</h2>
+      <button
+        className="btn btn-primary"
+        type="button"
+        disabled={busy || !connection.data.oauthEnabled}
+        onClick={() =>
+          void run(async () => {
+            const result = await api<{ authorizeUrl: string }>('/channels/meta/start', {
+              method: 'POST',
+              body: JSON.stringify({ kind: 'ads' }),
+            });
+            window.location.assign(result.authorizeUrl);
+          })
+        }
+      >
+        {t('الربط أو إعادة الاتصال عبر Facebook', 'Connect or reconnect with Facebook')}
+      </button>
+      {!connection.loading && !connection.data.oauthEnabled && (
+        <p className="notice">
+          {t(
+            'الربط عبر Facebook يحتاج تهيئة تطبيق Meta وموافقاته.',
+            'Facebook connection requires Meta app configuration and approved permissions.',
+          )}
+        </p>
+      )}
+      {(oauth.error || health.error) && (
+        <p className="notice error" role="alert">
+          {oauth.error || health.error}
+        </p>
+      )}
+      {oauth.data.sessionId && (
+        <form
+          className="stack"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void run(async () => {
+              const record = await api<{ id: string }>(base + '/oauth/attach', {
+                method: 'POST',
+                body: JSON.stringify({
+                  sessionId: oauth.data.sessionId,
+                  accountId: providerAccount,
+                }),
+              });
+              setProviderAccount('');
+              setOauthCursor('');
+              await Promise.all([connection.reload(), oauth.reload()]);
+              setAccount(record.id);
+              setCursors([]);
+            });
+          }}
+        >
+          <label className="field">
+            {t('الحسابات المتاحة من Meta', 'Available Meta ad accounts')}
+            <select
+              required
+              value={providerAccount}
+              onChange={(event) => setProviderAccount(event.target.value)}
+            >
+              <option value="">{t('اختر حسابًا', 'Choose an account')}</option>
+              {oauth.data.items.map((item) => (
+                <option key={item.id} value={item.id}>
+                  {item.name} · {item.currency}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!oauth.loading && !oauth.data.items.length && (
+            <p className="notice">
+              {t(
+                'لا توجد حسابات قابلة للإدارة في هذه الصفحة.',
+                'No manageable ad accounts on this page.',
+              )}
+            </p>
+          )}
+          <div className={styles.views}>
+            <button
+              className="btn btn-primary"
+              disabled={busy || oauth.loading || !providerAccount}
+            >
+              {t('اربط الحساب المختار', 'Connect selected account')}
+            </button>
+            {oauthCursor && (
+              <button
+                type="button"
+                className="btn"
+                onClick={() => {
+                  setProviderAccount('');
+                  setOauthCursor('');
+                }}
+              >
+                {t('الصفحة الأولى', 'First page')}
+              </button>
+            )}
+            {oauth.data.nextCursor && (
+              <button
+                type="button"
+                className="btn"
+                disabled={oauth.loading}
+                onClick={() => {
+                  setProviderAccount('');
+                  setOauthCursor(oauth.data.nextCursor!);
+                }}
+              >
+                {t('المزيد', 'More')}
+              </button>
+            )}
+          </div>
+        </form>
+      )}
       <details>
-        <summary>{t('ربط حساب Meta إعلاني', 'Connect a Meta ad account')}</summary>
+        <summary>{t('ربط يدوي متقدم', 'Advanced manual connection')}</summary>
         <form
           className="stack"
           autoComplete="off"
@@ -148,6 +276,38 @@ export function MetaAds() {
       )}
       {path && (
         <>
+          {health.loadedPath === path + '/health' && (
+            <p role="status">
+              {health.data.status === 'granted'
+                ? health.data.canManage
+                  ? t('متصل · إدارة الإعلانات', 'Connected · Manage ads')
+                  : t('متصل · قراءة فقط', 'Connected · Read only')
+                : t(
+                    'تعذر تأكيد الاتصال. أعد الربط عبر Facebook.',
+                    'Connection could not be verified. Reconnect with Facebook.',
+                  )}
+            </p>
+          )}
+          <button
+            className="btn"
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              if (
+                !window.confirm(
+                  t('هل تريد فصل هذا الحساب عن Bot Two؟', 'Disconnect this account from Bot Two?'),
+                )
+              )
+                return;
+              void run(async () => {
+                await api(path, { method: 'DELETE' });
+                setAccount('');
+                await connection.reload();
+              });
+            }}
+          >
+            {t('فصل الحساب', 'Disconnect account')}
+          </button>
           <div className={styles.views}>
             <button
               className="btn"

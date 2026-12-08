@@ -75,7 +75,11 @@ test('social drafts preserve campaign metadata, migration is repeatable, and RLS
     await pg.exec(migration);
     await pg.exec(`CREATE TABLE tenants(id uuid PRIMARY KEY);
       INSERT INTO tenants(id) VALUES ('${tenant}'), ('${other}');
-      CREATE TABLE flows(id uuid PRIMARY KEY,is_component boolean NOT NULL DEFAULT false);
+      CREATE TABLE flows(id uuid PRIMARY KEY,is_component boolean NOT NULL DEFAULT false,
+        published_version_id uuid,status text);
+      CREATE TABLE flow_versions(id uuid PRIMARY KEY,channel_ids uuid[],graph jsonb);
+      GRANT SELECT ON flows,flow_versions TO app_user;
+      CREATE TABLE users(id uuid PRIMARY KEY);
       CREATE TABLE contact_channels(contact_id uuid,channel_id uuid,external_id text);
       CREATE TABLE conversations(id uuid,contact_id uuid,channel_id uuid,status text,created_at timestamptz DEFAULT now());
       GRANT SELECT ON contact_channels,conversations TO app_user;
@@ -88,6 +92,8 @@ test('social drafts preserve campaign metadata, migration is repeatable, and RLS
     await pg.exec(readFileSync('src/database/migrations/135_marketing_lead_scoring.sql', 'utf8'));
     await pg.exec(readFileSync('src/database/migrations/136_marketing_comment_reply_visibility.sql', 'utf8'));
     await pg.exec(readFileSync('src/database/migrations/137_marketing_meta_ad_accounts.sql', 'utf8'));
+    await pg.exec(readFileSync('src/database/migrations/013_meta_connections.sql', 'utf8'));
+    await pg.exec(readFileSync('src/database/migrations/138_meta_ad_oauth.sql', 'utf8'));
     const limits:Record<string,number> = {};
     const plan = {
       getTenantPlan:async()=>({ features:{},limits }),
@@ -235,7 +241,11 @@ test('social drafts preserve campaign metadata, migration is repeatable, and RLS
     globalThis.fetch=async (input,options)=>{
       const url=new URL(String(input));
       if(url.pathname.endsWith('/debug_token'))return Response.json({data:{app_id:'4242',is_valid:true,scopes:['ads_read','ads_management']}});
-      if(url.pathname.endsWith('/act_700'))return Response.json({account_id:'700',name:'Synthetic account',currency:'EGP'});
+      if(url.pathname.endsWith('/me/adaccounts'))return Response.json({data:[
+        {account_id:'700',name:'Synthetic account',currency:'EGP',user_tasks:['ADVERTISE']},
+        {account_id:'799',name:'Read only',currency:'EGP',user_tasks:['ANALYZE']},
+      ]});
+      if(url.pathname.endsWith('/act_700'))return Response.json({account_id:'700',name:'Synthetic account',currency:'EGP',user_tasks:['ADVERTISE']});
       if(url.pathname.endsWith('/act_700/ads'))return Response.json({
         data:[{id:url.searchParams.has('after')?'702':'701',name:'Synthetic ad',effective_status:'PAUSED'}],
         ...(!url.searchParams.has('after')&&{paging:{next:'https://unused.invalid',cursors:{after:'cursor-1'}}}),
@@ -262,6 +272,55 @@ test('social drafts preserve campaign metadata, migration is repeatable, and RLS
     env.EXTERNAL_DELIVERY_ENABLED='true';
     await metaAds.status(actor,linked.id,'701',{status:'PAUSED',confirm:true});
     assert.equal(mutations,1);
+    assert.equal((await metaAds.health(actor,linked.id)).canManage,true);
+    await assert.rejects(()=>metaAds.disconnect(otherActor,linked.id),/not found/);
+    await metaAds.disconnect(actor,linked.id);
+    assert.equal((await metaAds.list(actor)).accounts.length,0);
+    const signer = tenant;
+    await pg.query('INSERT INTO users(id) VALUES($1)',[signer]);
+    const session = (await pg.query<{id:string}>(
+      "INSERT INTO meta_connections(tenant_id,user_id,state_hash,kind,consumed,assets_enc) VALUES($1,$2,'fixture','ads',true,$3) RETURNING id",
+      [tenant,signer,new CryptoService().encrypt({ token:syntheticToken })],
+    )).rows[0];
+    assert.equal((await metaAds.oauthAccounts(otherActor)).sessionId,null);
+    const available = await metaAds.oauthAccounts(actor);
+    assert.deepEqual(available.items.map(item=>item.id),['700']);
+    assert.ok(!JSON.stringify(available).includes(syntheticToken));
+    const reconnected = await metaAds.oauthAttach(actor,{sessionId:session.id,accountId:'700'});
+    assert.equal(reconnected.id,linked.id);
+    await assert.rejects(()=>metaAds.oauthAttach(actor,{sessionId:session.id,accountId:'700'}),/expired/);
+    const { findMetaAdRoutes } = await import('../flows/meta-ad-routing');
+    const { parseWhatsApp } = await import('../messaging/webhook-parsers');
+    const routes = new Map<string,string>();
+    for (const ad of ['701','702','703']) {
+      const flowId = (await pg.query<{id:string}>(
+        `WITH version AS (
+          INSERT INTO flow_versions VALUES(gen_random_uuid(),ARRAY[$1::uuid],'{}') RETURNING id
+        ) INSERT INTO flows(id,published_version_id,status)
+           SELECT gen_random_uuid(),id,'published' FROM version RETURNING id`, [fb],
+      )).rows[0].id;
+      await pg.query('INSERT INTO marketing_meta_ad_routes VALUES($1,$2,$3,$4)',[tenant,linked.id,ad,flowId]);
+      routes.set(ad,flowId);
+    }
+    const inbound = parseWhatsApp({ entry:[{ changes:[{ value:{
+      metadata:{phone_number_id:'600'},
+      messages:[...routes.keys()].map(id=>({from:'15555550123',id:'msg-'+id,type:'text',
+        text:{body:'Hello'},referral:{ source_id:id,source_type:'ad' }})),
+    } }] }] });
+    await db.withTenant(tenant,async c=>{
+      for (const event of inbound) {
+        assert.equal(event.kind,'message');
+        if(event.kind!=='message') continue;
+        assert.equal(event.externalChannelId,'600');
+        const id=event.content.metaAdReferral?.adId;
+        assert.ok(id);
+        assert.equal((await findMetaAdRoutes(c as never,tenant,id,fb))[0]?.flow_id,routes.get(id));
+        assert.equal((await findMetaAdRoutes(c as never,tenant,id,ig)).length,0);
+      }
+    });
+    await db.withTenant(other,async c=>{
+      assert.equal((await findMetaAdRoutes(c as never,other,'701',fb)).length,0);
+    });
     globalThis.fetch=socialFetch;
     let automaticReplies = 0;
     globalThis.fetch = async (url,options) => {

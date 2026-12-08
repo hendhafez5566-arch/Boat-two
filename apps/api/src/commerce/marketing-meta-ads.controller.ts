@@ -3,6 +3,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   Param,
@@ -89,7 +90,10 @@ export class MarketingMetaAdsController {
     return this.db.withTenant(tenant, async (c) => {
       await this.allowed(c);
       const row = (
-        await c.query<Account>('SELECT * FROM marketing_meta_ad_accounts WHERE id=$1', [id])
+        await c.query<Account>(
+          'SELECT * FROM marketing_meta_ad_accounts WHERE id=$1 AND disconnected_at IS NULL',
+          [id],
+        )
       ).rows[0];
       if (!row) throw new BadRequestException('Ad account not found');
       return { row, token: this.crypto.decrypt<{ token: string }>(row.credentials_enc).token };
@@ -101,16 +105,124 @@ export class MarketingMetaAdsController {
       await this.allowed(c);
       const accounts = (
         await c.query(
-          'SELECT id,provider_id,name,currency FROM marketing_meta_ad_accounts ORDER BY name,id',
+          'SELECT id,provider_id,name,currency FROM marketing_meta_ad_accounts WHERE disconnected_at IS NULL ORDER BY name,id',
         )
       ).rows;
-      return { accounts, externalWritesEnabled: env.EXTERNAL_DELIVERY_ENABLED === 'true' };
+      return {
+        accounts,
+        oauthEnabled:
+          !!env.META_APP_ID &&
+          !!env.META_APP_SECRET &&
+          (env.META_CONNECT_ENABLED === 'true' || env.EXTERNAL_DELIVERY_ENABLED === 'true'),
+        externalWritesEnabled: env.EXTERNAL_DELIVERY_ENABLED === 'true',
+      };
     });
   }
 
   @Post('accounts') connect(@Req() req: AuthedRequest, @Body() raw: unknown) {
     const { token, accountId } = parse(credentials, raw);
-    const { tenantId, userId } = req.user;
+    return this.saveAccount(req.user, token, accountId);
+  }
+
+  private async oauthSession(user: AuthedRequest['user'], sessionId?: string) {
+    return this.db.withTenant(user.tenantId, async (c) => {
+      await this.allowed(c);
+      const session = (
+        await c.query<{ id: string; assets_enc: string }>(
+          `SELECT id,assets_enc FROM meta_connections WHERE kind='ads' AND consumed
+          AND assets_enc IS NOT NULL AND expires_at>now() AND user_id=$1
+          AND ($2::uuid IS NULL OR id=$2) ORDER BY created_at DESC LIMIT 1`,
+          [user.userId, sessionId ?? null],
+        )
+      ).rows[0];
+      return (
+        session && { id: session.id, ...this.crypto.decrypt<{ token: string }>(session.assets_enc) }
+      );
+    });
+  }
+
+  @Get('oauth/accounts') async oauthAccounts(
+    @Req() req: AuthedRequest,
+    @Query('after') cursor?: string,
+  ) {
+    const after = parse(z.string().max(2048).optional(), cursor);
+    const session = await this.oauthSession(req.user);
+    if (!session) return { items: [], sessionId: null, nextCursor: null };
+    const result = await this.request(session.token, 'me/adaccounts', {
+      fields: 'account_id,name,currency,user_tasks',
+      limit: '50',
+      ...(after && { after }),
+    });
+    if (!Array.isArray(result.data))
+      throw new BadGatewayException('Meta returned an invalid account list');
+    const paging = result.paging as { next?: string; cursors?: { after?: string } } | undefined;
+    return {
+      sessionId: session.id,
+      items: result.data
+        .filter(
+          (item) =>
+            identifier.safeParse(item?.account_id).success &&
+            Array.isArray(item?.user_tasks) &&
+            item.user_tasks.some((task: string) => ['MANAGE', 'ADVERTISE'].includes(task)),
+        )
+        .map((item) => ({ id: item.account_id, name: item.name, currency: item.currency })),
+      nextCursor: paging?.next ? (paging.cursors?.after ?? null) : null,
+    };
+  }
+
+  @Post('oauth/attach') async oauthAttach(@Req() req: AuthedRequest, @Body() raw: unknown) {
+    const { sessionId, accountId } = parse(
+      z.object({ sessionId: z.uuid(), accountId: identifier }),
+      raw,
+    );
+    const session = await this.oauthSession(req.user, sessionId);
+    if (!session)
+      throw new BadRequestException('Meta authorization expired; reconnect on Facebook');
+    return this.saveAccount(req.user, session.token, accountId, session.id);
+  }
+
+  @Get('accounts/:id/health') async health(
+    @Req() req: AuthedRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    const { token } = await this.account(req.user.tenantId, id);
+    const management = await inspectMetaMessagingPermission(token, 'ads_management');
+    const read =
+      management.status === 'missing_permission'
+        ? await inspectMetaMessagingPermission(token, 'ads_read')
+        : management;
+    return {
+      status: read.status,
+      expiresAt: read.expiresAt,
+      canManage: management.status === 'granted',
+    };
+  }
+
+  @Delete('accounts/:id') disconnect(
+    @Req() req: AuthedRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.db.withTenant(req.user.tenantId, async (c) => {
+      const result = await c.query(
+        "UPDATE marketing_meta_ad_accounts SET disconnected_at=now(),credentials_enc='' WHERE id=$1 AND disconnected_at IS NULL",
+        [id],
+      );
+      if (!result.rowCount) throw new BadRequestException('Ad account not found');
+      await c.query(
+        "INSERT INTO audit_logs(tenant_id,actor_id,action,resource_type,resource_id) VALUES($1,$2,'disconnect','marketing_meta_ad_accounts',$3)",
+        [req.user.tenantId, req.user.userId, id],
+      );
+      return { disconnected: true };
+    });
+  }
+
+  private saveAccount(
+    user: AuthedRequest['user'],
+    token: string,
+    accountId: string,
+    sessionId?: string,
+  ) {
+    const { tenantId, userId } = user;
     return this.db.withTenant(tenantId, async (c) => {
       await this.allowed(c);
       if (
@@ -121,7 +233,7 @@ export class MarketingMetaAdsController {
           'Meta ads_read or ads_management permission is required for this app',
         );
       const row = await this.request(token, 'act_' + accountId, {
-        fields: 'id,account_id,name,currency',
+        fields: 'id,account_id,name,currency' + (sessionId ? ',user_tasks' : ''),
       });
       if (
         row.account_id !== accountId ||
@@ -129,11 +241,27 @@ export class MarketingMetaAdsController {
         !/^[A-Z]{3}$/.test(row.currency)
       )
         throw new BadRequestException('Meta did not verify the selected account');
+      if (
+        sessionId &&
+        (!Array.isArray(row.user_tasks) ||
+          !row.user_tasks.some((task) => ['MANAGE', 'ADVERTISE'].includes(task)))
+      )
+        throw new ForbiddenException('Meta ad account management access is required');
+      if (
+        sessionId &&
+        !(
+          await c.query(
+            "UPDATE meta_connections SET assets_enc=NULL WHERE id=$1 AND kind='ads' AND user_id=$2 AND assets_enc IS NOT NULL AND expires_at>now()",
+            [sessionId, userId],
+          )
+        ).rowCount
+      )
+        throw new BadRequestException('Meta authorization expired or already used');
       const saved = (
         await c.query<{ id: string }>(
           `INSERT INTO marketing_meta_ad_accounts(tenant_id,provider_id,name,currency,credentials_enc)
          VALUES($1,$2,$3,$4,$5) ON CONFLICT(tenant_id,provider_id) DO UPDATE
-         SET name=excluded.name,currency=excluded.currency,credentials_enc=excluded.credentials_enc
+         SET name=excluded.name,currency=excluded.currency,credentials_enc=excluded.credentials_enc,disconnected_at=NULL
          RETURNING id`,
           [
             tenantId,

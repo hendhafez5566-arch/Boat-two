@@ -22,6 +22,7 @@ import { DatabaseService } from '../database/database.service';
 import { env } from '../config/env';
 import { CryptoService } from './crypto.service';
 import { ChannelsService } from './channels.service';
+import { PlansService } from '../plans/plans.service';
 import { GRAPH } from './adapters/adapter';
 import { inspectMetaMessagingPermission } from './meta-messaging-inspection';
 type Asset = {
@@ -37,6 +38,7 @@ export class MetaConnectController {
     private db: DatabaseService,
     private crypto: CryptoService,
     private channels: ChannelsService,
+    private plans: PlansService,
   ) {}
   @Get('config') config() {
     return {
@@ -90,7 +92,7 @@ export class MetaConnectController {
     this.ready();
     const { kind, withCatalog } = parse(
       z.object({
-        kind: z.enum(['facebook', 'instagram', 'whatsapp']),
+        kind: z.enum(['facebook', 'instagram', 'whatsapp', 'ads']),
         withCatalog: z.boolean().default(false),
       }),
       body,
@@ -101,21 +103,25 @@ export class MetaConnectController {
     if (kind === 'whatsapp' && !embeddedConfigId)
       throw new ServiceUnavailableException('WhatsApp Embedded Signup configuration ID required');
     const state = randomBytes(32).toString('hex');
-    await this.db.withTenant(r.user.tenantId, (c) =>
-      c.query(
+    await this.db.withTenant(r.user.tenantId, async (c) => {
+      if (kind === 'ads' && (await this.plans.getTenantPlan(c)).features.social_ads === false)
+        throw new BadRequestException('Ads management is disabled in this plan');
+      return c.query(
         'INSERT INTO meta_connections(tenant_id,user_id,state_hash,kind) VALUES($1,$2,$3,$4)',
         [r.user.tenantId, r.user.userId, digest(state), kind],
-      ),
-    );
+      );
+    });
     const params = new URLSearchParams({
       client_id: env.META_APP_ID!,
       redirect_uri: `${env.PUBLIC_API_URL}/channels/meta/callback`,
       state,
       response_type: 'code',
       scope:
-        kind === 'instagram'
-          ? 'pages_show_list,pages_manage_metadata,instagram_basic,instagram_manage_messages'
-          : 'pages_show_list,pages_manage_metadata,pages_messaging',
+        kind === 'ads'
+          ? 'ads_read,ads_management,pages_show_list,pages_read_engagement'
+          : kind === 'instagram'
+            ? 'pages_show_list,pages_manage_metadata,instagram_basic,instagram_manage_messages'
+            : 'pages_show_list,pages_manage_metadata,pages_messaging',
     });
     return {
       state,
@@ -180,12 +186,24 @@ export class MetaConnectController {
     @Query('code') code: string,
     @Res() res: Response,
   ) {
+    let destination = '/dashboard/channels';
     try {
       const input = parse(
         z.object({ state: z.string().length(64), code: z.string().min(1).max(4000) }),
         { state, code },
       );
       const { row, token } = await this.exchange(input.state, input.code);
+      if (row.kind === 'ads') {
+        destination = '/dashboard/marketing/ads';
+        await this.db.withTenant(row.tenant_id, (c) =>
+          c.query('UPDATE meta_connections SET assets_enc=$2 WHERE id=$1', [
+            row.id,
+            this.crypto.encrypt({ token }),
+          ]),
+        );
+        res.redirect(`${env.APP_URL}${destination}?meta=ready`);
+        return;
+      }
       let url: string | undefined =
         `${GRAPH}/me/accounts?fields=id,name,access_token,instagram_business_account{id,username}&limit=100`;
       const assets: Asset[] = [];
@@ -213,14 +231,14 @@ export class MetaConnectController {
       );
       res.redirect(`${env.APP_URL}/dashboard/channels?meta=ready`);
     } catch {
-      res.redirect(`${env.APP_URL}/dashboard/channels?meta=failed`);
+      res.redirect(`${env.APP_URL}${destination}?meta=failed`);
     }
   }
   @Roles('owner', 'admin') @Get('connections') list(@Req() r: AuthedRequest) {
     return this.db.withTenant(r.user.tenantId, async (c) => {
       const rows = (
         await c.query(
-          'SELECT id,kind,assets_enc FROM meta_connections WHERE consumed AND assets_enc IS NOT NULL AND expires_at>now() AND user_id=$1',
+          "SELECT id,kind,assets_enc FROM meta_connections WHERE kind<>'ads' AND consumed AND assets_enc IS NOT NULL AND expires_at>now() AND user_id=$1",
           [r.user.userId],
         )
       ).rows;
@@ -242,7 +260,7 @@ export class MetaConnectController {
     return this.db.withTenant(r.user.tenantId, async (c) => {
       const row = (
         await c.query(
-          'SELECT * FROM meta_connections WHERE id=$1 AND user_id=$2 AND expires_at>now()',
+          "SELECT * FROM meta_connections WHERE id=$1 AND kind<>'ads' AND user_id=$2 AND expires_at>now()",
           [id, r.user.userId],
         )
       ).rows[0];
