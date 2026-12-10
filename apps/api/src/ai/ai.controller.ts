@@ -98,6 +98,17 @@ export class AiController {
     return this.ai.playground(req.user.tenantId, parse(askSchema, body).question);
   }
 
+  @Roles('owner', 'admin')
+  @Post('social-caption')
+  improveSocialCaption(@Req() req: AuthedRequest, @Body() body: unknown) {
+    const input = parse(z.object({
+      caption: z.string().trim().min(1).max(4096),
+      language: z.enum(['ar', 'en']),
+      requestId: z.string().uuid(),
+    }), body);
+    return this.ai.improveSocialCaption(req.user.tenantId, input.caption, input.language, input.requestId);
+  }
+
   // ---------------------------------------------------------------- knowledge
 
   @Get('knowledge')

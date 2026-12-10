@@ -19,6 +19,7 @@ const labels: Record<string, [string, string]> = {
   published: ['منشور', 'Published'],
   scheduled: ['مجدول', 'Scheduled'],
   queued: ['في الطابور', 'Queued'],
+  sending: ['جارٍ الإرسال', 'Sending'],
   sent: ['أُرسل', 'Sent'],
   delivered: ['تم التسليم', 'Delivered'],
   read: ['مقروء', 'Read'],

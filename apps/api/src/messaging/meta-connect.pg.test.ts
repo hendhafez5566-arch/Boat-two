@@ -42,6 +42,9 @@ test('Meta onboarding and token rotation preserve tenant and phone identity in P
   await pg.exec(
     readFileSync(resolve(__dirname, '../database/migrations/013_meta_connections.sql'), 'utf8'),
   );
+  await pg.exec('CREATE TABLE flows(id uuid PRIMARY KEY)');
+  for (const migration of ['137_marketing_meta_ad_accounts.sql', '138_meta_ad_oauth.sql'])
+    await pg.exec(readFileSync(resolve(__dirname, '../database/migrations/', migration), 'utf8'));
   type Client = { query: (sql: string, params?: unknown[]) => Promise<any> };
   await pg.exec(
     `CREATE FUNCTION channel_lookup(p_type text,p_external_id text) RETURNS SETOF channels LANGUAGE sql SECURITY DEFINER SET search_path=public AS $$ SELECT * FROM channels WHERE type=p_type AND external_id=p_external_id $$; REVOKE ALL ON FUNCTION channel_lookup(text,text) FROM PUBLIC; GRANT EXECUTE ON FUNCTION channel_lookup(text,text) TO app_user;`,
@@ -74,7 +77,9 @@ test('Meta onboarding and token rotation preserve tenant and phone identity in P
   };
   const crypto = new CryptoService();
   const channels = new ChannelsService(db, { assertWithinLimit: async () => {} } as never, crypto);
-  const controller = new MetaConnectController(db, crypto, channels);
+  const controller = new MetaConnectController(db, crypto, channels, {
+    getTenantPlan: async () => ({ features: {} }),
+  } as never);
   const req = { user: { userId: user, tenantId: tenant, role: 'owner' } } as any;
   let valid = true,
     app = '100',
@@ -134,6 +139,30 @@ test('Meta onboarding and token rotation preserve tenant and phone identity in P
         const row = (await pg.query<any>('SELECT * FROM channels')).rows[0];
         assert.ok(!row.credentials_enc.includes('synthetic-onboarding-token'));
         assert.equal(row.settings.metaAuthorization.status, 'granted');
+      },
+    );
+    await t.test(
+      'Facebook OAuth for ads uses the channel callback and consumes state once',
+      async () => {
+        const start = await controller.start(req, { kind: 'ads' });
+        const authorize = new URL(start.authorizeUrl);
+        assert.equal(authorize.origin, 'https://www.facebook.com');
+        assert.match(authorize.searchParams.get('scope') ?? '', /ads_management/);
+        const redirects: string[] = [];
+        const response = { redirect: (url: string) => redirects.push(url) } as never;
+        const before = exchangeCalls;
+        await controller.callback(start.state, 'synthetic-code', response);
+        assert.match(redirects[0], /dashboard\/marketing\/ads\?meta=ready$/);
+        assert.equal((await controller.list(req)).length, 0);
+        const row = (
+          await pg.query<{ assets_enc: string }>(
+            "SELECT assets_enc FROM meta_connections WHERE kind='ads'",
+          )
+        ).rows[0];
+        assert.ok(row.assets_enc && !row.assets_enc.includes('synthetic-onboarding-token'));
+        await controller.callback(start.state, 'synthetic-code', response);
+        assert.match(redirects[1], /meta=failed$/);
+        assert.equal(exchangeCalls, before + 1);
       },
     );
     const channel = (await pg.query<any>('SELECT * FROM channels')).rows[0];

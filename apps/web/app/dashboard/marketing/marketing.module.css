@@ -1,0 +1,135 @@
+.page {
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+.heading,
+.tools,
+.views,
+.period {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.heading,
+.period {
+  justify-content: space-between;
+}
+.heading h1 {
+  margin: 0;
+}
+.heading p {
+  margin: 3px 0 0;
+}
+.tools input,
+.tools select {
+  flex: 1 1 155px;
+  min-width: 0;
+}
+.views [aria-pressed='true'] {
+  background: var(--primary-soft);
+  border-color: var(--primary-line);
+  color: var(--primary-deep);
+}
+.panel {
+  padding: 14px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-xs);
+  min-width: 0;
+}
+.metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 155px), 1fr));
+  gap: 10px;
+}
+.metrics strong {
+  display: block;
+  font-size: var(--text-page);
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  margin-top: 12px;
+  gap: 4px;
+}
+.weekday {
+  text-align: center;
+  color: var(--muted);
+  font-size: var(--text-caption);
+}
+.day {
+  border: 1px solid var(--line);
+  border-radius: 7px;
+  padding: 4px;
+  min-height: 76px;
+  min-width: 0;
+}
+.day time {
+  display: block;
+  padding-inline: 3px;
+  font-size: var(--text-caption);
+}
+.post {
+  display: block;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  border-inline-start: 2px solid var(--primary);
+  padding: 4px;
+  margin-top: 4px;
+  border-radius: 4px;
+  background: var(--primary-soft);
+}
+.post[data-channel='facebook'] {
+  border-inline-start-color: #1877f2;
+}
+.post[data-channel='instagram'] {
+  border-inline-start-color: #bc4276;
+}
+.grid .post {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--text-caption);
+}
+.rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.rows li + li {
+  margin-top: 8px;
+}
+.rows small {
+  display: block;
+  color: var(--muted);
+}
+.mobileAgenda {
+  display: none;
+}
+@media (max-width: 640px) {
+  .grid {
+    display: none;
+  }
+  .mobileAgenda {
+    display: block;
+    margin-top: 12px;
+  }
+}
+
+.reportTable {
+  overflow-x: auto;
+}
+.reportTable table {
+  border-collapse: collapse;
+  width: 100%;
+  min-width: 560px;
+}
+.reportTable th,
+.reportTable td {
+  border-bottom: 1px solid var(--line);
+  text-align: start;
+  padding: 8px;
+}

@@ -1,3 +1,7 @@
+import { MarketingMetaAdsController } from "./marketing-meta-ads.controller";
+import { CryptoService } from "../messaging/crypto.service";
+import { MarketingLeadScoringController } from './marketing-lead-scoring.controller';
+import { MarketingAdsController } from './marketing-ads.controller';
 import { MetaCatalogController } from './meta-catalog.controller';
 import { OrderWorkflowsModule } from './order-workflows.module';
 import { DataSourcesService } from './data-sources.service';
@@ -10,8 +14,8 @@ import { SocialService } from './social.service';
 import { CommerceController } from './commerce.controller';
 @Module({
   imports: [MessagingModule, IntegrationsModule, OrderWorkflowsModule],
-  providers: [CommerceService, SocialService, DataSourcesService],
-  controllers: [MetaCatalogController, CommerceController, DataSourcesController],
+  providers: [CryptoService, CommerceService, SocialService, DataSourcesService],
+  controllers: [MarketingMetaAdsController, MarketingLeadScoringController, MarketingAdsController, MetaCatalogController, CommerceController, DataSourcesController],
   exports: [CommerceService, DataSourcesService],
 })
 export class CommerceModule {}

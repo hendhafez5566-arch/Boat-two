@@ -14,6 +14,7 @@ const row = z.object({
   imageUrl: httpUrl.optional(),
 });
 
+// eslint-disable-next-line no-control-regex -- Reject control characters in catalog identifiers.
 const retailerId = z.string().trim().min(1).max(200).regex(/^[^\x00-\x1f\x7f]+$/);
 export const templateProductsSchema = z.object({
   thumbnail: retailerId,
@@ -128,7 +129,10 @@ export const contentSchema = z
   })
   .refine((c) => Object.values(c).some((v) => v !== undefined), 'Empty message');
 
-export type MessageContent = z.infer<typeof contentSchema>;
+export type MessageContent = z.infer<typeof contentSchema> & {
+  /** Supplied only by authenticated WhatsApp webhooks, never by the outbound schema. */
+  metaAdReferral?: { adId: string };
+};
 
 export function messageTypeOf(c: MessageContent): string {
   if(c.product||c.productList||c.whatsappFlow)return 'interactive';

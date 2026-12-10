@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { useData } from '../../../components/business/useData';
 import {useLocale} from '../../../components/product/locale';
 import {NavIcon} from '../../../components/product/NavIcon';
 import {statusLabel} from '../../../components/product/status';
@@ -8,6 +9,14 @@ import type {Usage} from '../../../components/business/SubscriptionUsageProvider
 import styles from './subscription.module.css';
 export default function CurrentSubscription({usage,plan,billing,stale,billingLoading,billingError,role}:{usage:Usage|null|undefined;plan:BillingPlan|undefined;billing:BillingStatus|null;stale:boolean;billingLoading:boolean;billingError:string;role?:string}){
  const {t,language}=useLocale(),n=new Intl.NumberFormat(language==='ar'?'ar-EG':'en-GB');
+ const marketing=useData<Record<string,{used:number;limit:number}>>(['owner','admin'].includes(role??'')?'/commerce/social/usage':null,{});
+ const marketingLabels:Record<string,string>={
+  social_accounts:t('الحسابات الاجتماعية','Social accounts'),
+  social_posts_per_month:t('المنشورات الجديدة هذا الشهر','New posts this month'),
+  social_scheduled_posts:t('المنشورات المجدولة','Scheduled posts'),
+  social_comment_rules:t('قواعد الرد التلقائي','Automatic reply rules'),
+  social_automatic_replies_per_month:t('محاولات الرد التلقائي هذا الشهر','Automatic reply attempts this month'),
+ };
  const date=(value:string|null|undefined)=>value?billingDate(value,language,'UTC'):'—';
  if(!usage)return <section className={styles.panel} role={stale?'alert':'status'}>{stale?t('تعذّر تحميل الاشتراك','Subscription unavailable'):t('جارٍ تحميل الاشتراك…','Loading subscription…')}</section>;
  const effective=usage.plan,sub=!billingLoading&&!billingError?billing?.subscription:null;
@@ -27,6 +36,13 @@ export default function CurrentSubscription({usage,plan,billing,stale,billingLoa
  {(effective.trial_expired||effective.delinquent_restricted)&&<p className={styles.warning} role="status">{t('تطبق حاليًا حدود الباقة المجانية. راجع الباقات المتاحة لاستعادة السعة.','Free plan limits currently apply. Review available plans to restore capacity.')}</p>}
  {billingError&&<p className="notice error" role="alert">{t('تعذّر التحقق من تفاصيل الفوترة.','Billing details could not be verified.')}</p>}
  {billing?.configured===false&&!billingError&&<p className={styles.muted}>{t('الدفع الإلكتروني غير متاح حاليًا.','Online payment is currently unavailable.')}</p>}
+ {marketing.loadedPath&&Object.keys(marketing.data).length>0&&<section className={styles.panel}>
+  <h2>{t('استهلاك التسويق','Marketing usage')}</h2>
+  <dl className={styles.sideFacts}>{Object.entries(marketingLabels).map(([key,label])=>{
+   const meter=marketing.data[key];if(!meter)return null;
+   return <div key={key}><dt>{label}</dt><dd>{n.format(meter.used)} / {meter.limit===-1?t('غير محدود','Unlimited'):n.format(meter.limit)}</dd></div>;
+  })}</dl>
+ </section>}
  <section className={styles.panel}><h2>{t('مساعدة الاشتراك','Subscription support')}</h2><Link className="btn" href="/dashboard/support"><NavIcon name="support"/>{t('تواصل مع الدعم','Contact support')}</Link></section>
  </div>;
 }

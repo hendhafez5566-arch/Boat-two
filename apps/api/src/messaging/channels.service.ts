@@ -1,3 +1,4 @@
+import { marketingCounter } from '../plans/marketing-usage';
 import { sparsePatch } from '../common/zod';
 import {
   BadRequestException,
@@ -548,6 +549,8 @@ export class ChannelsService {
         await c.query('SELECT id FROM tenants FOR NO KEY UPDATE');
         const count = (await c.query('SELECT count(*)::int AS n FROM channels')).rows[0].n;
         await this.plans.assertWithinLimit(c, 'channels', count);
+        if (input.type === 'facebook' || input.type === 'instagram')
+          await this.plans.assertWithinLimit(c,'social_accounts',await marketingCounter(c,'social_accounts'));
         const r = await c.query(
           `INSERT INTO channels (tenant_id, type, name, external_id, credentials_enc, settings)
            VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${PUBLIC_COLS}`,

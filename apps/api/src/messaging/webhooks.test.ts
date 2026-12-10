@@ -108,3 +108,27 @@ test('Telegram persists callback before answering it and ignores acknowledgement
   calls.length=0;failWrite=true;await assert.rejects(controller.telegram('12345','secret',body),/database unavailable/);assert.deepEqual(calls,['persist']);
  }finally{globalThis.fetch=original;}
 });
+
+
+test('Meta comments are parsed separately from inbox messages and omit page echoes', async () => {
+  const { parseMeta } = await import('./webhook-parsers');
+  const base = { item: 'comment', verb: 'add', comment_id: '123_456', post_id: '123_450', message: 'التفاصيل', from: { id: '789', name: 'Customer' } };
+  const facebook = parseMeta({ object: 'page', entry: [{ id: '123', changes: [
+    { field: 'feed', value: base },
+    { field: 'feed', value: { ...base, verb: 'edited' } },
+    { field: 'feed', value: { ...base, from: { id: '123' } } },
+  ] }] });
+  assert.deepEqual(facebook, [{
+    kind: 'comment', channelType: 'facebook', externalChannelId: '123',
+    externalCommentId: '123_456', externalPostId: '123_450',
+    authorId: '789', authorName: 'Customer', text: 'التفاصيل',
+  }]);
+
+  const instagram = parseMeta({ object: 'instagram', entry: [{ id: '100', changes: [
+    { field: 'comments', value: { id: '200', media: { id: '300' }, text: 'Details', from: { id: '400', username: 'sample' } } },
+  ] }] });
+  assert.deepEqual(instagram, [{
+    kind: 'comment', channelType: 'instagram', externalChannelId: '100',
+    externalCommentId: '200', externalPostId: '300', authorId: '400', authorName: 'sample', text: 'Details',
+  }]);
+});

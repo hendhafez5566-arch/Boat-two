@@ -1,3 +1,4 @@
+import { findMetaAdRoutes } from './meta-ad-routing';
 import { activeBotSettings, duringBusinessHours, shouldRunGetStarted } from '../messaging/bot-runtime-settings';
 import { DataSourcesService } from '../commerce/data-sources.service';
 import { readSystemActions, inboundSystemAction } from './system-actions';
@@ -220,6 +221,21 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
         duringBusinessHours(active.businessHour, new Date())
       )
         return { conv, businessHoursBlocked: true };
+
+      const adId = !e.eventName && conv.channel_type === 'whatsapp'
+        ? e.content.metaAdReferral?.adId
+        : undefined;
+      if (adId) {
+        const routes = await findMetaAdRoutes(c, e.tenantId, adId, conv.channel_id);
+        if (routes.length === 1) {
+          await c.query(
+            "UPDATE flow_sessions SET status='expired',updated_at=now() WHERE conversation_id=$1 AND status='waiting'",
+            [e.conversationId],
+          );
+          return { conv, primaryFlow: routes[0] };
+        }
+        if (routes.length > 1) return { conv, primaryUnavailable: true };
+      }
 
       let session = (
         await c.query(

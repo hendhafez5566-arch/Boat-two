@@ -9,6 +9,7 @@ import {
   Logger,
   OnModuleInit,
   OnModuleDestroy,
+  Optional,
   Post,
   Param,
   Query,
@@ -23,6 +24,7 @@ import { env } from '../config/env';
 import { DatabaseService } from '../database/database.service';
 import { ChannelsService } from './channels.service';
 import {telegramCall,telegramWebhookAuthorized} from './adapters/telegram.adapter';
+import { MarketingCommentsService } from './marketing-comments.service';
 import { MessagingService } from './messaging.service';
 import { InboundEvent, parseMeta, parseWhatsApp, parseTelegram } from './webhook-parsers';
 
@@ -36,6 +38,7 @@ export class WebhooksController implements OnModuleInit, OnModuleDestroy {
     private readonly db: DatabaseService,
     private readonly channels: ChannelsService,
     private readonly messaging: MessagingService,
+    @Optional() private readonly comments?: MarketingCommentsService,
   ) {}
 
   private verifyChallenge(mode: string, token: string, challenge: string) {
@@ -167,7 +170,7 @@ export class WebhooksController implements OnModuleInit, OnModuleDestroy {
       const channel = await this.channels.lookup(ev.channelType, ev.externalChannelId);
       if (!channel || channel.status !== 'active') { unmatched++; continue; }
       const payload = JSON.stringify(ev);
-      const key = createHash('sha256').update(payload).digest('hex');
+      const key = createHash('sha256').update(ev.kind === 'comment' ? 'comment:' + ev.externalCommentId : payload).digest('hex');
       await this.db.withTenant(channel.tenant_id, (c) =>
         c.query(
           `INSERT INTO webhook_jobs(tenant_id,channel_id,dedupe_key,payload) VALUES($1,$2,$3,$4) ON CONFLICT(channel_id,dedupe_key) DO NOTHING`,
@@ -205,6 +208,10 @@ export class WebhooksController implements OnModuleInit, OnModuleDestroy {
               externalMessageId: ev.externalMessageId,
               content: ev.content,
             });
+          else if (ev.kind === 'comment') {
+            if (!this.comments) throw new Error('Marketing comment service unavailable');
+            await this.comments.receive(channel,ev);
+          }
           else
             await this.messaging.updateStatus(channel, ev.externalMessageId, ev.status, ev.error);
           await this.db.withTenant(job.tenant_id, (c) =>

@@ -1,3 +1,4 @@
+import { MarketingCommentsService } from '../messaging/marketing-comments.service';
 import { OrderWorkflowsService, orderWorkflowSchema, workflowSource } from './order-workflows.service';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
@@ -33,6 +34,17 @@ import {
   serviceSchema,
   socialSchema,
 } from './contracts';
+const commentRuleSchema = z.object({
+  channelId: z.string().uuid(),
+  name: z.string().trim().min(1).max(120),
+  providerPostId: z.string().trim().max(100).regex(/^\d+(?:_\d+)?$/).optional(),
+  keywords: z.array(z.string().trim().min(1).max(100)).max(20),
+  exclusions: z.array(z.string().trim().min(1).max(100)).max(20),
+  reply: z.string().trim().min(1).max(1000),
+  replyVisibility: z.enum(['public','private']).default('public'),
+  enabled: z.boolean(),
+});
+
 @Controller('commerce')
 @Roles('owner', 'admin')
 export class CommerceController {
@@ -40,6 +52,7 @@ export class CommerceController {
     private commerce: CommerceService,
     private social: SocialService,
     private workflows: OrderWorkflowsService,
+    private marketingComments: MarketingCommentsService,
   ) {}
   @Get('categories') categories(@Req() r: AuthedRequest) {
     return this.commerce.categories(r.user.tenantId);
@@ -262,11 +275,83 @@ export class CommerceController {
     parse(z.object({ confirm: z.literal(true) }), body);
     return this.commerce.syncCalendar(r.user.tenantId, id);
   }
+  @Get('social/comments') socialComments(@Req() r: AuthedRequest, @Query() query: unknown) {
+    const filters = parse(z.object({
+      page: z.coerce.number().int().min(1).max(100000).default(1),
+      channelType: z.enum(['facebook', 'instagram']).optional(),
+      automatedOnly: z.literal('true').optional(),
+    }), query);
+    return this.marketingComments.comments(r.user.tenantId, filters);
+  }
+
+  @Post('social/comments/:id/reply') replyToSocialComment(
+    @Req() r: AuthedRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+  ) {
+    const input = parse(z.object({
+      confirm: z.literal(true),
+      text: z.string().trim().min(1).max(1000),
+    }), body);
+    return this.marketingComments.replyToComment(r.user.tenantId, r.user.userId, id, input.text);
+  }
+
+  @Post('social/comments/:id/private-reply') replyPrivatelyToSocialComment(
+    @Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown,
+  ) {
+    const input = parse(z.object({
+      confirm: z.literal(true), text: z.string().trim().min(1).max(1000),
+    }), body);
+    return this.marketingComments.replyPrivately(r.user.tenantId,r.user.userId,id,input.text);
+  }
+
+  @Get('social/channels/:id/provider-posts') providerPosts(
+    @Req() r: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Query('after') cursor: unknown,
+  ) {
+    const after = parse(z.string().max(2048).optional(), cursor);
+    return this.marketingComments.providerPosts(r.user.tenantId, id, after);
+  }
+
+  @Get('social/comment-rules') socialCommentRules(@Req() r: AuthedRequest) {
+    return this.marketingComments.rules(r.user.tenantId);
+  }
+
+  @Post('social/comment-rules') createSocialCommentRule(@Req() r: AuthedRequest,@Body() body: unknown) {
+    return this.marketingComments.saveRule(r.user.tenantId,r.user.userId,parse(commentRuleSchema,body));
+  }
+
+  @Patch('social/comment-rules/:id') editSocialCommentRule(
+    @Req() r: AuthedRequest,@Param('id',ParseUUIDPipe) id: string,@Body() body: unknown,
+  ) {
+    return this.marketingComments.saveRule(r.user.tenantId,r.user.userId,parse(commentRuleSchema,body),id);
+  }
+
+  @Get('social/usage') socialUsage(@Req() r: AuthedRequest) {
+    return this.social.usage(r.user.tenantId);
+  }
+
+  @Get('social/analytics') socialAnalytics(@Req() r: AuthedRequest,@Query() query: unknown) {
+    const range = parse(z.object({
+      from: z.iso.date(),
+      until: z.iso.date(),
+      channel: z.enum(['facebook','instagram']).optional(),
+    }),query);
+    const duration = Date.parse(range.until)-Date.parse(range.from);
+    if (duration<0 || duration>365*86400_000)
+      throw new BadRequestException('Choose an ordered reporting range of up to 366 days');
+    return this.social.analytics(r.user.tenantId,range);
+  }
+
   @Get('social') posts(@Req() r: AuthedRequest) {
     return this.social.list(r.user.tenantId);
   }
   @Get('social/index') socialIndex(@Req() r: AuthedRequest,@Query() query:unknown){
-    const q=parse(z.object({format:z.enum(['multimedia','cta','carousel']).optional(),kind:z.enum(['text','link','image','video','carousel','cta']).optional(),channelId:z.string().uuid().optional(),status:z.enum(['draft','scheduled','sending','published','failed','ambiguous']).optional(),q:z.string().trim().max(150).default(''),page:z.coerce.number().int().min(1).max(100000).default(1),limit:z.coerce.number().int().min(1).max(100).default(10)}),query);
+    const q=parse(z.object({from:z.string().datetime().optional(),until:z.string().datetime().optional(),channelType:z.enum(['facebook','instagram']).optional(),format:z.enum(['multimedia','cta','carousel']).optional(),kind:z.enum(['text','link','image','video','carousel','cta']).optional(),channelId:z.string().uuid().optional(),status:z.enum(['draft','scheduled','sending','published','failed','ambiguous']).optional(),q:z.string().trim().max(150).default(''),page:z.coerce.number().int().min(1).max(100000).default(1),limit:z.coerce.number().int().min(1).max(100).default(10)}),query);
+    if ((q.from || q.until) && (!q.from || !q.until ||
+      Date.parse(q.until) <= Date.parse(q.from) ||
+      Date.parse(q.until) - Date.parse(q.from) > 43 * 86400_000)) {
+      throw new BadRequestException('Choose a calendar range of up to 43 days');
+    }
     return this.social.index(r.user.tenantId,q);
   }
   @Get('social/:id/detail') socialDetail(@Req() r:AuthedRequest,@Param('id',ParseUUIDPipe) id:string){return this.social.detail(r.user.tenantId,id);}
@@ -276,6 +361,18 @@ export class CommerceController {
   }
   @Post('social') savePost(@Req() r: AuthedRequest, @Body() body: unknown) {
     return this.social.save(r.user.tenantId, parse(socialSchema, body));
+  }
+  @Post('social/batch') savePosts(@Req() r: AuthedRequest, @Body() body: unknown) {
+    const { posts } = parse(z.object({ posts: z.array(socialSchema).min(1).max(10) }), body);
+    return this.social.saveBatch(r.user.tenantId, posts);
+  }
+  @Post('social/:id/publish') publishPost(
+    @Req() r: AuthedRequest,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body() body: unknown,
+  ) {
+    parse(z.object({ confirm: z.literal(true) }), body);
+    return this.social.queue(r.user.tenantId, id, new Date().toISOString(), true);
   }
   @Patch('social/:id') editPost(
     @Req() r: AuthedRequest,
@@ -300,6 +397,11 @@ export class CommerceController {
       body,
     );
     return this.social.queue(r.user.tenantId, id, b.scheduledAt);
+  }
+  @Post('social/:id/copy') copySocialPost(
+    @Req() r: AuthedRequest,@Param('id',ParseUUIDPipe) id: string,
+  ) {
+    return this.social.copy(r.user.tenantId,id);
   }
   @Post('social/:id/retry-draft') retry(
     @Req() r: AuthedRequest,
