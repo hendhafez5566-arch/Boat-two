@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useData } from '../../../../components/business/useData';
 import { useLocale } from '../../../../components/product/locale';
+import { AdAttribution } from './AdAttribution';
 import { LeadScoring } from './LeadScoring';
 import styles from '../marketing.module.css';
 
@@ -165,10 +166,11 @@ export default function MarketingAnalytics() {
       )}
       <p className="notice">
         {t(
-          'الوصول والظهور والإنفاق والمبيعات المنسوبة غير متاحة حاليًا في هذا التقرير.',
-          'Reach, impressions, spend and attributed sales are currently unavailable in this report.',
+          'الوصول والظهور والإنفاق غير متاحة في تقرير نشاط المنشورات والتعليقات.',
+          'Reach, impressions and spend are unavailable in the post and comment activity report.',
         )}
       </p>
+      {valid && !range.channel && <AdAttribution from={range.from} until={range.until} />}
       <LeadScoring />
     </main>
   );

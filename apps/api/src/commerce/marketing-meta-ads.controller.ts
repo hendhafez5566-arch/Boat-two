@@ -1,3 +1,4 @@
+import { readAdAttribution } from './marketing-ad-attribution';
 import {
   BadGatewayException,
   BadRequestException,
@@ -97,6 +98,17 @@ export class MarketingMetaAdsController {
       ).rows[0];
       if (!row) throw new BadRequestException('Ad account not found');
       return { row, token: this.crypto.decrypt<{ token: string }>(row.credentials_enc).token };
+    });
+  }
+
+  @Get('attribution') attribution(@Req() req: AuthedRequest, @Query() query: unknown) {
+    const { from, until } = parse(z.object({ from: z.iso.date(), until: z.iso.date() }), query);
+    const duration = Date.parse(until) - Date.parse(from);
+    if (duration < 0 || duration > 365 * 86400_000)
+      throw new BadRequestException('Choose an ordered reporting range of up to 366 days');
+    return this.db.withTenant(req.user.tenantId, async (c) => {
+      await this.allowed(c);
+      return readAdAttribution(c, req.user.tenantId, from, until);
     });
   }
 
