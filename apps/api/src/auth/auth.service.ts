@@ -44,20 +44,29 @@ export class AuthService {
     return r.rows;
   }
 
-  private async issueTokens(userId: string, tenantId: string, role: Role) {
-    const version =
-      (await this.db.query('SELECT session_version FROM users WHERE id=$1', [userId])).rows[0]
-        ?.session_version ?? 0;
+  private async issueTokens(
+    userId: string,
+    tenantId: string,
+    role: Role,
+    client: Pick<DatabaseService, 'query'> = this.db,
+  ) {
+    const account = (
+      await client.query<{ session_version: number }>(
+        'SELECT session_version FROM users WHERE id=$1 AND disabled_at IS NULL',
+        [userId],
+      )
+    ).rows[0];
+    if (!account) throw new UnauthorizedException('Account unavailable');
     const sessionId = randomUUID();
     const accessToken = await this.jwt.signAsync({
       sub: userId,
       tid: tenantId,
       role,
-      sv: version,
+      sv: account.session_version,
       sid: sessionId,
     });
     const refreshToken = randomBytes(32).toString('hex');
-    await this.db.query(
+    await client.query(
       `INSERT INTO refresh_tokens (user_id, tenant_id, token_hash, expires_at,id)
        VALUES ($1, $2, $3, now() + ($4 || ' days')::interval,$5)`,
       [userId, tenantId, sha256(refreshToken), String(env.REFRESH_TTL_DAYS), sessionId],
@@ -170,19 +179,35 @@ export class AuthService {
 
   async refresh(refreshToken: string) {
     const hash = sha256(refreshToken);
-    const r = await this.db.query<{ id: string; user_id: string; tenant_id: string }>(
-      `UPDATE refresh_tokens SET revoked_at = now()
-       WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()
-       RETURNING id, user_id, tenant_id`,
+    const { rows: [session] } = await this.db.query<{ user_id: string; tenant_id: string }>(
+      `SELECT user_id, tenant_id FROM refresh_tokens
+       WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at>now()`,
       [hash],
     );
-    const row = r.rows[0];
-    if (!row) throw new UnauthorizedException('Invalid refresh token');
+    if (!session) throw new UnauthorizedException('Invalid refresh token');
 
-    const space = (await this.workspaces(row.user_id)).find((s) => s.tenant_id === row.tenant_id);
-    if (!space) throw new ForbiddenException('Membership removed');
+    return this.db.withTenant(session.tenant_id, async (client) => {
+      // Reset and account revocation lock the user before invalidating refresh tokens.
+      const account = await client.query(
+        'SELECT id FROM users WHERE id=$1 AND disabled_at IS NULL FOR UPDATE',
+        [session.user_id],
+      );
+      if (!account.rowCount) throw new UnauthorizedException('Account unavailable');
 
-    return this.issueTokens(row.user_id, row.tenant_id, space.role);
+      const consumed = await client.query(
+        `UPDATE refresh_tokens SET revoked_at=now()
+         WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at>now()`,
+        [hash],
+      );
+      if (!consumed.rowCount) throw new UnauthorizedException('Invalid refresh token');
+
+      const { rows } = await client.query<Workspace>('SELECT * FROM auth_user_memberships($1)', [
+        session.user_id,
+      ]);
+      const workspace = rows.find((item) => item.tenant_id === session.tenant_id);
+      if (!workspace) throw new ForbiddenException('Membership removed');
+      return this.issueTokens(session.user_id, session.tenant_id, workspace.role, client);
+    });
   }
 
   async logout(refreshToken: string) {
