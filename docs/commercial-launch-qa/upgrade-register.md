@@ -15,8 +15,8 @@ Use one row per independently verifiable function. Valid states are NOT STARTED,
 
 | Section | Page | Function | Finding | Severity | Required result | State | Software | Functional | Visual | Mobile | Permissions | Post-deploy | Commit / evidence |
 |---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Accounts | Sessions | Rotate refresh token | Old token was consumed before replacement was committed | High | Serialize rotation with account revocation and roll back on failure | TESTED | PostgreSQL fixture covers rollback on signing failure, simultaneous rotation and disabled account | | | | | | Commit introducing this row |
-| Accounts | Recovery | Request and deliver a reset link | Preview status unavailable | Critical | Receive a test message and redeem a one-time reset link | BLOCKED | Earlier database action tests in release matrix | Delivered message pending | English screen showed disabled request | | | Preview API returned available=false on December 14 | 6716b2af |
+| Accounts | Sessions | Rotate refresh token | Old token was consumed before replacement was committed | High | Serialize rotation with account revocation and roll back on failure | VERIFIED | PostgreSQL fixture covers rollback on signing failure, simultaneous rotation and disabled account | Two simultaneous Preview refreshes returned 200 and 401. Replaced access failed. Logout invalidated the replacement. | | | Two synthetic owners could not switch into each other’s workspace | PASS | 11d72603 |
+| Accounts | Recovery | Request and deliver a reset link | Preview status unavailable | Critical | Receive a test message and redeem a one-time reset link | BLOCKED | Earlier database action tests in release matrix | Delivered message pending | English screen showed disabled request | | | Preview API returned available=false on December 14 | 11d72603 and 6716b2af |
 | Accounts | Recovery | Reset expiry and session revocation | Hosted completion unverified | High | Confirm expiry, single use and subsequent sign-in under the new password | NOT STARTED | Earlier database coverage | | | | | | Release matrix |
 | Accounts | Sign-in and profile | Registration, sign-in, sign-out, email confirmation, change password, devices, 2FA | Current baseline acceptance open | High | Complete each account journey in isolated test workspaces | NOT STARTED | | | | | | | |
 | Team and permissions | Team, protected routes and files | Role and workspace boundaries | Complete two-company matrix pending | Critical | Verify permissions and revocation using isolated tenants | NOT STARTED | Earlier regression evidence | | | | | | |
@@ -50,7 +50,11 @@ Each section below needs function-level rows for nested pages, actions, error st
 
 ## Verification for the session batch
 
-- API TypeScript build passed. The complete API test run passed 331 tests, including migration 139, password reset actions, membership authorization and refresh rotation.
+- API TypeScript and the web production build passed. All 331 API tests passed, including migration 139, password reset actions, membership authorization and refresh rotation. Changed files passed ESLint. Repository ESLint remains FAILED with 72 diagnostics.
+- Railway reported SUCCESS for both services at `11d72603ea9013d5e1f9e6a5b342ceeddd47335d`. API deployment: `18a94084-9713-4cd9-87da-6e58bdb16830`. Web deployment: `9b2509fc-4b66-47ad-93e0-a722a057fae4`.
+- On Preview, two fresh synthetic workspaces registered and remained isolated for the workspace-selection operation. Login, session rotation, access invalidation and logout passed. Named roles beyond the two owners and end-to-end browser login remain open.
+- Railway’s API startup log reported a log-ingestion rate limit and 34 dropped log entries. Web reported no error or fatal entries in the sampled startup log. Review API startup logging volume.
+- A local embedded PostgreSQL fixture applied the full migration set and restored a backup into a separate database. Each of the two synthetic tenants saw only its own contact after restore. Hosted restoration remains open.
 - The approved gateway URL and token variable names are absent from the Preview API service configuration. The English recovery form displayed the unavailable message and disabled the request button.
 
 ## External acceptance inputs
