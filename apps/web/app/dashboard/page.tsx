@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { api, getSession, setSession } from '../../lib/api';
+import { api } from '../../lib/api';
 
 type Workspace = {
   tenant: { name: string };
@@ -14,17 +14,11 @@ export default function Dashboard() {
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!getSession()) {
-      window.location.href = '/login';
-      return;
-    }
     api<Workspace>('/workspace').then(setWs).catch((e) => setError(e.message));
   }, []);
 
   async function logout() {
-    const s = getSession();
-    if (s) await api('/auth/logout', { method: 'POST', body: JSON.stringify({ refreshToken: s.refreshToken }) }).catch(() => {});
-    setSession(null);
+    await api('/auth/logout', { method: 'POST' }).catch(() => {});
     window.location.href = '/login';
   }
 

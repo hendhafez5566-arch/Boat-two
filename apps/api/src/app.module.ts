@@ -18,7 +18,11 @@ import { WorkspaceModule } from './workspace/workspace.module';
     LoggerModule.forRoot({
       pinoHttp: {
         level: process.env.NODE_ENV === 'production' ? 'info' : 'debug',
-        redact: ['req.headers.authorization'],
+        redact: [
+          'req.headers.authorization',
+          'req.headers["x-visitor-token"]',
+          'req.headers["x-boat-client-proof"]',
+        ],
       },
     }),
     EventEmitterModule.forRoot(),

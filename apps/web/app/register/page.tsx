@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { api, setSession } from '../../lib/api';
+import { api } from '../../lib/api';
 
 export default function Register() {
   const [error, setError] = useState('');
@@ -9,7 +9,7 @@ export default function Register() {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     try {
-      const t = await api<{ accessToken: string; refreshToken: string }>('/auth/register', {
+      await api('/auth/register', {
         method: 'POST',
         body: JSON.stringify({
           fullName: f.get('fullName'),
@@ -18,7 +18,6 @@ export default function Register() {
           password: f.get('password'),
         }),
       });
-      setSession({ accessToken: t.accessToken, refreshToken: t.refreshToken });
       window.location.href = '/dashboard';
     } catch (err) {
       setError((err as Error).message);

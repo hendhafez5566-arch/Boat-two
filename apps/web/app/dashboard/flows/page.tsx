@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { api, getSession } from '../../../lib/api';
+import { api } from '../../../lib/api';
 
 type Flow = {
   id: string;
@@ -20,7 +20,6 @@ export default function Flows() {
 
   const load = () => api<Flow[]>('/flows').then(setItems).catch((e) => setError(e.message));
   useEffect(() => {
-    if (!getSession()) { window.location.href = '/login'; return; }
     load();
   }, []);
 

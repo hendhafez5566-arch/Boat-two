@@ -45,11 +45,17 @@ jobs:
           docker run -d --name boat-api-smoke --network host \
             -e DATABASE_URL=postgres://app_user:app_pass@127.0.0.1:5432/chatbot \
             -e REDIS_URL=redis://127.0.0.1:6379 \
+            -e CORS_ORIGINS=http://127.0.0.1:3000 \
+            -e WIDGET_TOKEN_SECRET=ci-only-fake-widget-signing-key-00000000 \
+            -e AUTH_BRIDGE_SECRET=ci-only-fake-bridge-000000000000000000 \
             -e META_APP_SECRET=ci-only-fake-meta-secret \
             -e JWT_SECRET=ci-only-fake-jwt-secret-000000000000 \
             -e ENCRYPTION_KEY=0000000000000000000000000000000000000000000000000000000000000000 \
             boat-api
-          docker run -d --name boat-web-smoke --network host boat-web
+          docker run -d --name boat-web-smoke --network host \
+            -e API_INTERNAL_URL=http://127.0.0.1:4000 \
+            -e AUTH_BRIDGE_SECRET=ci-only-fake-bridge-000000000000000000 \
+            boat-web
           curl --fail --silent --show-error --max-time 5 --retry 20 --retry-delay 1 --retry-connrefused \
             http://127.0.0.1:4000/health |
             jq -e '.status == "ok" and .db == "up"'
@@ -105,6 +111,32 @@ jobs:
           SQL
           scripts/phase2-restore-drill.sh
           scripts/phase2-restore-drill.sh
+      - name: Verify account protections, widget and browser sessions
+        run: node scripts/phase3-smoke.mjs
+      - name: Verify API developer entry point
+        shell: bash
+        env:
+          API_PORT: '4001'
+          DATABASE_URL: postgres://app_user:app_pass@127.0.0.1:5432/chatbot
+          REDIS_URL: redis://127.0.0.1:6379
+          JWT_SECRET: ci-only-fake-jwt-secret-000000000000
+          ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
+          UPLOAD_DIR: /tmp/boat-dev-smoke-uploads
+        run: |
+          timeout 90s pnpm dev:api > /tmp/boat-dev-smoke.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          if ! curl --fail --silent --show-error --retry 35 --retry-delay 1 --retry-connrefused \
+            http://127.0.0.1:4001/health | jq -e '.db == "up"'; then
+            cat /tmp/boat-dev-smoke.log
+            exit 1
+          fi
+      - name: Verify backup failure alert delivery
+        run: |
+          tls=$(mktemp -d)
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=127.0.0.1 \
+            -addext subjectAltName=IP:127.0.0.1 -keyout "$tls/key.pem" -out "$tls/cert.pem"
+          node scripts/backup-alert-smoke.mjs "$tls/cert.pem" "$tls/key.pem"
       - name: Show smoke-test logs on failure
         if: failure()
         run: |

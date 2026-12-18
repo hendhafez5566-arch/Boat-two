@@ -1,6 +1,6 @@
 'use client';
 import { useEffect, useState } from 'react';
-import { api, apiBlob, getSession } from '../../../../lib/api';
+import { api, apiBlob } from '../../../../lib/api';
 
 type InboxSettingsData = { auto_assign: boolean; max_open_per_agent: number };
 type CannedReply = { id: string; shortcut: string; title: string; content: string };
@@ -21,7 +21,6 @@ export default function InboxSettings() {
 
   const load = () => api<CannedReply[]>('/canned-replies').then(setReplies).catch((e) => setMsg(errorMessage(e)));
   useEffect(() => {
-    if (!getSession()) { window.location.href = '/login'; return; }
     api<InboxSettingsData & { can_export: boolean }>('/inbox/settings')
       .then(({ can_export, ...settings }) => {
         setCanExport(can_export);

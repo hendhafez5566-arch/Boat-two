@@ -8,9 +8,13 @@
   var STORE = 'cb_visitor_' + key;
   var st = { open: false, visitorId: null, token: null, lastSeq: 0, cfg: null, started: false, unread: 0, timer: null };
 
-  function store(get, val) {
-    try { return get ? localStorage.getItem(STORE) : localStorage.setItem(STORE, val); } catch { return null; }
+  function readSession() {
+    try { return JSON.parse(sessionStorage.getItem(STORE) || 'null'); } catch { return null; }
   }
+  function saveSession(data) {
+    try { sessionStorage.setItem(STORE, JSON.stringify(data)); } catch { /* Storage may be disabled. */ }
+  }
+
   function uid() {
     var a = new Uint8Array(12);
     (window.crypto || window.msCrypto).getRandomValues(a);
@@ -22,7 +26,11 @@
     return fetch(base + path, { method: method || 'GET', headers: headers, body: body ? JSON.stringify(body) : undefined })
       .then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (d) {
-          if (!r.ok) throw new Error(d.message || 'request failed');
+          if (!r.ok) {
+            var error = new Error(d.message || 'request failed');
+            error.status = r.status;
+            throw error;
+          }
           return d;
         });
       });
@@ -150,7 +158,7 @@
     ui.msgs.scrollTop = ui.msgs.scrollHeight;
   }
 
-  function poll() {
+  function poll(retry) {
     if (!st.token) return Promise.resolve();
     return req('/widget/' + key + '/messages?visitorId=' + encodeURIComponent(st.visitorId) + '&after=' + st.lastSeq)
       .then(function (d) {
@@ -167,7 +175,11 @@
           ui.badge.style.display = 'block';
         }
       })
-      .catch(function () {});
+      .catch(function (error) {
+        if (error.status === 401 && retry !== false) {
+          return refreshSession().then(function () { return poll(false); }).catch(function () {});
+        }
+      });
   }
 
   function send(payload) {
@@ -177,18 +189,34 @@
     });
   }
 
+  var renewal = null;
+  function refreshSession() {
+    if (renewal) return renewal;
+    renewal = req('/widget/' + key + '/session', 'POST', { visitorId: st.visitorId || undefined }).then(function (d) {
+      if (st.visitorId && d.visitorId !== st.visitorId) {
+        st.lastSeq = 0;
+        ui.msgs.textContent = '';
+      }
+      st.visitorId = d.visitorId;
+      st.token = d.token;
+      saveSession({ visitorId: d.visitorId, token: d.token });
+    }).finally(function () { renewal = null; });
+    return renewal;
+  }
+
   function start() {
     if (st.started) return Promise.resolve();
     st.started = true;
-    return req('/widget/' + key + '/session', 'POST', { visitorId: store(true) || undefined }).then(function (d) {
-      st.visitorId = d.visitorId;
-      st.token = d.token;
-      store(false, d.visitorId);
-      return req('/widget/' + key + '/messages?visitorId=' + encodeURIComponent(st.visitorId)).then(function (r) {
-        if (!r.messages || !r.messages.length) addBubble('them', { text: st.cfg.welcomeMessage });
-        return poll();
-      });
-    }).catch(function () { st.started = false; });
+    var saved = readSession();
+    if (saved && saved.visitorId && saved.token) {
+      st.visitorId = saved.visitorId;
+      st.token = saved.token;
+    }
+    return refreshSession()
+      .then(function () { return poll(false); })
+      .then(function () {
+        if (!st.lastSeq) addBubble('them', { text: st.cfg.welcomeMessage });
+      }).catch(function () { st.started = false; });
   }
 
   function schedule() {
@@ -212,7 +240,7 @@
     .then(function (cfg) {
       st.cfg = cfg;
       build(cfg);
-      if (store(true)) { start().then(schedule); }
+      if (readSession()) { start().then(schedule); }
     })
     .catch(function () { host.remove(); });
 })();

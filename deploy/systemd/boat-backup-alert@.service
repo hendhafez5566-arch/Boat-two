@@ -1,0 +1,8 @@
+[Unit]
+Description=Report failed Bot Two backup unit %i
+
+[Service]
+Type=oneshot
+User=boat-backup
+EnvironmentFile=/etc/boat-two/backup-alert.env
+ExecStart=/opt/boat-two/scripts/backup-alert.sh %i

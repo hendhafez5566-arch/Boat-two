@@ -3,8 +3,13 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  HttpException,
+  OnModuleDestroy,
+  OnModuleInit,
+  Logger,
   UnauthorizedException,
 } from '@nestjs/common';
+import type { PoolClient } from 'pg';
 import { JwtService } from '@nestjs/jwt';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { env } from '../config/env';
@@ -28,21 +33,35 @@ function slugify(name: string) {
 }
 
 @Injectable()
-export class AuthService {
+export class AuthService implements OnModuleInit, OnModuleDestroy {
+  private readonly log = new Logger(AuthService.name);
+  private cleanupTimer?: NodeJS.Timeout;
   constructor(
     private readonly db: DatabaseService,
     private readonly jwt: JwtService,
   ) {}
 
-  private async workspaces(userId: string): Promise<Workspace[]> {
-    const r = await this.db.query<Workspace>('SELECT * FROM auth_user_memberships($1)', [userId]);
+  onModuleInit() {
+    this.cleanupTimer = setInterval(() => {
+      void this.db.query("DELETE FROM login_attempts WHERE window_start < now() - interval '24 hours'")
+        .catch(() => this.log.warn('Could not prune old login attempts'));
+    }, 60 * 60 * 1000);
+    this.cleanupTimer.unref();
+  }
+
+  onModuleDestroy() {
+    if (this.cleanupTimer) clearInterval(this.cleanupTimer);
+  }
+
+  private async workspaces(userId: string, client: Pick<DatabaseService, 'query'> = this.db): Promise<Workspace[]> {
+    const r = await client.query<Workspace>('SELECT * FROM auth_user_memberships($1)', [userId]);
     return r.rows;
   }
 
-  private async issueTokens(userId: string, tenantId: string, role: Role) {
+  private async issueTokens(userId: string, tenantId: string, role: Role, client: Pick<DatabaseService, 'query'> = this.db) {
     const accessToken = await this.jwt.signAsync({ sub: userId, tid: tenantId, role });
     const refreshToken = randomBytes(32).toString('hex');
-    await this.db.query(
+    await client.query(
       `INSERT INTO refresh_tokens (user_id, tenant_id, token_hash, expires_at)
        VALUES ($1, $2, $3, now() + ($4 || ' days')::interval)`,
       [userId, tenantId, sha256(refreshToken), String(env.REFRESH_TTL_DAYS)],
@@ -89,13 +108,38 @@ export class AuthService {
   }
 
   async login(input: { email: string; password: string; tenantId?: string }) {
-    const r = await this.db.query<{ id: string; password_hash: string | null }>(
-      'SELECT id, password_hash FROM users WHERE email = $1',
-      [input.email.toLowerCase()],
-    );
-    const user = r.rows[0];
-    const ok = await verifyPassword(input.password, user?.password_hash ?? null);
-    if (!user || !ok) throw new UnauthorizedException('Invalid email or password');
+    const email = input.email.trim().toLowerCase();
+    const key = sha256(email);
+    const user = await this.db.transaction(async (client: PoolClient) => {
+      await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 31))', [key]);
+      const attempts = await client.query<{ failures: number }>(
+        "SELECT failures FROM login_attempts WHERE email_hash=$1 AND window_start > now() - interval '15 minutes'",
+        [key],
+      );
+      if ((attempts.rows[0]?.failures ?? 0) >= 10) {
+        throw new HttpException('Too many attempts, try again later', 429);
+      }
+      const result = await client.query<{ id: string; password_hash: string | null }>(
+        'SELECT id, password_hash FROM users WHERE email=$1', [email],
+      );
+      const account = result.rows[0];
+      const placeholder = 'scrypt$00000000000000000000000000000000$' + '00'.repeat(64);
+      const verified = await verifyPassword(input.password, account?.password_hash ?? placeholder);
+      if (!account || !account.password_hash || !verified) {
+        await client.query(`
+          INSERT INTO login_attempts (email_hash, failures) VALUES ($1, 1)
+          ON CONFLICT (email_hash) DO UPDATE SET
+            failures = CASE WHEN login_attempts.window_start <= now() - interval '15 minutes'
+              THEN 1 ELSE login_attempts.failures + 1 END,
+            window_start = CASE WHEN login_attempts.window_start <= now() - interval '15 minutes'
+              THEN now() ELSE login_attempts.window_start END
+        `, [key]);
+        return null;
+      }
+      await client.query('DELETE FROM login_attempts WHERE email_hash=$1', [key]);
+      return account;
+    });
+    if (!user) throw new UnauthorizedException('Invalid email or password');
 
     const spaces = await this.workspaces(user.id);
     const chosen = input.tenantId ? spaces.find((s) => s.tenant_id === input.tenantId) : spaces[0];
@@ -106,20 +150,18 @@ export class AuthService {
   }
 
   async refresh(refreshToken: string) {
-    const hash = sha256(refreshToken);
-    const r = await this.db.query<{ id: string; user_id: string; tenant_id: string }>(
-      `SELECT id, user_id, tenant_id FROM refresh_tokens
-       WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()`,
-      [hash],
-    );
-    const row = r.rows[0];
-    if (!row) throw new UnauthorizedException('Invalid refresh token');
-
-    const space = (await this.workspaces(row.user_id)).find((s) => s.tenant_id === row.tenant_id);
-    if (!space) throw new ForbiddenException('Membership removed');
-
-    await this.db.query('UPDATE refresh_tokens SET revoked_at = now() WHERE id = $1', [row.id]);
-    return this.issueTokens(row.user_id, row.tenant_id, space.role);
+    return this.db.transaction(async (client) => {
+      const { rows: [row] } = await client.query<{ user_id: string; tenant_id: string }>(
+        `UPDATE refresh_tokens SET revoked_at = now()
+         WHERE token_hash=$1 AND revoked_at IS NULL AND expires_at > now()
+         RETURNING user_id, tenant_id`,
+        [sha256(refreshToken)],
+      );
+      if (!row) throw new UnauthorizedException('Invalid refresh token');
+      const space = (await this.workspaces(row.user_id, client)).find((s) => s.tenant_id === row.tenant_id);
+      if (!space) throw new ForbiddenException('Membership removed');
+      return this.issueTokens(row.user_id, row.tenant_id, space.role, client);
+    });
   }
 
   async logout(refreshToken: string) {

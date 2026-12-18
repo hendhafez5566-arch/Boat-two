@@ -1,7 +1,7 @@
 'use client';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useState } from 'react';
-import { api, getSession } from '../../../lib/api';
+import { api } from '../../../lib/api';
 
 const inp = 'w-full rounded border p-2 text-sm';
 
@@ -15,7 +15,6 @@ export default function AiPage() {
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
-    if (!getSession()) { window.location.href = '/login'; return; }
     api('/ai/settings').then(setS).catch((e) => setMsg(e.message));
     api('/ai/usage').then(setUsage).catch(() => {});
     api('/ai/status').then(setStatus).catch(() => {});

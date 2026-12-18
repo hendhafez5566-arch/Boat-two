@@ -13,13 +13,14 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
 import { Public } from '../auth/decorators';
 import { parse } from '../common/zod';
 import { env } from '../config/env';
+import { signWidgetToken, verifyWidgetToken, widgetTokenLifetime } from '../security/widget-token';
 import { DatabaseService } from '../database/database.service';
 import { ChannelRow, ChannelsService, widgetSettingsSchema } from './channels.service';
 import { MessagingService } from './messaging.service';
@@ -34,8 +35,8 @@ const sendSchema = z
   })
   .refine((v) => v.text || v.reply, 'text or reply required');
 
-const token = (channelId: string, visitorId: string) =>
-  createHmac('sha256', env.JWT_SECRET).update(`widget:${channelId}:${visitorId}`).digest('hex');
+const widgetSecret = env.WIDGET_TOKEN_SECRET || env.JWT_SECRET;
+const seconds = () => Math.floor(Date.now() / 1000);
 
 @Controller()
 export class WidgetAssetController {
@@ -67,10 +68,9 @@ export class WidgetController {
   }
 
   private checkToken(ch: ChannelRow, visitorId: string, given?: string) {
-    if (!VISITOR_ID.test(visitorId) || !given) throw new UnauthorizedException('Invalid visitor token');
-    const a = Buffer.from(token(ch.id, visitorId));
-    const b = Buffer.from(given);
-    if (a.length !== b.length || !timingSafeEqual(a, b)) throw new UnauthorizedException('Invalid visitor token');
+    if (!VISITOR_ID.test(visitorId) || !given || !verifyWidgetToken(widgetSecret, ch.id, visitorId, given, seconds())) {
+      throw new UnauthorizedException('Invalid visitor token');
+    }
   }
 
   @Public() @Get(':key/config')
@@ -81,11 +81,15 @@ export class WidgetController {
   }
 
   @Public() @Post(':key/session')
-  async session(@Param('key') key: string, @Body() body: unknown, @Req() req: Request) {
+  async session(@Param('key') key: string, @Body() body: unknown, @Req() req: Request, @Headers('x-visitor-token') previous?: string) {
     const ch = await this.channel(key, req);
     const input = parse(sessionSchema, body);
-    const visitorId = input.visitorId ?? randomBytes(12).toString('hex');
-    return { visitorId, token: token(ch.id, visitorId) };
+    const now = seconds();
+    const visitorId = input.visitorId && previous &&
+      verifyWidgetToken(widgetSecret, ch.id, input.visitorId, previous, now, widgetTokenLifetime)
+      ? input.visitorId : randomBytes(12).toString('hex');
+    const exp = now + widgetTokenLifetime;
+    return { visitorId, token: signWidgetToken(widgetSecret, ch.id, visitorId, exp), exp };
   }
 
   @Public() @Get(':key/messages')

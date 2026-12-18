@@ -8,6 +8,10 @@ const schema = z.object({
   DATABASE_ADMIN_URL: z.string().url().optional(),
   REDIS_URL: z.string().url(),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  WIDGET_TOKEN_SECRET: z.union([z.string().min(32), z.literal('')]).optional(),
+  TRUST_PROXY: z.union([z.literal('1'), z.literal('')]).optional(),
+  CORS_ORIGINS: z.string().default('http://localhost:3000'),
+  AUTH_BRIDGE_SECRET: z.union([z.string().min(32), z.literal("")]).optional(),
   JWT_ACCESS_TTL_SECONDS: z.coerce.number().default(900),
   REFRESH_TTL_DAYS: z.coerce.number().default(30),
   TRIAL_DAYS: z.coerce.number().default(14),
@@ -24,6 +28,12 @@ const schema = z.object({
   EMBEDDING_MODEL: z.string().default('text-embedding-3-small'),
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
+}).superRefine((value, context) => {
+  if ((value.NODE_ENV === 'production' && !value.WIDGET_TOKEN_SECRET) ||
+      (value.WIDGET_TOKEN_SECRET && value.WIDGET_TOKEN_SECRET === value.JWT_SECRET)) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ['WIDGET_TOKEN_SECRET'],
+      message: 'Configure a widget signing key separate from JWT_SECRET before running in production' });
+  }
 });
 
 export type Env = z.infer<typeof schema>;

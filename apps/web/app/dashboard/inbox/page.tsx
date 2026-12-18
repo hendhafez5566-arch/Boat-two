@@ -2,7 +2,7 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import MessageBubble from '../../../components/inbox/MessageBubble';
-import { api, getSession } from '../../../lib/api';
+import { api } from '../../../lib/api';
 import { useRealtime } from '../../../lib/realtime';
 
 type Tab = 'active' | 'mine' | 'unassigned' | 'unread' | 'bot' | 'closed';
@@ -55,7 +55,6 @@ export default function Inbox() {
   const loadCounts = useCallback(() => api('/conversations/counts').then(setCounts).catch(() => {}), []);
 
   useEffect(() => {
-    if (!getSession()) { window.location.href = '/login'; return; }
     api<any>('/auth/me').then((r) => setMe(r.user.id)).catch(() => {});
     api<any>('/team').then((r) => setTeam(r.members)).catch(() => {});
     api<any[]>('/channels').then(setChannels).catch(() => {});

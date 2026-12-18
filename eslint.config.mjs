@@ -11,7 +11,7 @@ export default tseslint.config(
       globals: {
         document: 'readonly',
         window: 'readonly',
-        localStorage: 'readonly',
+        sessionStorage: 'readonly',
         fetch: 'readonly',
         setTimeout: 'readonly',
         clearTimeout: 'readonly',
