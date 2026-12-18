@@ -47,6 +47,15 @@ export class MessagingService {
     const type = messageTypeOf(msg.content);
 
     const result = await this.db.withTenant(channel.tenant_id, async (c) => {
+      const active = await c.query(
+        "SELECT id FROM channels WHERE id = $1 AND deleted_at IS NULL AND status = 'active' FOR SHARE",
+        [channel.id],
+      );
+      if (!active.rowCount) {
+        this.log.warn(`No active channel for ${channel.type}:${channel.id}`);
+        throw new NotFoundException('Channel not found');
+      }
+
       // 1) جهة الاتصال
       let contactId: string | undefined = (
         await c.query('SELECT contact_id FROM contact_channels WHERE channel_id = $1 AND external_id = $2', [

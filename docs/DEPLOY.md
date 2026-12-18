@@ -57,3 +57,43 @@ Create an active Web channel in the dashboard and copy its widget snippet. Repla
 ```
 
 As the workspace owner or an admin, send an authenticated `PATCH /channels/<channel-id>` with `{"settings":{"allowedOrigins":["https://www.example.com"]}}` to allow your site. Use the channel ID from `GET /channels` for that request. Use scheme, hostname and port when applicable, with no paths or trailing slash. An empty list allows every browser origin. The API checks the browser-supplied `Origin` header when present. Open the widget on an allowed website to verify it loads.
+
+## Encrypted database and attachment backups
+
+Run the backup under a dedicated operating-system account with read access to uploads. Install GNU coreutils, PostgreSQL client tools matching or newer than the server, and `age`. Mount private storage on a separate machine at `BACKUP_DIR`. Grant access only to the backup and recovery operators and disable public access. Use a separate encrypted retention copy if storage operators can remove snapshots. Keep the age private identity separately under recovery-operator control. Give the backup job only the public recipient.
+
+Connect to the application database as a PostgreSQL administrator to provision the dedicated role:
+
+```sql
+CREATE ROLE backup_user LOGIN BYPASSRLS;
+\password backup_user
+GRANT CONNECT ON DATABASE chatbot TO backup_user;
+GRANT USAGE ON SCHEMA public TO backup_user;
+GRANT SELECT ON ALL TABLES IN SCHEMA public TO backup_user;
+GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO backup_user;
+-- Run for each migration owner that creates objects in this schema.
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON TABLES TO backup_user;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT ON SEQUENCES TO backup_user;
+```
+
+PostgreSQL requires an administrator authorized to grant `BYPASSRLS`. `pg_dump` requests access to every row. It fails on tables with forced RLS when the dump login cannot bypass it. `backup_user` has read access for dumping database contents and sequence values. Keep `BACKUP_DATABASE_URL` in the backup job environment only. The running API continues to use `app_user`.
+
+Set `BACKUP_DIR`, `BACKUP_DATABASE_URL`, `BACKUP_AGE_RECIPIENT` and `UPLOAD_DIR` in a private file readable only by the backup account, with permissions `0600`. Use the public recipient emitted by `age-keygen -y`. Each backup streams the database dump and attachment tar through `age` before writing either file to the off-host mount. Both encrypted files are published together after both commands succeed. Configure cron mail for non-zero exits and protect access to the job’s process environment and logs. If attachment writes may overlap the dump, use a maintenance window or a filesystem snapshot consistent with the database backup.
+
+Example cron entry for a private mount at `/mnt/boat-backups`:
+
+```cron
+15 2 * * * /bin/bash -c 'set -ae; source /etc/boat-two/backup.env; mountpoint -q /mnt/boat-backups; cd /opt/boat-two; exec scripts/backup.sh'
+```
+
+The job keeps the latest complete snapshot for each of the 14 newest UTC dates with backups and the latest complete snapshot for each of the four newest UTC ISO weeks with backups. Overlapping snapshots count once. Multiple backups on the same date keep the newest for that date. The job prunes recognized complete pairs after successfully publishing a new pair. Configure storage-side retention separately. WAL archiving and point-in-time recovery depend on the hosting provider and remain outside this backup job.
+
+## Restore drill
+
+1. On a separate PostgreSQL instance, install the same extension packages including pgvector, recreate the necessary application roles, and create a fresh database from `template0`, for example `boat_restore_drill`. Use an administrative restore connection permitted to install the extensions and own the restored functions. Keep this connection in the recovery operator environment.
+2. Mount the private backup store, set `BACKUP_DIR`, select a complete UTC snapshot directory, and set `BACKUP_AGE_IDENTITY_FILE` to the recovery key path. Set `LIVE_DATABASE_NAME` to the real production database name, `RESTORE_DATABASE_URL` to the fresh database and `RESTORE_UPLOAD_DIR` to a new directory with an existing parent.
+3. Run `scripts/restore.sh YYYY-MM-DD-HHMM`. It checks the database name and requires a fresh database and a new upload path. `--force` overrides the name check for an isolated server with a matching database name. The freshness check still applies.
+4. Compare `SELECT (SELECT count(*) FROM tenants), (SELECT count(*) FROM conversations), (SELECT count(*) FROM messages);` against counts captured at backup time. Compare recovered attachment bytes or checksums to known originals. Open the restored application only in the isolated environment, with external integrations disabled. Verify a sample of each tenant’s messages and attachments. Record the snapshot timestamp, counts, attachment checks and any differences.
+5. The automated drill runs `scripts/phase2-restore-drill.sh` in the CI job after seeding two sample tenants and one conversation with one message. It tests a failed backup source, a refusal to target the live database name, a real encrypted dump/restore to a separate database and an exact attachment-byte comparison.
+
+CSV exports are available from Inbox Settings for workspace owners and admins. Exports include archived channel history. For the messages endpoint, `from` is inclusive and `to` is exclusive. Dates without times represent UTC midnight. CSV uses a UTF-8 BOM and quotes each cell. Spreadsheet formula-like strings receive an apostrophe prefix. Channel purge permanently removes related records and is available to the workspace owner only via explicit `DELETE /channels/<id>?purge=true` after soft deletion.

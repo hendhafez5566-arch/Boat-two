@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import {
   BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, Res,
 } from '@nestjs/common';
@@ -89,7 +88,8 @@ export class InboxController {
          JOIN channels ch ON ch.id = cv.channel_id
          JOIN contacts ct ON ct.id = cv.contact_id
          LEFT JOIN users au ON au.id = cv.assigned_to
-         WHERE ($1::text IS NULL OR ($1 = 'active' AND cv.status <> 'closed') OR cv.status = $1)
+         WHERE ch.deleted_at IS NULL
+           AND ($1::text IS NULL OR ($1 = 'active' AND cv.status <> 'closed') OR cv.status = $1)
            AND ($2::uuid IS NULL OR cv.channel_id = $2)
            AND ($3::timestamptz IS NULL OR cv.last_message_at < $3)
            AND ($5::text IS NULL OR ($5 = 'unassigned' AND cv.assigned_to IS NULL) OR ($5 = 'user' AND cv.assigned_to = $6::uuid))
@@ -108,13 +108,15 @@ export class InboxController {
   counts(@Req() req: AuthedRequest) {
     return this.db.withTenant(req.user.tenantId, async (c) => {
       const r = await c.query(
-        `SELECT count(*) FILTER (WHERE status <> 'closed')::int AS active,
-                count(*) FILTER (WHERE status <> 'closed' AND assigned_to = $1)::int AS mine,
-                count(*) FILTER (WHERE status <> 'closed' AND assigned_to IS NULL)::int AS unassigned,
-                count(*) FILTER (WHERE status <> 'closed' AND unread_count > 0)::int AS unread,
-                count(*) FILTER (WHERE status <> 'closed' AND handled_by = 'bot')::int AS bot,
-                count(*) FILTER (WHERE status = 'closed')::int AS closed
-         FROM conversations`,
+        `SELECT count(*) FILTER (WHERE cv.status <> 'closed')::int AS active,
+                count(*) FILTER (WHERE cv.status <> 'closed' AND assigned_to = $1)::int AS mine,
+                count(*) FILTER (WHERE cv.status <> 'closed' AND assigned_to IS NULL)::int AS unassigned,
+                count(*) FILTER (WHERE cv.status <> 'closed' AND unread_count > 0)::int AS unread,
+                count(*) FILTER (WHERE cv.status <> 'closed' AND handled_by = 'bot')::int AS bot,
+                count(*) FILTER (WHERE cv.status = 'closed')::int AS closed
+         FROM conversations cv
+         JOIN channels ch ON ch.id = cv.channel_id
+         WHERE ch.deleted_at IS NULL`,
         [req.user.userId],
       );
       return r.rows[0];
@@ -136,7 +138,7 @@ export class InboxController {
            JOIN channels ch ON ch.id = cv.channel_id
            JOIN contacts ct ON ct.id = cv.contact_id
            LEFT JOIN users au ON au.id = cv.assigned_to
-           WHERE cv.id = $1`,
+           WHERE cv.id = $1 AND ch.deleted_at IS NULL`,
           [id],
         )
       ).rows[0];
@@ -326,7 +328,7 @@ export class InboxController {
 
     const creds = this.channels.credentials({ credentials_enc: row.credentials_enc } as ChannelRow);
     const auth = { Authorization: `Bearer ${creds.accessToken}` };
-    const meta: any = await fetch(`${GRAPH}/${encodeURIComponent(media.providerMediaId)}`, { headers: auth, signal: AbortSignal.timeout(15000) })
+    const meta: { url?: string; mime_type?: string } | null = await fetch(`${GRAPH}/${encodeURIComponent(media.providerMediaId)}`, { headers: auth, signal: AbortSignal.timeout(15000) })
       .then((r) => r.json())
       .catch(() => null);
     if (!meta?.url || !/^https:\/\//.test(meta.url)) throw new NotFoundException('Media is no longer available');

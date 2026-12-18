@@ -4,3 +4,5 @@ dist
 .env
 *.log
 uploads
+
+/apps/web/next-env.d.ts

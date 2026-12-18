@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, ParseUUIDPipe, Patch, Post, Req } from '@nestjs/common';
+import { Body, Controller, Delete, ForbiddenException, Get, Param, ParseUUIDPipe, Patch, Post, Query, Req } from '@nestjs/common';
 import { Roles } from '../auth/decorators';
 import { AuthedRequest } from '../common/types';
 import { parse } from '../common/zod';
@@ -24,7 +24,11 @@ export class ChannelsController {
   }
 
   @Roles('owner', 'admin') @Delete(':id')
-  remove(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+  remove(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Query('purge') purge: unknown) {
+    if (purge === 'true') {
+      if (req.user.role !== 'owner') throw new ForbiddenException();
+      return this.channels.purge(req.user.tenantId, id);
+    }
     return this.channels.remove(req.user.tenantId, id);
   }
 }
