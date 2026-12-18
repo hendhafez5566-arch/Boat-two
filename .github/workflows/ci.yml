@@ -144,6 +144,7 @@ jobs:
       - name: Verify account protections, widget and browser sessions
         run: node scripts/phase3-smoke.mjs
       - run: node scripts/widget-retry-smoke.mjs
+      - run: node --experimental-strip-types scripts/web-rate-limit-smoke.mjs
       - name: Verify API developer entry point
         shell: bash
         env:
