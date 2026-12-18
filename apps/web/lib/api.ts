@@ -31,8 +31,10 @@ async function refresh() {
       const data = await response.json() as { accessToken: string };
       accessToken = data.accessToken;
     };
-    refreshing = ('locks' in navigator ? navigator.locks.request('boat-refresh', run) : run())
-      .finally(() => { refreshing = undefined; });
+    refreshing = (async () => {
+      if ('locks' in navigator) await navigator.locks.request('boat-refresh', run);
+      else await run();
+    })().finally(() => { refreshing = undefined; });
   }
   await refreshing;
 }
