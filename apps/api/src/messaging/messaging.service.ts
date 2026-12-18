@@ -151,7 +151,7 @@ export class MessagingService {
     });
     // المعالجة اللاحقة (محرك الـ Flows والـ AI) تشترك في هذا الحدث
     this.events.emit('message.received', event);
-    return { duplicate: false as const, ...result };
+    return result;
   }
 
   /** رسالة صادرة (من بوت أو موظف أو النظام) */

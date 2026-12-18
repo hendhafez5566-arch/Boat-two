@@ -26,7 +26,19 @@ export default function AiPage() {
   async function save() {
     setMsg('');
     try {
-      const { tenant_id, updated_at, ...body } = s;
+      const body = {
+        enabled: s.enabled,
+        auto_reply: s.auto_reply,
+        business_name: s.business_name,
+        instructions: s.instructions,
+        tone: s.tone,
+        language: s.language,
+        handoff_enabled: s.handoff_enabled,
+        fallback_message: s.fallback_message,
+        handoff_message: s.handoff_message,
+        max_history: s.max_history,
+        temperature: s.temperature,
+      };
       setS(await api('/ai/settings', { method: 'PUT', body: JSON.stringify(body) }));
       setMsg('تم الحفظ');
     } catch (e: any) { setMsg(e.message); }
