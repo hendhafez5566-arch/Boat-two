@@ -3,10 +3,21 @@ import tseslint from 'typescript-eslint';
 
 export default tseslint.config(
   { ignores: ['**/dist/**', '**/.next/**', '**/node_modules/**'] },
-  // The served widget is a browser asset reviewed and linted by hand.
-  { ignores: ['apps/api/assets/**'] },
   js.configs.recommended,
   ...tseslint.configs.recommended,
+  {
+    files: ['apps/api/assets/widget.js'],
+    languageOptions: {
+      globals: {
+        document: 'readonly',
+        window: 'readonly',
+        localStorage: 'readonly',
+        fetch: 'readonly',
+        setTimeout: 'readonly',
+        clearTimeout: 'readonly',
+      },
+    },
+  },
   {
     files: ['apps/web/{next,postcss,tailwind}.config.js'],
     languageOptions: {
