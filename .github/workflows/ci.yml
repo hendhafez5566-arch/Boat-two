@@ -29,5 +29,6 @@ jobs:
       - run: pnpm --filter web build
       - run: pnpm --filter api test
       - run: docker build -f apps/api/Dockerfile -t boat-api .
-      - run: docker run --rm --entrypoint node boat-api -e "process.exit(require('fs').existsSync('/app/assets/widget.js') ? 0 : 1)"
+      - run: >-
+          docker run --rm --entrypoint node boat-api -e "process.exit(require('fs').existsSync('/app/assets/widget.js') ? 0 : 1)"
       - run: docker build -f apps/web/Dockerfile --build-arg NEXT_PUBLIC_API_URL=https://api.invalid -t boat-web .
