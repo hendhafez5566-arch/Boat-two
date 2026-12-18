@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import {
   BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, Res,
 } from '@nestjs/common';
@@ -70,6 +69,15 @@ export class InboxController {
     return c.query("UPDATE flow_sessions SET status = 'expired', updated_at = now() WHERE conversation_id = $1 AND status = 'waiting'", [conversationId]);
   }
 
+  private async requireVisibleConversation(client: PoolClient, id: string) {
+    const result = await client.query(
+      `SELECT 1 FROM conversations cv JOIN channels ch ON ch.id = cv.channel_id
+       WHERE cv.id = $1 AND ch.deleted_at IS NULL FOR SHARE OF ch`,
+      [id],
+    );
+    if (!result.rowCount) throw new NotFoundException('Conversation not found');
+  }
+
   // ---------------------------------------------------------------- list / counts / detail
 
   @Get('conversations')
@@ -89,7 +97,8 @@ export class InboxController {
          JOIN channels ch ON ch.id = cv.channel_id
          JOIN contacts ct ON ct.id = cv.contact_id
          LEFT JOIN users au ON au.id = cv.assigned_to
-         WHERE ($1::text IS NULL OR ($1 = 'active' AND cv.status <> 'closed') OR cv.status = $1)
+         WHERE ch.deleted_at IS NULL
+           AND ($1::text IS NULL OR ($1 = 'active' AND cv.status <> 'closed') OR cv.status = $1)
            AND ($2::uuid IS NULL OR cv.channel_id = $2)
            AND ($3::timestamptz IS NULL OR cv.last_message_at < $3)
            AND ($5::text IS NULL OR ($5 = 'unassigned' AND cv.assigned_to IS NULL) OR ($5 = 'user' AND cv.assigned_to = $6::uuid))
@@ -108,13 +117,15 @@ export class InboxController {
   counts(@Req() req: AuthedRequest) {
     return this.db.withTenant(req.user.tenantId, async (c) => {
       const r = await c.query(
-        `SELECT count(*) FILTER (WHERE status <> 'closed')::int AS active,
-                count(*) FILTER (WHERE status <> 'closed' AND assigned_to = $1)::int AS mine,
-                count(*) FILTER (WHERE status <> 'closed' AND assigned_to IS NULL)::int AS unassigned,
-                count(*) FILTER (WHERE status <> 'closed' AND unread_count > 0)::int AS unread,
-                count(*) FILTER (WHERE status <> 'closed' AND handled_by = 'bot')::int AS bot,
-                count(*) FILTER (WHERE status = 'closed')::int AS closed
-         FROM conversations`,
+        `SELECT count(*) FILTER (WHERE cv.status <> 'closed')::int AS active,
+                count(*) FILTER (WHERE cv.status <> 'closed' AND assigned_to = $1)::int AS mine,
+                count(*) FILTER (WHERE cv.status <> 'closed' AND assigned_to IS NULL)::int AS unassigned,
+                count(*) FILTER (WHERE cv.status <> 'closed' AND unread_count > 0)::int AS unread,
+                count(*) FILTER (WHERE cv.status <> 'closed' AND handled_by = 'bot')::int AS bot,
+                count(*) FILTER (WHERE cv.status = 'closed')::int AS closed
+         FROM conversations cv
+         JOIN channels ch ON ch.id = cv.channel_id
+         WHERE ch.deleted_at IS NULL`,
         [req.user.userId],
       );
       return r.rows[0];
@@ -136,7 +147,7 @@ export class InboxController {
            JOIN channels ch ON ch.id = cv.channel_id
            JOIN contacts ct ON ct.id = cv.contact_id
            LEFT JOIN users au ON au.id = cv.assigned_to
-           WHERE cv.id = $1`,
+           WHERE cv.id = $1 AND ch.deleted_at IS NULL`,
           [id],
         )
       ).rows[0];
@@ -154,8 +165,7 @@ export class InboxController {
   messages(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Query() query: unknown) {
     const q = parse(messagesQuery, query);
     return this.db.withTenant(req.user.tenantId, async (c) => {
-      const exists = await c.query('SELECT 1 FROM conversations WHERE id = $1', [id]);
-      if (!exists.rowCount) throw new NotFoundException('Conversation not found');
+      await this.requireVisibleConversation(c, id);
       const cols = `m.id, m.seq, m.direction, m.sender_type, m.sender_user_id, u.full_name AS sender_name, m.type,
                     m.content, m.status, m.error, m.is_internal, m.created_at`;
       if (q.afterSeq !== undefined) {
@@ -205,6 +215,7 @@ export class InboxController {
   async note(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const { text } = parse(noteSchema, body);
     const msg = await this.db.withTenant(req.user.tenantId, async (c) => {
+      await this.requireVisibleConversation(c, id);
       const r = await c.query(
         `INSERT INTO messages (tenant_id, conversation_id, channel_id, direction, sender_type, sender_user_id, type, content, status, is_internal)
          SELECT tenant_id, id, channel_id, 'out', 'agent', $2, 'note', $3::jsonb, 'sent', true FROM conversations WHERE id = $1
@@ -227,7 +238,10 @@ export class InboxController {
 
   @Post('conversations/:id/read')
   async read(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
-    await this.db.withTenant(req.user.tenantId, (c) => c.query('UPDATE conversations SET unread_count = 0 WHERE id = $1', [id]));
+    await this.db.withTenant(req.user.tenantId, async (c) => {
+      await this.requireVisibleConversation(c, id);
+      await c.query('UPDATE conversations SET unread_count = 0 WHERE id = $1', [id]);
+    });
     this.changed(req.user.tenantId, id, 'read');
     return { ok: true };
   }
@@ -238,6 +252,7 @@ export class InboxController {
   async update(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const p = parse(patchSchema, body);
     const out = await this.db.withTenant(req.user.tenantId, async (c) => {
+      await this.requireVisibleConversation(c, id);
       const cur = (await c.query('SELECT status, handled_by, assigned_to FROM conversations WHERE id = $1', [id])).rows[0];
       if (!cur) throw new NotFoundException('Conversation not found');
       if (p.assignedTo) {
@@ -268,6 +283,7 @@ export class InboxController {
   @Post('conversations/:id/takeover')
   async takeover(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     const out = await this.db.withTenant(req.user.tenantId, async (c) => {
+      await this.requireVisibleConversation(c, id);
       const r = await c.query(
         "UPDATE conversations SET handled_by = 'human', assigned_to = $2, status = 'open' WHERE id = $1 RETURNING id, status, handled_by, assigned_to",
         [id, req.user.userId],
@@ -284,6 +300,7 @@ export class InboxController {
   @Post('conversations/:id/release')
   async release(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     const out = await this.db.withTenant(req.user.tenantId, async (c) => {
+      await this.requireVisibleConversation(c, id);
       const r = await c.query(
         "UPDATE conversations SET handled_by = 'bot', assigned_to = NULL, status = 'open' WHERE id = $1 RETURNING id, status, handled_by, assigned_to",
         [id],
@@ -299,6 +316,7 @@ export class InboxController {
 
   @Post('conversations/:id/auto-assign')
   async autoAssign(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
+    await this.db.withTenant(req.user.tenantId, (c) => this.requireVisibleConversation(c, id));
     const agent = await this.assignment.autoAssignIfEnabled(req.user.tenantId, id, true);
     if (!agent) throw new BadRequestException('No available agent (everyone is away or at capacity)');
     return { assignedTo: agent };
@@ -316,7 +334,7 @@ export class InboxController {
     const row = await this.db.withTenant(req.user.tenantId, async (c) => {
       const r = await c.query(
         `SELECT m.content, ch.type, ch.credentials_enc FROM messages m JOIN channels ch ON ch.id = m.channel_id
-         WHERE m.id = $1 AND m.conversation_id = $2`,
+         WHERE m.id = $1 AND m.conversation_id = $2 AND ch.deleted_at IS NULL`,
         [messageId, id],
       );
       return r.rows[0];
@@ -326,7 +344,7 @@ export class InboxController {
 
     const creds = this.channels.credentials({ credentials_enc: row.credentials_enc } as ChannelRow);
     const auth = { Authorization: `Bearer ${creds.accessToken}` };
-    const meta: any = await fetch(`${GRAPH}/${encodeURIComponent(media.providerMediaId)}`, { headers: auth, signal: AbortSignal.timeout(15000) })
+    const meta: { url?: string; mime_type?: string } | null = await fetch(`${GRAPH}/${encodeURIComponent(media.providerMediaId)}`, { headers: auth, signal: AbortSignal.timeout(15000) })
       .then((r) => r.json())
       .catch(() => null);
     if (!meta?.url || !/^https:\/\//.test(meta.url)) throw new NotFoundException('Media is no longer available');
@@ -356,8 +374,9 @@ export class InboxController {
   }
 
   @Get('inbox/settings')
-  settings(@Req() req: AuthedRequest) {
-    return this.assignment.getSettings(req.user.tenantId);
+  async settings(@Req() req: AuthedRequest) {
+    const settings = await this.assignment.getSettings(req.user.tenantId);
+    return { ...settings, can_export: req.user.role === 'owner' || req.user.role === 'admin' };
   }
 
   @Roles('owner', 'admin') @Put('inbox/settings')

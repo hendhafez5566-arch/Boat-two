@@ -1,0 +1,10 @@
+[Unit]
+Description=Check that a complete Bot Two backup is less than 24 hours old
+RequiresMountsFor=/mnt/boat-backups
+
+[Service]
+Type=oneshot
+User=boat-backup
+Environment=BACKUP_DIR=/mnt/boat-backups
+ExecStartPre=/usr/bin/mountpoint -q /mnt/boat-backups
+ExecStart=/opt/boat-two/scripts/check-backup-freshness.sh

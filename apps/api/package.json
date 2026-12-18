@@ -6,7 +6,7 @@
     "dev": "tsx watch --env-file=../../.env src/main.ts",
     "build": "tsc -p tsconfig.json",
     "start": "node dist/main.js",
-    "test": "tsx --test src/flows/engine/engine.test.ts src/ai/ai.test.ts src/inbox/inbox.test.ts",
+    "test": "tsx --test src/flows/engine/engine.test.ts src/ai/ai.test.ts src/inbox/inbox.test.ts src/export/csv.test.ts",
     "migrate": "tsx --env-file=../../.env src/database/migrate.ts"
   },
   "dependencies": {

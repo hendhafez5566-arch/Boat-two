@@ -5,6 +5,7 @@ import { AiModule } from './ai/ai.module';
 import { AuthModule } from './auth/auth.module';
 import { BillingModule } from './billing/billing.module';
 import { DatabaseModule } from './database/database.module';
+import { ExportModule } from './export/export.module';
 import { FlowsModule } from './flows/flows.module';
 import { InboxModule } from './inbox/inbox.module';
 import { HealthController } from './health/health.controller';
@@ -28,6 +29,7 @@ import { WorkspaceModule } from './workspace/workspace.module';
     BillingModule,
     MessagingModule,
     InboxModule,
+    ExportModule,
     FlowsModule,
     AiModule,
   ],

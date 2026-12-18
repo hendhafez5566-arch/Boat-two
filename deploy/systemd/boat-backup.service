@@ -1,0 +1,11 @@
+[Unit]
+Description=Create an encrypted Bot Two backup
+RequiresMountsFor=/mnt/boat-backups
+
+[Service]
+Type=oneshot
+User=boat-backup
+EnvironmentFile=/etc/boat-two/backup.env
+WorkingDirectory=/opt/boat-two
+ExecStartPre=/usr/bin/mountpoint -q /mnt/boat-backups
+ExecStart=/opt/boat-two/scripts/backup.sh

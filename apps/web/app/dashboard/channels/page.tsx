@@ -60,7 +60,7 @@ export default function Channels() {
   }
 
   async function remove(id: string) {
-    if (!confirm('حذف القناة؟ ستُحذف محادثاتها أيضاً.')) return;
+    if (!confirm('حذف القناة؟ ستختفي محادثاتها من صندوق الوارد وتظل محفوظة.')) return;
     await api(`/channels/${id}`, { method: 'DELETE' }).catch((e) => setError(e.message));
     load();
   }

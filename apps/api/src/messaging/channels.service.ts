@@ -81,7 +81,7 @@ export class ChannelsService {
 
   list(tenantId: string) {
     return this.db.withTenant(tenantId, async (c) => {
-      const r = await c.query(`SELECT ${PUBLIC_COLS} FROM channels ORDER BY created_at`);
+      const r = await c.query(`SELECT ${PUBLIC_COLS} FROM channels WHERE deleted_at IS NULL ORDER BY created_at`);
       return r.rows.map((x) => this.view(x));
     });
   }
@@ -112,7 +112,7 @@ export class ChannelsService {
 
     try {
       return await this.db.withTenant(tenantId, async (c) => {
-        const count = (await c.query('SELECT count(*)::int AS n FROM channels')).rows[0].n;
+        const count = (await c.query('SELECT count(*)::int AS n FROM channels WHERE deleted_at IS NULL')).rows[0].n;
         await this.plans.assertWithinLimit(c, 'channels', count);
         const r = await c.query(
           `INSERT INTO channels (tenant_id, type, name, external_id, credentials_enc, settings)
@@ -131,7 +131,7 @@ export class ChannelsService {
 
   update(tenantId: string, id: string, input: z.infer<typeof updateChannelSchema>) {
     return this.db.withTenant(tenantId, async (c) => {
-      const cur = (await c.query('SELECT settings FROM channels WHERE id = $1', [id])).rows[0];
+      const cur = (await c.query('SELECT settings FROM channels WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
       if (!cur) throw new NotFoundException('Channel not found');
       const settings = input.settings ? { ...cur.settings, ...input.settings } : cur.settings;
       const r = await c.query(
@@ -145,8 +145,21 @@ export class ChannelsService {
 
   remove(tenantId: string, id: string) {
     return this.db.withTenant(tenantId, async (c) => {
-      const r = await c.query('DELETE FROM channels WHERE id = $1', [id]);
+      const r = await c.query("UPDATE channels SET deleted_at = now(), status = 'disabled' WHERE id = $1 AND deleted_at IS NULL", [id]);
       if (!r.rowCount) throw new NotFoundException('Channel not found');
+      return { removed: true };
+    });
+  }
+
+  purge(tenantId: string, id: string) {
+    return this.db.withTenant(tenantId, async (c) => {
+      const channel = await c.query<{ deleted_at: Date | null }>(
+        'SELECT deleted_at FROM channels WHERE id = $1 FOR UPDATE',
+        [id],
+      );
+      if (!channel.rows[0]) throw new NotFoundException('Channel not found');
+      if (!channel.rows[0].deleted_at) throw new ConflictException('Delete the channel before purging it');
+      await c.query('DELETE FROM channels WHERE id = $1 AND deleted_at IS NOT NULL', [id]);
       return { removed: true };
     });
   }

@@ -1,34 +1,69 @@
 'use client';
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useState } from 'react';
-import { api, getSession } from '../../../../lib/api';
+import { api, apiBlob, getSession } from '../../../../lib/api';
+
+type InboxSettingsData = { auto_assign: boolean; max_open_per_agent: number };
+type CannedReply = { id: string; shortcut: string; title: string; content: string };
+type ReplyDraft = Omit<CannedReply, 'id'> & { id?: string };
+
+function errorMessage(error: unknown) {
+  return error instanceof Error ? error.message : 'تعذر إتمام الطلب';
+}
 
 const inp = 'w-full rounded border p-2 text-sm';
 
 export default function InboxSettings() {
-  const [s, setS] = useState<any>(null);
-  const [replies, setReplies] = useState<any[]>([]);
+  const [s, setS] = useState<InboxSettingsData | null>(null);
+  const [replies, setReplies] = useState<CannedReply[]>([]);
   const [msg, setMsg] = useState('');
-  const [edit, setEdit] = useState<any>(null);
+  const [canExport, setCanExport] = useState(false);
+  const [edit, setEdit] = useState<ReplyDraft | null>(null);
 
-  const load = () => api<any[]>('/canned-replies').then(setReplies).catch((e) => setMsg(e.message));
+  const load = () => api<CannedReply[]>('/canned-replies').then(setReplies).catch((e) => setMsg(errorMessage(e)));
   useEffect(() => {
     if (!getSession()) { window.location.href = '/login'; return; }
-    api('/inbox/settings').then(setS).catch((e) => setMsg(e.message));
+    api<InboxSettingsData & { can_export: boolean }>('/inbox/settings')
+      .then(({ can_export, ...settings }) => {
+        setCanExport(can_export);
+        setS(settings);
+      })
+      .catch((e) => setMsg(errorMessage(e)));
     load();
   }, []);
 
   async function saveSettings() {
-    try { setS(await api('/inbox/settings', { method: 'PUT', body: JSON.stringify(s) })); setMsg('تم الحفظ'); } catch (e: any) { setMsg(e.message); }
+    try { setS(await api<InboxSettingsData>('/inbox/settings', { method: 'PUT', body: JSON.stringify(s) })); setMsg('تم الحفظ'); } catch (e) { setMsg(errorMessage(e)); }
   }
+  const [exporting, setExporting] = useState(false);
+
+  async function downloadExport(name: 'conversations' | 'messages') {
+    setExporting(true);
+    try {
+      const blob = await apiBlob(`/export/${name}.csv`);
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${name}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      setMsg(errorMessage(error));
+    } finally {
+      setExporting(false);
+    }
+  }
+
   async function saveReply(e: React.FormEvent) {
     e.preventDefault();
+    if (!edit) return;
     try {
       const body = JSON.stringify({ shortcut: edit.shortcut, title: edit.title, content: edit.content });
       if (edit.id) await api(`/canned-replies/${edit.id}`, { method: 'PATCH', body });
       else await api('/canned-replies', { method: 'POST', body });
       setEdit(null); setMsg(''); load();
-    } catch (err: any) { setMsg(err.message); }
+    } catch (err) { setMsg(errorMessage(err)); }
   }
 
   if (!s) return <main className="p-6">{msg || 'جارٍ التحميل...'}</main>;
@@ -38,6 +73,11 @@ export default function InboxSettings() {
       <a href="/dashboard/inbox" className="text-sm underline">← صندوق الوارد</a>
       <h1 className="mb-4 mt-2 text-2xl font-bold">إعدادات صندوق الوارد</h1>
       {msg && <p className="mb-3 text-sm text-red-600">{msg}</p>}
+
+      {canExport && <div className="mb-4 flex gap-2">
+        <button type="button" disabled={exporting} onClick={() => void downloadExport('conversations')} className="rounded border px-3 py-1 text-sm">تصدير المحادثات</button>
+        <button type="button" disabled={exporting} onClick={() => void downloadExport('messages')} className="rounded border px-3 py-1 text-sm">تصدير الرسائل</button>
+      </div>}
 
       <section className="mb-8 space-y-3 rounded border p-4">
         <h2 className="font-semibold">التوزيع التلقائي</h2>
