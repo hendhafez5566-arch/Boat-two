@@ -66,7 +66,7 @@ async function csv(name, accessToken = token, query = '') {
 let conversations;
 await inbound('phase2-first', 'رسالة عربية, "مقتبسة"');
 for (let attempt = 0; attempt < 30; attempt++) {
-  conversations = await (await request('/inbox/conversations', 200, { token })).json();
+  conversations = await (await request('/conversations', 200, { token })).json();
   if (conversations.items.length > 0) break;
   await setTimeout(200);
 }
@@ -94,9 +94,9 @@ for (const role of ['admin', 'agent']) {
 await request('/channels/' + channel.id + '?purge=true', 409, { method: 'DELETE', token });
 await request('/channels/' + channel.id, 200, { method: 'DELETE', token });
 assert.deepEqual(await (await request('/channels', 200, { token })).json(), []);
-assert.deepEqual((await (await request('/inbox/conversations', 200, { token })).json()).items, []);
-assert.equal((await (await request('/inbox/conversations/counts', 200, { token })).json()).active, 0);
-await request('/inbox/conversations/' + id, 404, { token });
+assert.deepEqual((await (await request('/conversations', 200, { token })).json()).items, []);
+assert.equal((await (await request('/conversations/counts', 200, { token })).json()).active, 0);
+await request('/conversations/' + id, 404, { token });
 await request('/channels/' + channel.id, 404, { method: 'PATCH', token, body: { status: 'active' } });
 await inbound('phase2-after-delete', 'رسالة بعد الحذف');
 assert.match(await csv('conversations'), /قناة تجريبية/);
