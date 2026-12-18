@@ -71,8 +71,13 @@ jobs:
       - name: Run encrypted backup and isolated restore drill
         run: |
           sudo apt-get update
-          sudo apt-get install -y age postgresql-client-16
-          PATH="/usr/lib/postgresql/16/bin:$PATH" scripts/phase2-restore-drill.sh
+          sudo apt-get install -y age
+          pg_tools=$(mktemp -d)
+          for tool in psql pg_dump pg_restore; do
+            printf '#!/bin/sh\nexec docker compose exec -T postgres %s "$@"\n' "$tool" > "$pg_tools/$tool"
+            chmod +x "$pg_tools/$tool"
+          done
+          PATH="$pg_tools:$PATH" scripts/phase2-restore-drill.sh
       - name: Show smoke-test logs on failure
         if: failure()
         run: |
