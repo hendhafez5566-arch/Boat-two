@@ -38,6 +38,7 @@ export class AssignmentService {
         `SELECT m.user_id, count(cv.id)::int AS open
          FROM memberships m
          LEFT JOIN conversations cv ON cv.assigned_to = m.user_id AND cv.status <> 'closed'
+           AND EXISTS (SELECT 1 FROM channels ch WHERE ch.id = cv.channel_id AND ch.deleted_at IS NULL)
          WHERE m.available
          GROUP BY m.user_id`,
       );
@@ -52,6 +53,12 @@ export class AssignmentService {
     const agent = await this.pickAgent(tenantId);
     if (!agent) return null;
     const done = await this.db.withTenant(tenantId, async (c) => {
+      const visible = await c.query(
+        `SELECT 1 FROM conversations cv JOIN channels ch ON ch.id = cv.channel_id
+         WHERE cv.id = $1 AND ch.deleted_at IS NULL FOR SHARE OF ch`,
+        [conversationId],
+      );
+      if (!visible.rowCount) return 0;
       const r = await c.query(
         `UPDATE conversations SET assigned_to = $2 WHERE id = $1 AND (assigned_to IS NULL OR $3::boolean) RETURNING id`,
         [conversationId, agent, force],

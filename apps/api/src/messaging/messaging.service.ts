@@ -181,7 +181,7 @@ export class MessagingService {
            FROM conversations cv
            JOIN channels ch ON ch.id = cv.channel_id
            JOIN contact_channels cc ON cc.contact_id = cv.contact_id AND cc.channel_id = cv.channel_id
-           WHERE cv.id = $1`,
+           WHERE cv.id = $1 AND ch.deleted_at IS NULL FOR SHARE OF ch`,
           [p.conversationId],
         )
       ).rows[0];

@@ -68,16 +68,43 @@ jobs:
             sleep 1
           done
           grep -F 'No active channel for whatsapp:111222333' /tmp/boat-api-smoke.log
-      - name: Run encrypted backup and isolated restore drill
+      - name: Run encrypted backup and restore drill on separate PostgreSQL clusters
+        shell: bash
+        env:
+          BACKUP_DATABASE_URL: postgres://backup_user:ci-only-backup-password@postgres:5432/chatbot
+          DRILL_SOURCE_ADMIN_URL: postgres://postgres:postgres@postgres:5432/chatbot
+          DRILL_TARGET_ADMIN_URL: postgres://postgres:ci-only-restore-password@boat-restore-drill:5432/postgres
+          DRILL_INVALID_BACKUP_DATABASE_URL: postgres://invalid@postgres:1/invalid
+          DRILL_EMPTY_DATABASE_URL: postgres://postgres:postgres@postgres:5432/postgres
         run: |
           sudo apt-get update
           sudo apt-get install -y age
+          network=$(docker inspect "$(docker compose ps -q postgres)" | jq -er '.[0].NetworkSettings.Networks | keys[0]')
+          docker run -d --name boat-restore-drill --network "$network" \
+            -e POSTGRES_PASSWORD=ci-only-restore-password pgvector/pgvector:pg16
           pg_tools=$(mktemp -d)
           for tool in psql pg_dump pg_restore; do
             printf '#!/bin/sh\nexec docker compose exec -T postgres %s "$@"\n' "$tool" > "$pg_tools/$tool"
             chmod +x "$pg_tools/$tool"
           done
-          PATH="$pg_tools:$PATH" scripts/phase2-restore-drill.sh
+          export PATH="$pg_tools:$PATH"
+          for attempt in {1..30}; do
+            if psql "$DRILL_TARGET_ADMIN_URL" -XAtw -c 'SELECT 1'; then break; fi
+            sleep 1
+          done
+          psql "$DRILL_SOURCE_ADMIN_URL" -Xw -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE backup_user LOGIN BYPASSRLS PASSWORD 'ci-only-backup-password';
+          GRANT CONNECT ON DATABASE chatbot TO backup_user;
+          GRANT USAGE ON SCHEMA public TO backup_user;
+          GRANT SELECT ON ALL TABLES IN SCHEMA public TO backup_user;
+          GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO backup_user;
+          SQL
+          psql "$DRILL_TARGET_ADMIN_URL" -Xw -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE app_user LOGIN NOSUPERUSER NOBYPASSRLS;
+          CREATE ROLE backup_user NOLOGIN;
+          SQL
+          scripts/phase2-restore-drill.sh
+          scripts/phase2-restore-drill.sh
       - name: Show smoke-test logs on failure
         if: failure()
         run: |
@@ -87,7 +114,7 @@ jobs:
       - name: Remove smoke-test containers
         if: always()
         run: |
-          for container in boat-api-smoke boat-web-smoke; do
+          for container in boat-api-smoke boat-web-smoke boat-restore-drill; do
             if docker container inspect "$container" >/dev/null 2>&1; then
               docker rm -f "$container"
             fi

@@ -72,6 +72,9 @@ for (let attempt = 0; attempt < 30; attempt++) {
 }
 assert.equal(conversations.items.length, 1);
 const id = conversations.items[0].id;
+const messages = await (await request('/conversations/' + id + '/messages', 200, { token })).json();
+const messageId = messages.items[0].id;
+assert.equal((await (await request('/inbox/settings', 200, { token })).json()).can_export, true);
 assert.match(await csv('conversations'), /قناة تجريبية/);
 assert.match(await csv('messages'), /رسالة عربية, ""مقتبسة""/);
 assert.doesNotMatch(await csv('messages', other.accessToken), /رسالة عربية/);
@@ -88,6 +91,8 @@ for (const role of ['admin', 'agent']) {
     body: { token: new globalThis.URL(inviteUrl).searchParams.get('token'), password: 'synthetic-password', fullName: role },
   })).json();
   await request('/export/messages.csv', role === 'admin' ? 200 : 403, { token: membership.accessToken });
+  const settings = await (await request('/inbox/settings', 200, { token: membership.accessToken })).json();
+  assert.equal(settings.can_export, role === 'admin');
   await request('/channels/' + channel.id + '?purge=true', 403, { method: 'DELETE', token: membership.accessToken });
 }
 
@@ -97,6 +102,19 @@ assert.deepEqual(await (await request('/channels', 200, { token })).json(), []);
 assert.deepEqual((await (await request('/conversations', 200, { token })).json()).items, []);
 assert.equal((await (await request('/conversations/counts', 200, { token })).json()).active, 0);
 await request('/conversations/' + id, 404, { token });
+const conversation = '/conversations/' + id;
+await request(conversation + '/messages', 404, { token });
+await request(conversation + '/messages/' + messageId + '/media', 404, { token });
+await request(conversation + '/messages', 404, { token, method: 'POST', body: { text: 'Test' } });
+await request(conversation + '/notes', 404, { token, method: 'POST', body: { text: 'Test' } });
+await request(conversation, 404, { token, method: 'PATCH', body: { status: 'closed' } });
+for (const action of ['read', 'takeover', 'release', 'auto-assign']) {
+  await request(conversation + '/' + action, 404, { token, method: 'POST' });
+}
+for (let index = 1; index <= 4; index++) {
+  await request('/channels', 201, { token, method: 'POST', body: { type: 'web', name: 'Fixture ' + index } });
+}
+await request('/channels', 403, { token, method: 'POST', body: { type: 'web', name: 'Beyond limit' } });
 await request('/channels/' + channel.id, 404, { method: 'PATCH', token, body: { status: 'active' } });
 await inbound('phase2-after-delete', 'رسالة بعد الحذف');
 assert.match(await csv('conversations'), /قناة تجريبية/);

@@ -21,11 +21,32 @@ fi
 
 stage=$(mktemp -d "$BACKUP_DIR/.stage.XXXXXXXX")
 trap 'rm -rf -- "$stage"' EXIT
+# Add a disposable recipient to validate the encrypted dump without the recovery key.
+validation_identity=$(age-keygen 2>/dev/null)
+validation_recipient=$(printf '%s\n' "$validation_identity" | age-keygen -y)
 pg_dump --no-password --format=custom --dbname="$BACKUP_DATABASE_URL" |
-  age --recipient "$BACKUP_AGE_RECIPIENT" --output "$stage/db-$stamp.dump.age"
+  age --recipient "$BACKUP_AGE_RECIPIENT" --recipient "$validation_recipient" --output "$stage/db-$stamp.dump.age"
 tar -czf - -C "$UPLOAD_DIR" . |
   age --recipient "$BACKUP_AGE_RECIPIENT" --output "$stage/uploads-$stamp.tar.gz.age"
 
+if ! printf '%s\n' "$validation_identity" |
+  age --decrypt --identity - "$stage/db-$stamp.dump.age" |
+  (pg_restore --list && cat >/dev/null) |
+  awk '
+    $4 == "TABLE" && $5 == "public" { tables++ }
+    $4 == "TABLE" && $5 == "DATA" && $6 == "public" && $7 == "tenants" { tenants = 1 }
+    END {
+      printf "Database backup validation: %d public tables, tenants data present: %s\n",
+        tables, tenants ? "yes" : "no"
+      if (tables < 20 || !tenants) exit 1
+    }
+  '; then
+  echo "Database backup validation failed. Snapshot $stamp was not published." >&2
+  exit 1
+fi
+unset validation_identity
+
+touch -- "$stage"
 mv -T -- "$stage" "$destination"
 trap - EXIT
 
@@ -47,7 +68,7 @@ for snapshot in "${snapshots[@]}"; do
     weekly[$week]=1
     keep=1
   fi
-  if (( ! keep )); then
+  if (( ! keep )) && [[ "$snapshot" != "$stamp" ]]; then
     rm -- "$folder/db-$snapshot.dump.age" "$folder/uploads-$snapshot.tar.gz.age"
     if ! rmdir -- "$folder"; then
       echo "Extra files retained in $folder" >&2

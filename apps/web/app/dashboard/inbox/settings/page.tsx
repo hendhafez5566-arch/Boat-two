@@ -16,12 +16,18 @@ export default function InboxSettings() {
   const [s, setS] = useState<InboxSettingsData | null>(null);
   const [replies, setReplies] = useState<CannedReply[]>([]);
   const [msg, setMsg] = useState('');
+  const [canExport, setCanExport] = useState(false);
   const [edit, setEdit] = useState<ReplyDraft | null>(null);
 
   const load = () => api<CannedReply[]>('/canned-replies').then(setReplies).catch((e) => setMsg(errorMessage(e)));
   useEffect(() => {
     if (!getSession()) { window.location.href = '/login'; return; }
-    api<InboxSettingsData>('/inbox/settings').then(setS).catch((e) => setMsg(errorMessage(e)));
+    api<InboxSettingsData & { can_export: boolean }>('/inbox/settings')
+      .then(({ can_export, ...settings }) => {
+        setCanExport(can_export);
+        setS(settings);
+      })
+      .catch((e) => setMsg(errorMessage(e)));
     load();
   }, []);
 
@@ -68,10 +74,10 @@ export default function InboxSettings() {
       <h1 className="mb-4 mt-2 text-2xl font-bold">إعدادات صندوق الوارد</h1>
       {msg && <p className="mb-3 text-sm text-red-600">{msg}</p>}
 
-      <div className="mb-4 flex gap-2">
+      {canExport && <div className="mb-4 flex gap-2">
         <button type="button" disabled={exporting} onClick={() => void downloadExport('conversations')} className="rounded border px-3 py-1 text-sm">تصدير المحادثات</button>
         <button type="button" disabled={exporting} onClick={() => void downloadExport('messages')} className="rounded border px-3 py-1 text-sm">تصدير الرسائل</button>
-      </div>
+      </div>}
 
       <section className="mb-8 space-y-3 rounded border p-4">
         <h2 className="font-semibold">التوزيع التلقائي</h2>

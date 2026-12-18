@@ -112,7 +112,7 @@ export class ChannelsService {
 
     try {
       return await this.db.withTenant(tenantId, async (c) => {
-        const count = (await c.query('SELECT count(*)::int AS n FROM channels')).rows[0].n;
+        const count = (await c.query('SELECT count(*)::int AS n FROM channels WHERE deleted_at IS NULL')).rows[0].n;
         await this.plans.assertWithinLimit(c, 'channels', count);
         const r = await c.query(
           `INSERT INTO channels (tenant_id, type, name, external_id, credentials_enc, settings)
