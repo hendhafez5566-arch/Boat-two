@@ -45,6 +45,8 @@ jobs:
           docker run -d --name boat-api-smoke --network host \
             -e DATABASE_URL=postgres://app_user:app_pass@127.0.0.1:5432/chatbot \
             -e REDIS_URL=redis://127.0.0.1:6379 \
+            -e TRUST_PROXY_ALLOWLIST=127.0.0.20/32 \
+            -e REFRESH_TTL_DAYS=7 \
             -e CORS_ORIGINS=http://127.0.0.1:3000 \
             -e WIDGET_TOKEN_SECRET=ci-only-fake-widget-signing-key-00000000 \
             -e AUTH_BRIDGE_SECRET=ci-only-fake-bridge-000000000000000000 \
@@ -53,6 +55,7 @@ jobs:
             -e ENCRYPTION_KEY=0000000000000000000000000000000000000000000000000000000000000000 \
             boat-api
           docker run -d --name boat-web-smoke --network host \
+            -e WEB_TRUST_PROXY_ALLOWLIST=127.0.0.20/32 \
             -e API_INTERNAL_URL=http://127.0.0.1:4000 \
             -e AUTH_BRIDGE_SECRET=ci-only-fake-bridge-000000000000000000 \
             boat-web
@@ -111,8 +114,36 @@ jobs:
           SQL
           scripts/phase2-restore-drill.sh
           scripts/phase2-restore-drill.sh
+      - name: Reject unsafe production settings
+        shell: bash
+        run: |
+          for fixture in proxy:TRUST_PROXY:1 cors:CORS_ORIGINS: key:WIDGET_TOKEN_SECRET: unset:NODE_ENV:; do
+            IFS=: read -r label key value <<< "$fixture"
+            base=(
+              -e NODE_ENV=production
+              -e DATABASE_URL=postgres://fixture@localhost/fixture
+              -e REDIS_URL=redis://localhost:6379
+              -e JWT_SECRET=synthetic-fixture-jwt-secret-000000
+              -e ENCRYPTION_KEY=0000000000000000000000000000000000000000000000000000000000000000
+              -e CORS_ORIGINS=https://dashboard.example.invalid
+              -e WIDGET_TOKEN_SECRET=synthetic-widget-fixture-key-000000
+            )
+            if [[ "$label" == unset ]]; then
+              base+=(-e WIDGET_TOKEN_SECRET=)
+              if timeout 15s docker run --rm "${base[@]}" --entrypoint env boat-api -u NODE_ENV node dist/main.js > /tmp/boat-config-test.log 2>&1; then
+                exit 1
+              fi
+              grep -F WIDGET_TOKEN_SECRET /tmp/boat-config-test.log
+            else
+              if timeout 15s docker run --rm "${base[@]}" -e "$key=$value" boat-api > /tmp/boat-config-test.log 2>&1; then
+                exit 1
+              fi
+              grep -F "$key" /tmp/boat-config-test.log
+            fi
+          done
       - name: Verify account protections, widget and browser sessions
         run: node scripts/phase3-smoke.mjs
+      - run: node scripts/widget-retry-smoke.mjs
       - name: Verify API developer entry point
         shell: bash
         env:

@@ -10,7 +10,7 @@ export function rateLimit(now = Date.now, bridgeSecret?: string): RequestHandler
   let sweepAt = 0;
   return (req, res, next) => {
     const path = req.path.toLowerCase();
-    if (req.method === 'OPTIONS' || /^\/(?:webhooks(?:\/|$)|billing\/webhook\/?$)/.test(path)) {
+    if (req.method === 'OPTIONS' || path === '/widget.js' || /^\/(?:webhooks(?:\/|$)|billing\/webhook\/?$)/.test(path)) {
       next();
       return;
     }
@@ -37,12 +37,14 @@ export function rateLimit(now = Date.now, bridgeSecret?: string): RequestHandler
     if (path.startsWith('/auth/')) {
       retry = consume('auth:' + ip, 10);
     } else if (path.startsWith('/widget/')) {
-      retry = consume('widget-ip:' + ip, 600);
+      let channel = req.path.split('/')[2] ?? '';
+      try { channel = decodeURIComponent(channel); } catch { /* Malformed paths fail routing. */ }
+      retry = consume('widget-ip:' + ip, 6000);
       if (!retry && req.method === 'POST' && /\/session\/?$/.test(path)) {
-        retry = consume('widget-session:' + ip, 10);
+        retry = consume('widget-session:' + channel + ':' + ip, 10);
       } else if (!retry && typeof req.query.visitorId === 'string' && /^[a-z0-9_-]{8,64}$/i.test(req.query.visitorId)) {
         // Keep case intact because visitor identifiers are case-sensitive.
-        retry = consume('widget-visitor:' + req.path.split('/')[2] + ':' + req.query.visitorId, 120);
+        retry = consume('widget-visitor:' + channel + ':' + req.query.visitorId, 120);
       }
     } else {
       retry = consume('default:' + ip, 60);

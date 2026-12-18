@@ -3,6 +3,7 @@ set -euo pipefail
 pnpm exec tsc -p tsconfig.json
 pnpm exec tsc -p tsconfig.json --watch --preserveWatchOutput &
 compiler=$!
+export NODE_ENV="${NODE_ENV:-development}"
 node_options=(--watch)
 if [[ -f ../../.env ]]; then
   node_options+=(--env-file=../../.env)

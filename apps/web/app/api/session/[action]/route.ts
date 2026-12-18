@@ -27,9 +27,7 @@ export async function POST(request: NextRequest, { params }: { params: { action:
   const authorization = request.headers.get('authorization');
   const api = process.env.API_INTERNAL_URL || process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000';
   const path = '/auth/' + action;
-  const forwarded = process.env.WEB_TRUST_PROXY === '1'
-    ? request.headers.get('x-forwarded-for')?.split(',').at(-1)?.trim() : undefined;
-  const ip = request.ip ?? forwarded;
+  const ip = request.headers.get('x-boat-verified-peer');
   const secret = process.env.AUTH_BRIDGE_SECRET;
   const forwardedHeaders: Record<string, string> = {};
   if (ip && isIP(ip) && secret && secret.length >= 32) {
@@ -59,10 +57,10 @@ export async function POST(request: NextRequest, { params }: { params: { action:
 
   if (!response) return NextResponse.json({ message: 'Auth service unavailable' }, { status: 502, headers });
   const raw = await response.json().catch(() => ({ message: 'Auth service returned an invalid response' }));
-  const { refreshToken, ...payload } = raw as Record<string, unknown>;
+  const { refreshToken, refreshExpiresIn, ...payload } = raw as Record<string, unknown>;
   const result = NextResponse.json(payload, { status: response.status, headers });
-  if (response.ok && typeof refreshToken === 'string') {
-    result.cookies.set(cookieName, refreshToken, { ...cookieOptions, maxAge: 30 * 24 * 60 * 60 });
+  if (response.ok && typeof refreshToken === 'string' && typeof refreshExpiresIn === 'number' && Number.isSafeInteger(refreshExpiresIn) && refreshExpiresIn > 0) {
+    result.cookies.set(cookieName, refreshToken, { ...cookieOptions, maxAge: refreshExpiresIn });
   } else if (action === 'refresh' && (response.status === 401 || response.status === 403)) {
     result.cookies.set(cookieName, '', { ...cookieOptions, maxAge: 0 });
   }

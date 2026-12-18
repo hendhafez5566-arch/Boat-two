@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import { z } from 'zod';
 
 const schema = z.object({
@@ -9,11 +10,12 @@ const schema = z.object({
   REDIS_URL: z.string().url(),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   WIDGET_TOKEN_SECRET: z.union([z.string().min(32), z.literal('')]).optional(),
-  TRUST_PROXY: z.union([z.literal('1'), z.literal('')]).optional(),
+  TRUST_PROXY: z.string().optional(),
+  TRUST_PROXY_ALLOWLIST: z.string().default(''),
   CORS_ORIGINS: z.string().default('http://localhost:3000'),
   AUTH_BRIDGE_SECRET: z.union([z.string().min(32), z.literal("")]).optional(),
   JWT_ACCESS_TTL_SECONDS: z.coerce.number().default(900),
-  REFRESH_TTL_DAYS: z.coerce.number().default(30),
+  REFRESH_TTL_DAYS: z.coerce.number().int().positive().default(30),
   TRIAL_DAYS: z.coerce.number().default(14),
   PUBLIC_API_URL: z.string().url().default('http://localhost:4000'),
   ENCRYPTION_KEY: z.string().regex(/^[0-9a-fA-F]{64}$/, 'ENCRYPTION_KEY must be 64 hex chars'),
@@ -29,10 +31,26 @@ const schema = z.object({
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
 }).superRefine((value, context) => {
-  if ((value.NODE_ENV === 'production' && !value.WIDGET_TOKEN_SECRET) ||
+  const issue = (path: string, message: string) => context.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+  if ((!value.WIDGET_TOKEN_SECRET && process.env.NODE_ENV !== 'development') ||
       (value.WIDGET_TOKEN_SECRET && value.WIDGET_TOKEN_SECRET === value.JWT_SECRET)) {
-    context.addIssue({ code: z.ZodIssueCode.custom, path: ['WIDGET_TOKEN_SECRET'],
-      message: 'Configure a widget signing key separate from JWT_SECRET before running in production' });
+    issue('WIDGET_TOKEN_SECRET', 'Set a separate widget signing key. JWT fallback requires explicit NODE_ENV=development.');
+  }
+  if (value.NODE_ENV === 'production' && !value.CORS_ORIGINS.split(',').some((origin) => origin.trim())) {
+    issue('CORS_ORIGINS', 'Production requires at least one dashboard origin');
+  }
+  if (value.NODE_ENV === 'production' && process.env.CORS_ORIGINS === undefined) {
+    issue('CORS_ORIGINS', 'Configure dashboard origins explicitly in production');
+  }
+  if (value.TRUST_PROXY && !value.TRUST_PROXY_ALLOWLIST.trim()) {
+    issue('TRUST_PROXY_ALLOWLIST', 'Configure proxy IP addresses or CIDR networks. Hop counts alone are unsupported.');
+  }
+  for (const entry of value.TRUST_PROXY_ALLOWLIST.split(',').map((item) => item.trim()).filter(Boolean)) {
+    const [address, bits, extra] = entry.split('/');
+    const family = isIP(address);
+    if (!family || extra !== undefined || (bits !== undefined && (!/^\d+$/.test(bits) || Number(bits) < 1 || Number(bits) > (family === 4 ? 32 : 128)))) {
+      issue('TRUST_PROXY_ALLOWLIST', 'Use IP addresses or CIDR networks with nonzero prefix lengths');
+    }
   }
 });
 

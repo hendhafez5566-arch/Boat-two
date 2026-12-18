@@ -66,17 +66,19 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
        VALUES ($1, $2, $3, now() + ($4 || ' days')::interval)`,
       [userId, tenantId, sha256(refreshToken), String(env.REFRESH_TTL_DAYS)],
     );
-    return { accessToken, refreshToken, expiresIn: env.JWT_ACCESS_TTL_SECONDS };
+    return { accessToken, refreshToken, refreshExpiresIn: env.REFRESH_TTL_DAYS * 86400, expiresIn: env.JWT_ACCESS_TTL_SECONDS };
   }
 
   async register(input: { email: string; password: string; fullName: string; workspaceName: string }) {
-    const email = input.email.toLowerCase();
+    const email = input.email.trim().toLowerCase();
     const tenantId = randomUUID();
     const userId = randomUUID();
     const passwordHash = await hashPassword(input.password);
 
     try {
       await this.db.withTenant(tenantId, async (c) => {
+        const key = sha256(email);
+        await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 31))', [key]);
         await c.query('INSERT INTO tenants (id, name, slug) VALUES ($1, $2, $3)', [
           tenantId,
           input.workspaceName,
@@ -95,6 +97,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
            SELECT $1, id, 'trialing', now() + ($3 || ' days')::interval FROM plans WHERE code = $2`,
           [tenantId, TRIAL_PLAN, String(env.TRIAL_DAYS)],
         );
+        await c.query('DELETE FROM login_attempts WHERE email_hash=$1', [key]);
       });
     } catch (e) {
       if ((e as { code?: string }).code === '23505') {
@@ -110,8 +113,19 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
   async login(input: { email: string; password: string; tenantId?: string }) {
     const email = input.email.trim().toLowerCase();
     const key = sha256(email);
-    const user = await this.db.transaction(async (client: PoolClient) => {
+    const { rows: [user] } = await this.db.query<{ id: string; password_hash: string | null }>(
+      'SELECT id, password_hash FROM users WHERE email=$1', [email],
+    );
+    const placeholder = 'scrypt$00000000000000000000000000000000$' + '00'.repeat(64);
+    const verified = await verifyPassword(input.password, user?.password_hash ?? placeholder);
+    const valid = Boolean(user?.password_hash && verified);
+
+    await this.db.transaction(async (client: PoolClient) => {
       await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 31))', [key]);
+      if (valid) {
+        await client.query('DELETE FROM login_attempts WHERE email_hash=$1', [key]);
+        return;
+      }
       const attempts = await client.query<{ failures: number }>(
         "SELECT failures FROM login_attempts WHERE email_hash=$1 AND window_start > now() - interval '15 minutes'",
         [key],
@@ -119,27 +133,16 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
       if ((attempts.rows[0]?.failures ?? 0) >= 10) {
         throw new HttpException('Too many attempts, try again later', 429);
       }
-      const result = await client.query<{ id: string; password_hash: string | null }>(
-        'SELECT id, password_hash FROM users WHERE email=$1', [email],
-      );
-      const account = result.rows[0];
-      const placeholder = 'scrypt$00000000000000000000000000000000$' + '00'.repeat(64);
-      const verified = await verifyPassword(input.password, account?.password_hash ?? placeholder);
-      if (!account || !account.password_hash || !verified) {
-        await client.query(`
-          INSERT INTO login_attempts (email_hash, failures) VALUES ($1, 1)
-          ON CONFLICT (email_hash) DO UPDATE SET
-            failures = CASE WHEN login_attempts.window_start <= now() - interval '15 minutes'
-              THEN 1 ELSE login_attempts.failures + 1 END,
-            window_start = CASE WHEN login_attempts.window_start <= now() - interval '15 minutes'
-              THEN now() ELSE login_attempts.window_start END
-        `, [key]);
-        return null;
-      }
-      await client.query('DELETE FROM login_attempts WHERE email_hash=$1', [key]);
-      return account;
+      await client.query(`
+        INSERT INTO login_attempts (email_hash, failures) VALUES ($1, 1)
+        ON CONFLICT (email_hash) DO UPDATE SET
+          failures = CASE WHEN login_attempts.window_start <= now() - interval '15 minutes'
+            THEN 1 ELSE login_attempts.failures + 1 END,
+          window_start = CASE WHEN login_attempts.window_start <= now() - interval '15 minutes'
+            THEN now() ELSE login_attempts.window_start END
+      `, [key]);
     });
-    if (!user) throw new UnauthorizedException('Invalid email or password');
+    if (!valid || !user) throw new UnauthorizedException('Invalid email or password');
 
     const spaces = await this.workspaces(user.id);
     const chosen = input.tenantId ? spaces.find((s) => s.tenant_id === input.tenantId) : spaces[0];

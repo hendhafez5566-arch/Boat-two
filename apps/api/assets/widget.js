@@ -158,10 +158,16 @@
     ui.msgs.scrollTop = ui.msgs.scrollHeight;
   }
 
+  function showRetry() {
+    if (!ui.retry) ui.retry = h('div', '', 'Please try again in a moment.');
+    if (!ui.retry.parentNode) ui.msgs.appendChild(ui.retry);
+  }
+
   function poll(retry) {
     if (!st.token) return Promise.resolve();
     return req('/widget/' + key + '/messages?visitorId=' + encodeURIComponent(st.visitorId) + '&after=' + st.lastSeq)
       .then(function (d) {
+        if (ui.retry) ui.retry.remove();
         var fresh = 0;
         (d.messages || []).forEach(function (m) {
           if (m.seq <= st.lastSeq) return;
@@ -177,8 +183,9 @@
       })
       .catch(function (error) {
         if (error.status === 401 && retry !== false) {
-          return refreshSession().then(function () { return poll(false); }).catch(function () {});
+          return refreshSession().then(function () { return poll(false); }).catch(showRetry);
         }
+        showRetry();
       });
   }
 
@@ -216,7 +223,7 @@
       .then(function () { return poll(false); })
       .then(function () {
         if (!st.lastSeq) addBubble('them', { text: st.cfg.welcomeMessage });
-      }).catch(function () { st.started = false; });
+      }).catch(function () { st.started = false; showRetry(); });
   }
 
   function schedule() {
@@ -235,12 +242,21 @@
     schedule();
   }
 
-  fetch(base + '/widget/' + key + '/config')
-    .then(function (r) { if (!r.ok) throw new Error('config'); return r.json(); })
-    .then(function (cfg) {
-      st.cfg = cfg;
-      build(cfg);
-      if (readSession()) { start().then(schedule); }
-    })
-    .catch(function () { host.remove(); });
+  function loadConfig() {
+    root.textContent = '';
+    return req('/widget/' + key + '/config')
+      .then(function (cfg) {
+        st.cfg = cfg;
+        build(cfg);
+        if (readSession()) { start().then(schedule); }
+      })
+      .catch(function () {
+        var retry = h('button', '', 'Chat unavailable. Please try again.');
+        retry.type = 'button';
+        retry.style.cssText = 'position:fixed;bottom:20px;right:20px;z-index:2147483646';
+        retry.addEventListener('click', loadConfig);
+        root.appendChild(retry);
+      });
+  }
+  loadConfig();
 })();

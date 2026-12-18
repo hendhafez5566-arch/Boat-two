@@ -41,7 +41,12 @@ assert.equal(good.headers['access-control-allow-origin'], webOrigin);
 const denied = await expect('/health', 200, { headers: { Origin: 'https://outside.invalid' } });
 assert.equal(denied.headers['access-control-allow-origin'], undefined);
 assert.equal(good.headers['x-content-type-options'], 'nosniff');
-assert.equal(good.headers['x-frame-options'], undefined);
+assert.equal(good.headers['x-frame-options'], 'DENY');
+assert.match(good.headers['content-security-policy'], /frame-ancestors 'none'/);
+await expect('/health', 400, { headers: { 'X-Forwarded-For': '192.0.2.10' } });
+await expect('/login', 400, { port: 3000, headers: { 'X-Forwarded-For': '192.0.2.10' } });
+await expect('/health', 200, { ip: '127.0.0.20', headers: { 'X-Forwarded-For': '192.0.2.10' } });
+await expect('/login', 200, { ip: '127.0.0.20', port: 3000, headers: { 'X-Forwarded-For': '192.0.2.10' } });
 assert.equal(good.headers['cross-origin-resource-policy'], undefined);
 
 const auth = { email: 'phase3-owner@example.invalid', password };
@@ -55,6 +60,7 @@ const [setCookie] = login.headers['set-cookie'];
 assert.match(setCookie, /HttpOnly/i);
 assert.match(setCookie, /Secure/i);
 assert.match(setCookie, /SameSite=Strict/i);
+assert.match(setCookie, /Max-Age=604800/);
 const cookie = setCookie.split(';')[0];
 const refreshOptions = { port: 3000, method: 'POST', headers: { Origin: webOrigin, Cookie: cookie } };
 const renewed = await expect('/api/session/refresh', 200, refreshOptions);
@@ -76,7 +82,7 @@ const otherWorkspace = await expect('/auth/register', 201, {
 });
 const otherToken = otherWorkspace.data.accessToken;
 const conflict = await expect('/channels', 409, { token: otherToken, method: 'POST', body: fixture });
-assert.match(conflict.data.message, /already connected to an active channel/i);
+assert.equal(conflict.data.message, 'Could not connect this channel. Check the account details or contact support.');
 await expect('/channels/' + first.data.id, 200, { token, method: 'DELETE' });
 const attached = await expect('/channels', 201, { token: otherToken, method: 'POST', body: fixture });
 assert.notEqual(attached.data.id, first.data.id);
@@ -105,6 +111,12 @@ const unverified = await expect(widget + '/session', 201, {
 assert.notEqual(unverified.data.visitorId, session.data.visitorId);
 for (let index = 0; index < 7; index++) await expect(widget + '/session', 201, visitorOptions);
 await expect(widget + '/session', 429, visitorOptions);
+const secondWidget = await expect('/channels', 201, {
+  token: otherToken, method: 'POST', body: { type: 'web', name: 'Independent widget' },
+});
+await expect('/widget/' + secondWidget.data.external_id + '/session', 201, visitorOptions);
+for (let index = 0; index < 600; index++) await expect(widget + '/config', 200, pollOptions);
+for (let index = 0; index < 65; index++) await expect('/widget.js', 200, pollOptions);
 
 const invalid = { ...auth, password: 'synthetic-incorrect-password' };
 for (let index = 0; index < 10; index++) {
@@ -112,7 +124,18 @@ for (let index = 0; index < 10; index++) {
 }
 const ipLimit = await expect('/auth/login', 429, { ip: '127.0.0.8', method: 'POST', body: invalid });
 assert.match(ipLimit.headers['retry-after'], /^\d+$/);
-const accountLimit = await expect('/auth/login', 429, { ip: '127.0.0.9', method: 'POST', body: auth });
+const accountLimit = await expect('/auth/login', 429, { ip: '127.0.0.9', method: 'POST', body: invalid });
 assert.match(accountLimit.data.message, /Too many attempts/i);
+await expect('/auth/login', 200, { ip: '127.0.0.9', method: 'POST', body: auth });
+await expect('/auth/login', 401, { ip: '127.0.0.9', method: 'POST', body: invalid });
+
+const newEmail = 'phase3-pre-registration@example.invalid';
+for (let index = 0; index < 10; index++) {
+  await expect('/auth/login', 401, { ip: '127.0.0.10', method: 'POST', body: { ...invalid, email: newEmail } });
+}
+await expect('/auth/register', 201, {
+  ip: '127.0.0.11', method: 'POST', body: { ...signup, email: newEmail },
+});
+await expect('/auth/login', 401, { ip: '127.0.0.11', method: 'POST', body: { ...invalid, email: newEmail } });
 
 console.log('PASS: auth IP and database lockout, cookie lifecycle and origin enforcement, widget throttles, and active channel uniqueness');

@@ -6,6 +6,7 @@ const sessionActions = new Set([
 ]);
 let accessToken: string | undefined;
 let refreshing: Promise<void> | undefined;
+const rateLimitMessage = 'محاولات كتير في وقت قصير. استنى شوية وحاول مرة تانية.';
 
 function raw(path: string, init: RequestInit) {
   const sessionAction = sessionActions.has(path);
@@ -26,7 +27,7 @@ async function refresh() {
       if (!response.ok) {
         accessToken = undefined;
         if (response.status === 401 || response.status === 403) window.location.assign('/login');
-        throw new Error(`HTTP ${response.status}`);
+        throw new Error(response.status === 429 ? rateLimitMessage : `HTTP ${response.status}`);
       }
       const data = await response.json() as { accessToken: string };
       accessToken = data.accessToken;
@@ -57,7 +58,7 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
   const response = await request(path, init);
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    const error = new Error(data?.message ?? data?.code ?? `HTTP ${response.status}`) as Error & { details?: unknown };
+    const error = new Error(response.status === 429 ? rateLimitMessage : data?.message ?? data?.code ?? `HTTP ${response.status}`) as Error & { details?: unknown };
     error.details = data;
     throw error;
   }
@@ -68,6 +69,6 @@ export async function api<T = unknown>(path: string, init: RequestInit = {}): Pr
 
 export async function apiBlob(path: string): Promise<Blob> {
   const response = await request(path, {});
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  if (!response.ok) throw new Error(response.status === 429 ? rateLimitMessage : `HTTP ${response.status}`);
   return response.blob();
 }
