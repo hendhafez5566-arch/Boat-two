@@ -1,0 +1,70 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+env:
+  NEXT_PUBLIC_API_URL: https://api.invalid
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm lint
+      - run: npx --no-install eslint apps/api/assets/widget.js --max-warnings=0
+      - run: pnpm --filter api build
+      - run: pnpm --filter web build
+      - run: pnpm --filter api test
+      - run: docker build -f apps/api/Dockerfile -t boat-api .
+      - run: >-
+          docker run --rm --entrypoint node boat-api -e "process.exit(require('fs').existsSync('/app/assets/widget.js') ? 0 : 1)"
+      - run: docker build -f apps/web/Dockerfile --build-arg NEXT_PUBLIC_API_URL=https://api.invalid -t boat-web .
+      - name: Start smoke-test database and apply migrations
+        env:
+          DATABASE_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432/chatbot
+        run: |
+          docker compose up -d --wait --wait-timeout 90 postgres redis
+          pnpm --filter api exec tsx src/database/migrate.ts
+      - name: Start both images and verify HTTP readiness
+        run: |
+          docker run -d --name boat-api-smoke --network host \
+            -e DATABASE_URL=postgres://app_user:app_pass@127.0.0.1:5432/chatbot \
+            -e REDIS_URL=redis://127.0.0.1:6379 \
+            -e JWT_SECRET=ci-only-fake-jwt-secret-000000000000 \
+            -e ENCRYPTION_KEY=0000000000000000000000000000000000000000000000000000000000000000 \
+            boat-api
+          docker run -d --name boat-web-smoke --network host boat-web
+          curl --fail --silent --show-error --max-time 5 --retry 20 --retry-delay 1 --retry-connrefused \
+            http://127.0.0.1:4000/health |
+            jq -e '.status == "ok" and .db == "up"'
+          curl --fail --silent --show-error --max-time 5 --retry 20 --retry-delay 1 --retry-connrefused \
+            --output /dev/null http://127.0.0.1:3000/login
+      - name: Show smoke-test logs on failure
+        if: failure()
+        run: |
+          docker logs boat-api-smoke || true
+          docker logs boat-web-smoke || true
+          docker compose logs postgres redis
+      - name: Remove smoke-test containers
+        if: always()
+        run: |
+          for container in boat-api-smoke boat-web-smoke; do
+            if docker container inspect "$container" >/dev/null 2>&1; then
+              docker rm -f "$container"
+            fi
+          done
+          docker compose down -v

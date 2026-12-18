@@ -28,6 +28,40 @@ interface Loaded {
   ctx: Pick<FlowContext, 'contact' | 'channel'>;
 }
 
+interface Conv {
+  handled_by: string;
+  status: string;
+  channel_id: string;
+  contact_id: string;
+  channel_type: string;
+  name: string | null;
+  phone: string | null;
+  email: string | null;
+  attributes: Record<string, unknown>;
+}
+
+interface SessionRow {
+  id: string;
+  flow_id: string;
+  version_id: string;
+  expires_at: Date | null;
+  wait_kind: string | null;
+  state: FlowState;
+}
+
+interface FlowCandidateRow {
+  flow_id: string;
+  version_id: string;
+  priority: number;
+  triggers: FlowCandidate['triggers'];
+  channel_ids: string[];
+  graph: FlowGraph;
+}
+
+type LoadedState =
+  | { kind: 'session'; conv: Conv; session: SessionRow; graph: FlowGraph }
+  | { kind: 'flow'; conv: Conv; cands: FlowCandidateRow[]; isFirst: boolean; ran: Set<string> };
+
 @Injectable()
 export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger(FlowRuntimeService.name);
@@ -74,8 +108,8 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
     );
   }
 
-  private async loadConversation(c: import('pg').PoolClient, conversationId: string) {
-    const r = await c.query(
+  private async loadConversation(c: import('pg').PoolClient, conversationId: string): Promise<Conv | undefined> {
+    const r = await c.query<Conv>(
       `SELECT cv.handled_by, cv.status, cv.channel_id, cv.contact_id, ch.type AS channel_type,
               ct.name, ct.phone, ct.email, ct.attributes
        FROM conversations cv
@@ -84,31 +118,19 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
        WHERE cv.id = $1`,
       [conversationId],
     );
-    return r.rows[0] as
-      | {
-          handled_by: string;
-          status: string;
-          channel_id: string;
-          contact_id: string;
-          channel_type: string;
-          name: string | null;
-          phone: string | null;
-          email: string | null;
-          attributes: Record<string, unknown>;
-        }
-      | undefined;
+    return r.rows[0];
   }
 
   private async handleMessage(e: MessageReceivedEvent) {
     const text = e.content.reply?.title ?? e.content.text ?? e.content.media?.caption ?? '';
     const replyId = e.content.reply?.id;
 
-    const loaded = await this.db.withTenant(e.tenantId, async (c) => {
+    const loaded = await this.db.withTenant<LoadedState | null>(e.tenantId, async (c) => {
       const conv = await this.loadConversation(c, e.conversationId);
       if (!conv || conv.handled_by !== 'bot' || conv.status === 'closed') return null;
 
-      let session = (
-        await c.query("SELECT * FROM flow_sessions WHERE conversation_id = $1 AND status = 'waiting'", [e.conversationId])
+      let session: SessionRow | undefined = (
+        await c.query<SessionRow>("SELECT * FROM flow_sessions WHERE conversation_id = $1 AND status = 'waiting'", [e.conversationId])
       ).rows[0];
       if (session?.expires_at && new Date(session.expires_at) < new Date()) {
         await c.query("UPDATE flow_sessions SET status = 'expired', updated_at = now() WHERE id = $1", [session.id]);
@@ -117,12 +139,12 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
       if (session?.wait_kind === 'delay') return null; // الـ flow في مرحلة انتظار زمني
 
       if (session) {
-        const g = (await c.query('SELECT graph FROM flow_versions WHERE id = $1', [session.version_id])).rows[0];
-        return { conv, session, graph: g.graph as FlowGraph };
+        const g = (await c.query<{ graph: FlowGraph }>('SELECT graph FROM flow_versions WHERE id = $1', [session.version_id])).rows[0];
+        return { kind: 'session', conv, session, graph: g.graph };
       }
 
       const cands = (
-        await c.query(
+        await c.query<FlowCandidateRow>(
           `SELECT f.id AS flow_id, fv.id AS version_id, f.priority, fv.triggers, fv.channel_ids, fv.graph
            FROM flows f JOIN flow_versions fv ON fv.id = f.published_version_id
            WHERE f.status = 'published' ORDER BY f.priority DESC, f.created_at`,
@@ -132,7 +154,7 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
         await c.query("SELECT count(*)::int AS n FROM messages WHERE conversation_id = $1 AND direction = 'in'", [e.conversationId])
       ).rows[0].n;
       const ran = (await c.query('SELECT DISTINCT flow_id FROM flow_sessions WHERE conversation_id = $1', [e.conversationId])).rows;
-      return { conv, cands, isFirst: inbound <= 1, ran: new Set<string>(ran.map((r) => r.flow_id)) };
+      return { kind: 'flow', conv, cands, isFirst: inbound <= 1, ran: new Set<string>(ran.map((r) => r.flow_id)) };
     });
     if (!loaded) return;
 
@@ -155,22 +177,22 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
       ctx,
     };
 
-    if ('session' in loaded && loaded.session) {
+    if (loaded.kind === 'session') {
       const engine = new FlowEngine(loaded.graph, this.makeDeps(base));
-      const result = await engine.resume(ctx, loaded.session.state as FlowState);
+      const result = await engine.resume(ctx, loaded.session.state);
       await this.saveSession(base, { existingId: loaded.session.id, flowId: loaded.session.flow_id, versionId: loaded.session.version_id, result });
       return;
     }
 
-    const cands = (loaded as { cands: { flow_id: string; version_id: string; priority: number; triggers: FlowCandidate['triggers']; channel_ids: string[]; graph: FlowGraph }[] }).cands;
+    const { cands } = loaded;
     const match = matchFlow(
       cands.map((x) => ({ flowId: x.flow_id, versionId: x.version_id, priority: x.priority, triggers: x.triggers, channelIds: x.channel_ids })),
       {
         text,
         replyId,
         channelId: loaded.conv.channel_id,
-        isFirstMessage: (loaded as { isFirst: boolean }).isFirst,
-        alreadyRunFlowIds: (loaded as { ran: Set<string> }).ran,
+        isFirstMessage: loaded.isFirst,
+        alreadyRunFlowIds: loaded.ran,
       },
     );
     if (!match) {
@@ -178,8 +200,9 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
       return;
     }
 
-    const graph = cands.find((x) => x.version_id === match.versionId)!.graph;
-    const engine = new FlowEngine(graph, this.makeDeps(base));
+    const candidate = cands.find((x) => x.version_id === match.versionId);
+    if (!candidate) throw new Error('Matched flow version is missing');
+    const engine = new FlowEngine(candidate.graph, this.makeDeps(base));
     const result = await engine.start(ctx, newState());
     await this.saveSession(base, { flowId: match.flowId, versionId: match.versionId, result });
   }

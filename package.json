@@ -8,6 +8,7 @@
     "migrate": "pnpm --filter api migrate",
     "build": "pnpm -r build",
     "lint": "eslint .",
+    "test": "pnpm -r --if-present test",
     "format": "prettier --write ."
   },
   "devDependencies": {
