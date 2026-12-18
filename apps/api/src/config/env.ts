@@ -10,7 +10,6 @@ const schema = z.object({
   REDIS_URL: z.string().url(),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   WIDGET_TOKEN_SECRET: z.union([z.string().min(32), z.literal('')]).optional(),
-  TRUST_PROXY: z.string().optional(),
   TRUST_PROXY_ALLOWLIST: z.string().default(''),
   CORS_ORIGINS: z.string().default('http://localhost:3000'),
   AUTH_BRIDGE_SECRET: z.union([z.string().min(32), z.literal("")]).optional(),
@@ -36,13 +35,16 @@ const schema = z.object({
       (value.WIDGET_TOKEN_SECRET && value.WIDGET_TOKEN_SECRET === value.JWT_SECRET)) {
     issue('WIDGET_TOKEN_SECRET', 'Set a separate widget signing key. JWT fallback requires explicit NODE_ENV=development.');
   }
+  if (value.NODE_ENV === 'production' && !value.AUTH_BRIDGE_SECRET) {
+    issue('AUTH_BRIDGE_SECRET', 'Configure the shared web/API bridge secret in production');
+  }
   if (value.NODE_ENV === 'production' && !value.CORS_ORIGINS.split(',').some((origin) => origin.trim())) {
     issue('CORS_ORIGINS', 'Production requires at least one dashboard origin');
   }
   if (value.NODE_ENV === 'production' && process.env.CORS_ORIGINS === undefined) {
     issue('CORS_ORIGINS', 'Configure dashboard origins explicitly in production');
   }
-  if (value.TRUST_PROXY && !value.TRUST_PROXY_ALLOWLIST.trim()) {
+  if (process.env.TRUST_PROXY && !value.TRUST_PROXY_ALLOWLIST.trim()) {
     issue('TRUST_PROXY_ALLOWLIST', 'Configure proxy IP addresses or CIDR networks. Hop counts alone are unsupported.');
   }
   for (const entry of value.TRUST_PROXY_ALLOWLIST.split(',').map((item) => item.trim()).filter(Boolean)) {

@@ -7,6 +7,7 @@ type Bucket = { count: number; reset: number };
 
 export function rateLimit(now = Date.now, bridgeSecret?: string): RequestHandler {
   const buckets = new Map<string, Bucket>();
+  const pendingLogins = new Map<string, number>();
   let sweepAt = 0;
   return (req, res, next) => {
     const path = req.path.toLowerCase();
@@ -34,14 +35,41 @@ export function rateLimit(now = Date.now, bridgeSecret?: string): RequestHandler
 
     const ip = bridgeIp(req, bridgeSecret, time) ?? req.ip ?? req.socket.remoteAddress ?? 'unknown';
     let retry: number;
-    if (path.startsWith('/auth/')) {
+    if (req.method === 'POST' && /^\/auth\/login\/?$/.test(path)) {
+      const key = 'login-failure:' + ip;
+      const bucket = buckets.get(key);
+      const failures = bucket && bucket.reset > time ? bucket.count : 0;
+      const pending = pendingLogins.get(ip) ?? 0;
+      if (failures >= 10) {
+        retry = Math.max(1, Math.ceil(((bucket?.reset ?? time) - time) / 1000));
+      } else if (pending >= 10 || (!pending && pendingLogins.size >= maxBuckets)) {
+        retry = 1;
+      } else {
+        pendingLogins.set(ip, pending + 1);
+        const release = () => {
+          res.off('finish', finish);
+          res.off('close', release);
+          const remaining = (pendingLogins.get(ip) ?? 1) - 1;
+          if (remaining) pendingLogins.set(ip, remaining);
+          else pendingLogins.delete(ip);
+        };
+        const finish = () => {
+          if (res.statusCode === 401 || res.statusCode === 429) consume(key, 10);
+          release();
+        };
+        res.once('finish', finish);
+        res.once('close', release);
+        next();
+        return;
+      }
+    } else if (path.startsWith('/auth/')) {
       retry = consume('auth:' + ip, 10);
     } else if (path.startsWith('/widget/')) {
       let channel = req.path.split('/')[2] ?? '';
       try { channel = decodeURIComponent(channel); } catch { /* Malformed paths fail routing. */ }
       retry = consume('widget-ip:' + ip, 6000);
       if (!retry && req.method === 'POST' && /\/session\/?$/.test(path)) {
-        retry = consume('widget-session:' + channel + ':' + ip, 10);
+        retry = consume('widget-session:' + channel + ':' + ip, 60);
       } else if (!retry && typeof req.query.visitorId === 'string' && /^[a-z0-9_-]{8,64}$/i.test(req.query.visitorId)) {
         // Keep case intact because visitor identifiers are case-sensitive.
         retry = consume('widget-visitor:' + channel + ':' + req.query.visitorId, 120);

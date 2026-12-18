@@ -118,7 +118,7 @@ jobs:
       - name: Reject unsafe production settings
         shell: bash
         run: |
-          for fixture in proxy:TRUST_PROXY:1 cors:CORS_ORIGINS: key:WIDGET_TOKEN_SECRET: unset:NODE_ENV:; do
+          for fixture in proxy:TRUST_PROXY:1 cors:CORS_ORIGINS: key:WIDGET_TOKEN_SECRET: bridge:AUTH_BRIDGE_SECRET: unset:NODE_ENV:; do
             IFS=: read -r label key value <<< "$fixture"
             base=(
               -e NODE_ENV=production
@@ -127,6 +127,7 @@ jobs:
               -e JWT_SECRET=synthetic-fixture-jwt-secret-000000
               -e ENCRYPTION_KEY=0000000000000000000000000000000000000000000000000000000000000000
               -e CORS_ORIGINS=https://dashboard.example.invalid
+              -e AUTH_BRIDGE_SECRET=synthetic-auth-bridge-key-0000000000
               -e WIDGET_TOKEN_SECRET=synthetic-widget-fixture-key-000000
             )
             if [[ "$label" == unset ]]; then
@@ -141,6 +142,16 @@ jobs:
               fi
               grep -F "$key" /tmp/boat-config-test.log
             fi
+          done
+          for variable in WEB_TRUST_PROXY_ALLOWLIST AUTH_BRIDGE_SECRET; do
+            if timeout 15s docker run --rm --entrypoint env boat-web -u "$variable" node -e '
+              process.env.AUTH_BRIDGE_SECRET ||= process.argv[1] === "WEB_TRUST_PROXY_ALLOWLIST" ? "synthetic-auth-bridge-key-0000000000" : "";
+              process.env.WEB_TRUST_PROXY_ALLOWLIST ||= process.argv[1] === "AUTH_BRIDGE_SECRET" ? "127.0.0.1/32" : "";
+              import("./server.mjs");
+            ' "$variable" > /tmp/boat-web-config-test.log 2>&1; then
+              exit 1
+            fi
+            grep -F "$variable" /tmp/boat-web-config-test.log
           done
       - name: Verify account protections, widget and browser sessions
         run: node scripts/phase3-smoke.mjs

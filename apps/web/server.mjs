@@ -5,7 +5,10 @@ import next from 'next';
 
 const trusted = new BlockList();
 const entries = (process.env.WEB_TRUST_PROXY_ALLOWLIST ?? '').split(',').map((entry) => entry.trim()).filter(Boolean);
-if (process.env.WEB_TRUST_PROXY && !entries.length) throw new Error('Configure WEB_TRUST_PROXY_ALLOWLIST');
+if ((process.env.NODE_ENV === 'production' || process.env.WEB_TRUST_PROXY) && !entries.length) throw new Error('Configure WEB_TRUST_PROXY_ALLOWLIST');
+if (process.env.NODE_ENV === 'production' && (process.env.AUTH_BRIDGE_SECRET?.trim().length ?? 0) < 32) {
+  throw new Error('Configure AUTH_BRIDGE_SECRET in production');
+}
 for (const entry of entries) {
   const [address, bits, extra] = entry.split('/');
   const family = isIP(address);

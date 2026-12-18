@@ -109,7 +109,10 @@ const unverified = await expect(widget + '/session', 201, {
   ...visitorOptions, body: { visitorId: session.data.visitorId },
 });
 assert.notEqual(unverified.data.visitorId, session.data.visitorId);
-for (let index = 0; index < 7; index++) await expect(widget + '/session', 201, visitorOptions);
+const visitors = await Promise.all(Array.from({ length: 31 }, () =>
+  expect(widget + '/session', 201, visitorOptions)));
+assert.equal(new Set(visitors.map((visitor) => visitor.data.visitorId)).size, 31);
+for (let index = 0; index < 26; index++) await expect(widget + '/session', 201, visitorOptions);
 await expect(widget + '/session', 429, visitorOptions);
 const secondWidget = await expect('/channels', 201, {
   token: otherToken, method: 'POST', body: { type: 'web', name: 'Independent widget' },
@@ -118,6 +121,9 @@ await expect('/widget/' + secondWidget.data.external_id + '/session', 201, visit
 for (let index = 0; index < 600; index++) await expect(widget + '/config', 200, pollOptions);
 for (let index = 0; index < 65; index++) await expect('/widget.js', 200, pollOptions);
 
+for (let index = 0; index < 15; index++) {
+  await expect('/auth/login', 200, { ip: '127.0.0.8', method: 'POST', body: auth });
+}
 const invalid = { ...auth, password: 'synthetic-incorrect-password' };
 for (let index = 0; index < 10; index++) {
   await expect('/auth/login', 401, { ip: '127.0.0.8', method: 'POST', body: invalid });
