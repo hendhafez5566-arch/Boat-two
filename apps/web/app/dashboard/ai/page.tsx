@@ -9,8 +9,17 @@ type Usage = {
   limit: number;
   plan: string;
   canEditQuota: boolean;
+  rejections: { day: string; reason: string }[];
   tokens: { used: number; perReply: number; monthly: number; blocked: boolean };
   daily: { daily: number; conversation: number; dailyMax: number; conversationMax: number; replies: number; pending: number };
+};
+
+const rejectionLabels: Record<string, string> = {
+  reply_quota_exhausted: 'نفد رصيد الردود أو تم بلوغ سقف الردود اليومي.',
+  per_reply_tokens: 'تجاوز الطلب سقف توكنز الرد الواحد.',
+  monthly_tokens: 'ميزانية التوكنز المتاحة لم تكفِ للطلب.',
+  monthly_budget_blocked: 'توقفت الردود بسبب نفاد ميزانية التوكنز الشهرية.',
+  monthly_overshoot_blocked: 'توقفت الردود بسبب تجاوز الميزانية السابقة.',
 };
 
 const inp = 'w-full rounded border p-2 text-sm';
@@ -110,7 +119,13 @@ export default function AiPage() {
           <p aria-live="polite">ردود اليوم: <strong>{usage.daily.replies}</strong> / {usage.daily.daily} · قيد التنفيذ: {usage.daily.pending}</p>
           <p>توكنز الشهر <strong>{usage.tokens.used.toLocaleString()}</strong> / {usage.tokens.monthly.toLocaleString()}</p>
           <p className="text-sm">سقف الرد الواحد {usage.tokens.perReply.toLocaleString()} توكن</p>
-          {usage.tokens.blocked && <p role="status">توقفت الردود حتى بداية الشهر التالي بتوقيت UTC بسبب تجاوز حجز التوكنز.</p>}
+          {usage.tokens.blocked && <p role="status">توقفت الردود بسبب نفاد ميزانية التوكنز الشهرية.</p>}
+          {!!usage.rejections.length && <details className="text-sm">
+            <summary className="cursor-pointer">أسباب رفض الردود في آخر ٣٠ يومًا</summary>
+            <ul className="mt-2 space-y-1">{usage.rejections.map((entry) => (
+              <li key={entry.day + ':' + entry.reason}><time dateTime={entry.day}>{entry.day}</time> · {rejectionLabels[entry.reason] ?? entry.reason}</li>
+            ))}</ul>
+          </details>}
           <p className="text-sm">سقف المحادثة الواحدة: {usage.daily.conversation} رد يوميًا</p>
           {usage.canEditQuota && (
             <form onSubmit={saveQuota} className="space-y-2">

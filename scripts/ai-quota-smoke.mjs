@@ -173,6 +173,19 @@ if (process.argv[2] === '--crash-fixture') {
     await assert.rejects(db.query("SELECT * FROM public.ai_usage_admin_page('2026-12-01', NULL)"), { code: '42501' });
     const allCompanies = await service.platformUsage(month + '-01');
     assert.ok(allCompanies.tenants.some((row) => row.tenant_id === budgetTenant));
+    await assert.rejects(service.platformUsage(month + '-01', 'ffffffff-ffff-ffff-ffff-ffffffffffff'), /returned no companies/);
+    const { env } = require('../apps/api/dist/config/env.js');
+    const originalAdminUrl = env.DATABASE_ADMIN_URL;
+    env.DATABASE_ADMIN_URL = env.DATABASE_URL;
+    const limitedAdmin = new DatabaseService();
+    env.DATABASE_ADMIN_URL = originalAdminUrl;
+    try {
+      await assert.rejects(limitedAdmin.queryPlatformAiUsage(month + '-01'), /BYPASSRLS/);
+    } finally {
+      await limitedAdmin.onModuleDestroy();
+    }
+    const quotaReasons = await api('/ai/usage', 200, tokens.get(budgetTenant));
+    assert.deepEqual(quotaReasons.rejections.map(({ reason }) => reason), ['monthly_tokens', 'per_reply_tokens']);
     await api('/ai/platform/usage/' + budgetTenant + '?month=' + month, 403, tokens.get(budgetTenant), correction, 'PUT');
 
     const overshootTenant = await createTenant('token-overshoot', 19);
@@ -217,10 +230,38 @@ if (process.argv[2] === '--crash-fixture') {
       assert.equal((await answer(overshootTenant)).failed, true);
       assert.equal((await answer(overshootTenant)).failed, true);
       const rejections = await admin.query('SELECT reason FROM ai_token_rejections WHERE tenant_id = $1', [overshootTenant]);
-      assert.deepEqual(rejections.rows, [{ reason: 'monthly_overshoot_blocked' }]);
+      assert.deepEqual(rejections.rows, [{ reason: 'monthly_budget_blocked' }]);
+      const actor = overshootActor.rows[0].user_id;
+      await assert.rejects(service.unblockPlatformUsage(overshootTenant, actor, 'Fixture'), /Correct usage or increase/);
+      await api('/ai/platform/usage/' + overshootTenant + '/unblock', 403, tokens.get(overshootTenant), { reason: 'Fixture' });
+      const adjust = {
+        previousInputTokens: settled.inputTokens, previousOutputTokens: settled.outputTokens,
+        inputTokens: 50, outputTokens: 0, reason: 'Restore test budget', confirmLargeChange: true,
+      };
+      const adjustment = await service.correctPlatformUsage(overshootTenant, actor, month + '-01', adjust);
+      const unblocked = await service.unblockPlatformUsage(overshootTenant, actor, 'Reviewed test budget');
+      const auditRecords = await service.platformUsageAudit(overshootTenant, month + '-01');
+      assert.equal(auditRecords.find((entry) => entry.id === adjustment.auditId).large_change_confirmed, true);
+      assert.equal(auditRecords.find((entry) => entry.id === unblocked.auditId).action, 'unblock');
+      assert.equal((await service.usage(overshootTenant)).tokens.blocked, false);
+      provider(async () => success);
+      assert.equal((await answer(overshootTenant)).failed, false);
     } finally {
       if (overshootChild.exitCode === null && overshootChild.signalCode === null) overshootChild.kill();
     }
+
+    const estimateOverrun = await createTenant('estimate-overrun', 23);
+    provider(async () => ({ ...success, inputTokens: 900, outputTokens: 3 }));
+    assert.equal((await answer(estimateOverrun)).failed, false);
+    const overrunUsage = await service.usage(estimateOverrun);
+    assert.equal(overrunUsage.tokens.used, 903);
+    assert.equal(overrunUsage.tokens.blocked, false);
+    const recordedOverrun = await admin.query(
+      'SELECT token_overshoot, unbilled_tokens FROM ai_usage WHERE tenant_id = $1', [estimateOverrun],
+    );
+    assert.deepEqual(recordedOverrun.rows[0], { token_overshoot: '221', unbilled_tokens: '0' });
+    provider(async () => success);
+    assert.equal((await answer(estimateOverrun)).failed, false);
 
     const trimTenant = await createTenant('trim-context');
     const promptSizes = [];

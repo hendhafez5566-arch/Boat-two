@@ -7,7 +7,7 @@ type TenantUsage = { tenant_id: string; name: string; input_tokens: string; outp
 type UsagePage = { tenants: TenantUsage[]; next: string | null };
 type TokenUsage = { inputTokens: number; outputTokens: number };
 type Audit = {
-  id: string; actor_user_id: string; reason: string; before_usage: TokenUsage; after_usage: TokenUsage; created_at: string;
+  id: string; actor_user_id: string; action: 'correction' | 'unblock'; large_change_confirmed: boolean; reason: string; before_usage: TokenUsage; after_usage: TokenUsage; created_at: string;
 };
 
 export default function PlatformAiUsage() {
@@ -46,7 +46,7 @@ export default function PlatformAiUsage() {
         .catch(() => { if (current) setError('تعذّر تحميل سجل التصحيحات'); });
     }
     return () => { current = false; };
-  }, [tenant, month]);
+  }, [tenant, month, revision]);
 
   async function correct(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -78,6 +78,25 @@ export default function PlatformAiUsage() {
       setRevision((value) => value + 1);
     } catch (failure: unknown) {
       setError(failure instanceof Error ? failure.message : 'تعذّر حفظ التصحيح');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function unblock(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!tenant || saving) return;
+    const reason = String(new FormData(event.currentTarget).get('reason')).trim();
+    if (!reason || !window.confirm(`رفع حظر التوليد عن ${tenant.name} للشهر الحالي؟`)) return;
+    setError('');
+    setNotice('');
+    setSaving(true);
+    try {
+      await api(`/ai/platform/usage/${tenant.tenant_id}/unblock`, { method: 'POST', body: JSON.stringify({ reason }) });
+      setNotice('تم رفع حظر التوليد.');
+      setRevision((value) => value + 1);
+    } catch (failure: unknown) {
+      setError(failure instanceof Error ? failure.message : 'تعذّر رفع الحظر');
     } finally {
       setSaving(false);
     }
@@ -126,11 +145,18 @@ export default function PlatformAiUsage() {
             {saving ? 'جارٍ الحفظ…' : 'حفظ التصحيح'}
           </button>
         </form>}
-        <h3 className="font-semibold">سجل التصحيحات</h3>
+        {canCorrect && month === new Date().toISOString().slice(0, 7) && <form onSubmit={unblock} className="space-y-2 border-t pt-3">
+          <label className="block">سبب رفع الحظر للشهر الحالي
+            <input className="block w-full rounded border p-2" name="reason" maxLength={500} required />
+          </label>
+          <button className="rounded border px-3 py-2" disabled={saving}>رفع حظر التوليد</button>
+        </form>}
+        <h3 className="font-semibold">سجل التصحيحات ورفع الحظر</h3>
         {audit.map((entry) => <div className="border-t py-2 text-sm" key={entry.id}>
-          <p>{entry.reason} · {new Date(entry.created_at).toLocaleString('ar-EG')}</p>
+          <p>{entry.action === 'unblock' ? 'رفع الحظر' : 'تصحيح الاستهلاك'} · {entry.reason} · {new Date(entry.created_at).toLocaleString('ar-EG')}</p>
           <p>الإدخال {entry.before_usage.inputTokens} ← {entry.after_usage.inputTokens}، الإخراج {entry.before_usage.outputTokens} ← {entry.after_usage.outputTokens}</p>
-          <p>منفّذ التصحيح <span dir="ltr">{entry.actor_user_id}</span></p>
+          {entry.large_change_confirmed && <p>تم تأكيد التغيير الكبير صراحةً.</p>}
+          <p>منفّذ الإجراء <span dir="ltr">{entry.actor_user_id}</span></p>
         </div>)}
       </section>}
     </main>

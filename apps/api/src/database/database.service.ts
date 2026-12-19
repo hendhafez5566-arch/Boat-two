@@ -8,9 +8,17 @@ export class DatabaseService implements OnModuleDestroy {
 
   private readonly adminPool = env.DATABASE_ADMIN_URL ? new Pool({ connectionString: env.DATABASE_ADMIN_URL, max: 2 }) : null;
 
-  queryPlatformAiUsage<T extends QueryResultRow>(period: string, after?: string) {
+  async queryPlatformAiUsage<T extends QueryResultRow>(period: string, after?: string) {
     if (!this.adminPool) throw new ServiceUnavailableException('Platform usage database connection is not configured');
-    return this.adminPool.query<T>('SELECT * FROM public.ai_usage_admin_page($1, $2)', [period, after ?? null]);
+    const role = await this.adminPool.query<{ permitted: boolean }>(
+      'SELECT rolsuper OR rolbypassrls AS permitted FROM pg_catalog.pg_roles WHERE rolname = current_user',
+    );
+    if (!role.rows[0]?.permitted) throw new ServiceUnavailableException(
+      'DATABASE_ADMIN_URL must connect as a superuser or a role with BYPASSRLS',
+    );
+    const result = await this.adminPool.query<T>('SELECT * FROM public.ai_usage_admin_page($1, $2)', [period, after ?? null]);
+    if (!result.rowCount) throw new ServiceUnavailableException('Platform usage query returned no companies for this page');
+    return result;
   }
 
   query<T extends QueryResultRow = QueryResultRow>(sql: string, params: unknown[] = []) {

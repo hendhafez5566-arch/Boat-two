@@ -75,6 +75,13 @@ export class AiController {
     }), body));
   }
 
+  @Post('platform/usage/:tenantId/unblock')
+  platformUnblock(@Req() req: AuthedRequest, @Param('tenantId', ParseUUIDPipe) tenantId: string, @Body() body: unknown) {
+    if (!env.PLATFORM_AI_CORRECTOR_IDS.includes(req.user.userId)) throw new ForbiddenException();
+    const { reason } = parse(z.object({ reason: z.string().trim().min(1).max(500) }), body);
+    return this.ai.unblockPlatformUsage(tenantId, req.user.userId, reason);
+  }
+
   @Get('status')
   status(@Req() req: AuthedRequest) {
     return { llmConfigured: this.ai.configured, embeddingsConfigured: this.knowledge.configured, platformUsageAdmin: env.PLATFORM_AI_ADMIN_IDS.includes(req.user.userId),

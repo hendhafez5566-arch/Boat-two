@@ -152,6 +152,11 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
                count(*) FILTER (WHERE completed_at IS NULL AND reserved_at > now() - interval '5 minutes')::int AS pending
         FROM ai_reply_reservations WHERE reserved_at >= date_trunc('day', now(), 'UTC')
       `);
+      const rejections = await c.query<{ day: string; reason: string }>(`
+        SELECT day::text, reason FROM ai_token_rejections
+        WHERE day >= (now() AT TIME ZONE 'UTC')::date - 29
+        ORDER BY day DESC, reason
+      `);
       const r = await c.query('SELECT replies, input_tokens, output_tokens, token_blocked_at FROM ai_usage WHERE period = $1', [periodStart(new Date())]);
       const limit = plan.limits.ai_credits ?? 0;
       return {
@@ -159,6 +164,7 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
         replies: r.rows[0]?.replies ?? 0,
         inputTokens: Number(r.rows[0]?.input_tokens ?? 0),
         outputTokens: Number(r.rows[0]?.output_tokens ?? 0),
+        rejections: rejections.rows,
         tokens: { ...tokenCaps(plan.limits), used: Number(r.rows[0]?.input_tokens ?? 0) + Number(r.rows[0]?.output_tokens ?? 0),
           blocked: Boolean(r.rows[0]?.token_blocked_at) },
         limit,
@@ -258,7 +264,7 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
   async platformUsageAudit(tenantId: string, period: string) {
     return this.db.withTenant(tenantId, async (client) => {
       const { rows } = await client.query(`
-        SELECT id, actor_user_id, reason, before_usage, after_usage, created_at
+        SELECT id, actor_user_id, reason, before_usage, after_usage, action, large_change_confirmed, created_at
         FROM ai_usage_correction_audit WHERE period = $1 ORDER BY created_at DESC, id DESC LIMIT 50
       `, [period]);
       return rows;
@@ -299,10 +305,33 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
         SET input_tokens = EXCLUDED.input_tokens, output_tokens = EXCLUDED.output_tokens
       `, [tenantId, period, updated.inputTokens, updated.outputTokens]);
       const { rows: [audit] } = await client.query<{ id: string }>(`
-        INSERT INTO ai_usage_correction_audit (tenant_id, actor_user_id, period, reason, before_usage, after_usage)
-        VALUES ($1, $2, $3, $4, $5, $6) RETURNING id
-      `, [tenantId, actor, period, correction.reason, previous, updated]);
+        INSERT INTO ai_usage_correction_audit (tenant_id, actor_user_id, period, reason, before_usage, after_usage, large_change_confirmed)
+        VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING id
+      `, [tenantId, actor, period, correction.reason, previous, updated, largeChange]);
       return { ...updated, auditId: audit.id };
+    });
+  }
+
+  async unblockPlatformUsage(tenantId: string, actor: string, reason: string) {
+    const period = periodStart(new Date());
+    return this.db.withTenant(tenantId, async (client) => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('ai-reply'), hashtext($1))", [tenantId]);
+      const { rows: [usage] } = await client.query<{ input_tokens: string; output_tokens: string; token_blocked_at: Date | null }>(
+        'SELECT input_tokens, output_tokens, token_blocked_at FROM ai_usage WHERE period = $1', [period],
+      );
+      if (!usage?.token_blocked_at) throw new ConflictException('No monthly AI block to lift');
+      const { monthly } = tokenCaps((await this.plans.getTenantPlan(client)).limits);
+      const inputTokens = Number(usage.input_tokens);
+      const outputTokens = Number(usage.output_tokens);
+      if (inputTokens + outputTokens >= monthly) throw new ConflictException('Correct usage or increase the plan budget before lifting the block');
+      await client.query('UPDATE ai_usage SET token_blocked_at = NULL WHERE period = $1', [period]);
+      const { rows: [audit] } = await client.query<{ id: string }>(`
+        INSERT INTO ai_usage_correction_audit (tenant_id, actor_user_id, period, reason, before_usage, after_usage, action)
+        VALUES ($1, $2, $3, $4, $5, $6, 'unblock') RETURNING id
+      `, [tenantId, actor, period, reason,
+        { inputTokens, outputTokens, blockedAt: usage.token_blocked_at },
+        { inputTokens, outputTokens, blockedAt: null }]);
+      return { auditId: audit.id };
     });
   }
 
@@ -319,14 +348,17 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
         FOR UPDATE
       `, [reservation]);
       if (!pending) return false;
-      const room = Math.max(0, Math.min(perReply, monthly - Number(pending.used)));
+      const monthlyRoom = Math.max(0, monthly - Number(pending.used));
+      const room = Math.min(perReply, monthlyRoom);
       const chargedInput = Math.min(input, room);
       const chargedOutput = Math.min(output, room - chargedInput);
       const unbilled = input - chargedInput + output - chargedOutput;
       const overshoot = Math.max(unbilled, input + output - Number(pending.reserved_tokens));
+      const block = Math.min(input + output, perReply) > monthlyRoom
+        || Number(pending.used) + chargedInput + chargedOutput >= monthly;
       await client.query(`
         INSERT INTO ai_usage (tenant_id, period, replies, input_tokens, output_tokens, token_overshoot, unbilled_tokens, token_blocked_at)
-        VALUES ($1, $2, $3, $4, $5, $6, $7, CASE WHEN $6::bigint > 0 THEN now() END)
+        VALUES ($1, $2, $3, $4, $5, $6, $7, CASE WHEN $8::boolean THEN now() END)
         ON CONFLICT (tenant_id, period) DO UPDATE SET
           replies = ai_usage.replies + EXCLUDED.replies,
           input_tokens = ai_usage.input_tokens + EXCLUDED.input_tokens,
@@ -334,7 +366,7 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
           token_overshoot = ai_usage.token_overshoot + EXCLUDED.token_overshoot,
           unbilled_tokens = ai_usage.unbilled_tokens + EXCLUDED.unbilled_tokens,
           token_blocked_at = COALESCE(ai_usage.token_blocked_at, EXCLUDED.token_blocked_at)
-      `, [tenantId, pending.period, billReply ? 1 : 0, chargedInput, chargedOutput, overshoot, unbilled]);
+      `, [tenantId, pending.period, billReply ? 1 : 0, chargedInput, chargedOutput, overshoot, unbilled, block]);
       await client.query(billReply
         ? 'UPDATE ai_reply_reservations SET completed_at = now() WHERE id = $1'
         : 'DELETE FROM ai_reply_reservations WHERE id = $1', [reservation]);
@@ -407,7 +439,7 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
         const { rowCount } = await client.query('SELECT 1 FROM ai_usage WHERE period = $1 AND token_blocked_at IS NOT NULL', [period]);
         return Boolean(rowCount);
       });
-      await this.logTokenRejection(tenantId, blocked ? 'monthly_overshoot_blocked' : 'reply_quota_exhausted');
+      await this.logTokenRejection(tenantId, blocked ? 'monthly_budget_blocked' : 'reply_quota_exhausted');
       return this.fail(settings, blocked ? 'token_budget_exhausted' : 'credits_exhausted', settings.handoff_enabled);
     }
 
