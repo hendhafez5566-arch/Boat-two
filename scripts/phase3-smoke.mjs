@@ -144,4 +144,30 @@ await expect('/auth/register', 201, {
 });
 await expect('/auth/login', 401, { ip: '127.0.0.11', method: 'POST', body: { ...invalid, email: newEmail } });
 
+const nat = { ip: '127.0.0.12', method: 'POST' };
+const loginOnNat = await expect('/auth/login', 200, { ...nat, body: auth });
+let refreshToken = loginOnNat.data.refreshToken;
+for (let index = 0; index < 12; index++) {
+  const refreshed = await expect('/auth/refresh', 200, { ...nat, body: { refreshToken } });
+  refreshToken = refreshed.data.refreshToken;
+}
+for (let index = 12; index < 120; index++) {
+  await expect('/auth/refresh', 401, { ...nat, body: { refreshToken: 'invalid-fixture-token' } });
+}
+await expect('/auth/refresh', 429, { ...nat, body: { refreshToken } });
+await expect('/auth/register', 201, {
+  ...nat, body: { ...signup, email: 'phase3-shared-nat@example.invalid' },
+});
+await expect('/auth/login', 200, { ...nat, body: auth });
+
+const registerNat = { ...nat, ip: '127.0.0.13' };
+for (let index = 0; index < 30; index++) {
+  await expect('/auth/register', 409, { ...registerNat, body: signup });
+}
+await expect('/auth/register', 429, { ...registerNat, body: signup });
+await expect('/auth/refresh', 200, { ...registerNat, body: { refreshToken } });
+await expect('/auth/login', 200, { ...registerNat, body: auth });
+
+console.log('PASS: independent per-IP buckets for login, refresh and registration');
+
 console.log('PASS: auth IP and database lockout, cookie lifecycle and origin enforcement, widget throttles, and active channel uniqueness');
