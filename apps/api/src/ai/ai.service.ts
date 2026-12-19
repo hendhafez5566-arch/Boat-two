@@ -107,15 +107,33 @@ export class AiService {
     });
   }
 
-  private async recordUsage(tenantId: string, input: number, output: number) {
-    await this.db.withTenant(tenantId, (c) =>
-      c.query(
-        `INSERT INTO ai_usage (tenant_id, period, replies, input_tokens, output_tokens) VALUES ($1, $2, 1, $3, $4)
-         ON CONFLICT (tenant_id, period) DO UPDATE SET replies = ai_usage.replies + 1,
-           input_tokens = ai_usage.input_tokens + $3, output_tokens = ai_usage.output_tokens + $4`,
-        [tenantId, periodStart(new Date()), input, output],
-      ),
-    );
+  private async reserveReply(tenantId: string, period: string): Promise<boolean> {
+    return this.db.withTenant(tenantId, async (client) => {
+      const plan = await this.plans.getTenantPlan(client);
+      const limit = plan.limits.ai_credits ?? 0;
+      const result = await client.query(`
+        INSERT INTO ai_usage (tenant_id, period, replies)
+        SELECT $1, $2, 1 WHERE $3::int = -1 OR $3::int > 0
+        ON CONFLICT (tenant_id, period) DO UPDATE SET replies = ai_usage.replies + 1
+        WHERE $3::int = -1 OR ai_usage.replies < $3::int
+      `, [tenantId, period, limit]);
+      return result.rowCount === 1;
+    });
+  }
+
+  private async releaseReply(tenantId: string, period: string) {
+    await this.db.withTenant(tenantId, (client) => client.query(
+      'UPDATE ai_usage SET replies = replies - 1 WHERE period = $1 AND replies > 0',
+      [period],
+    ));
+  }
+
+  private async recordTokens(tenantId: string, period: string, input: number, output: number) {
+    await this.db.withTenant(tenantId, (client) => client.query(
+      `UPDATE ai_usage SET input_tokens = input_tokens + $2, output_tokens = output_tokens + $3
+       WHERE period = $1`,
+      [period, input, output],
+    ));
   }
 
   // ------------------------------------------------------------ answering
@@ -165,11 +183,12 @@ export class AiService {
     if (!settings.enabled) return this.fail(settings, 'ai_disabled');
     if (!this.llm) return this.fail(settings, 'ai_not_configured');
 
-    const usage = await this.usage(tenantId);
-    if (usage.limit !== -1 && usage.replies >= usage.limit) return this.fail(settings, 'credits_exhausted', settings.handoff_enabled);
-
     const messages = toChatMessages(p.history, settings.max_history);
     if (!messages.length) return this.fail(settings, 'empty_history');
+    const period = periodStart(new Date());
+    if (!(await this.reserveReply(tenantId, period))) {
+      return this.fail(settings, 'credits_exhausted', settings.handoff_enabled);
+    }
 
     let docs: RetrievedChunk[] = [];
     try {
@@ -178,8 +197,9 @@ export class AiService {
       this.log.warn(`Retrieval failed, answering without documents: ${(e as Error).message}`);
     }
 
+    let res: Awaited<ReturnType<LlmProvider['chat']>>;
     try {
-      const res = await this.llm.chat({
+      res = await this.llm.chat({
         system: buildSystemPrompt({
           businessName: settings.business_name,
           instructions: settings.instructions,
@@ -195,15 +215,21 @@ export class AiService {
         temperature: settings.temperature,
         tools: settings.handoff_enabled ? [HANDOFF_TOOL] : undefined,
       });
-      await this.recordUsage(tenantId, res.inputTokens, res.outputTokens);
-
-      const handoff = settings.handoff_enabled && res.toolCalls.some((t) => t.name === 'handoff_to_human');
-      const text = res.text || (handoff ? settings.handoff_message : '');
-      if (!text) return this.fail(settings, 'empty_reply');
-      return { text: text.slice(0, 3500), handoff, failed: false, sources: [...new Set(docs.map((d) => d.title))].map((title) => ({ title })) };
-    } catch (e) {
-      this.log.error(`LLM call failed: ${(e as Error).message}`);
+    } catch (error) {
+      this.log.error(`LLM call failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      await this.releaseReply(tenantId, period).catch(() => this.log.warn('Could not release AI credit'));
       return this.fail(settings, 'provider_error');
     }
+
+    try {
+      await this.recordTokens(tenantId, period, res.inputTokens, res.outputTokens);
+    } catch {
+      this.log.warn('Could not record AI token usage');
+    }
+    const handoff = settings.handoff_enabled && res.toolCalls.some((tool) => tool.name === 'handoff_to_human');
+    const text = res.text || (handoff ? settings.handoff_message : '');
+    if (!text) return this.fail(settings, 'empty_reply');
+    const sources = [...new Set(docs.map((document) => document.title))].map((title) => ({ title }));
+    return { text: text.slice(0, 3500), handoff, failed: false, sources };
   }
 }

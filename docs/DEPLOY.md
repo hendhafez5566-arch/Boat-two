@@ -117,3 +117,7 @@ The API limits requests per process in one-minute windows. The limits are 10 fai
 The channel identifier is unique across the system for channels that have not been deleted. Provider webhooks route using channel type and external ID before any tenant context is available. A soft-deleted channel keeps its history and releases the identifier for reconnection.
 
 On the backup host, install `deploy/systemd/boat-backup-alert@.service` alongside the backup units. Put `BACKUP_ALERT_URL=https://...` in a separate root-owned `/etc/boat-two/backup-alert.env` with mode `0600`. Both units trigger the alert service on failure. The endpoint receives an HTTPS form POST with the failed unit in the `unit` field. Configure an endpoint your operations team monitors, reload systemd and use `sudo systemctl start boat-backup-alert@boat-backup.service` to verify alert delivery.
+
+## AI reply quotas
+
+A request reserves one credit in the tenant's UTC monthly usage row before it calls retrieval or the model. Concurrent requests share the same quota. Provider calls happen after the reservation transaction commits. A failed model call releases the reservation. A successful call retains its credit even if saving token telemetry fails. A process interruption can leave a reservation charged to the month, so a restart cannot spend the same credit twice.
