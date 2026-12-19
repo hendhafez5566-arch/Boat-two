@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Post, Req } from '@nestjs/common';
+import type { Response } from 'express';
+import { Body, Controller, Get, HttpCode, Post, Req, Res, HttpException, UnauthorizedException } from '@nestjs/common';
 import { z } from 'zod';
 import { AuthedRequest } from '../common/types';
 import { parse } from '../common/zod';
@@ -36,8 +37,18 @@ export class AuthController {
   }
 
   @Public() @Post('login') @HttpCode(200)
-  login(@Body() body: unknown) {
-    return this.auth.login(parse(loginSchema, body));
+  async login(@Body() body: unknown, @Res({ passthrough: true }) res: Response) {
+    try {
+      return await this.auth.login(parse(loginSchema, body));
+    } catch (error) {
+      const retry: unknown = res.locals.loginFailureRetryAfter;
+      if (typeof retry === 'number' && (error instanceof UnauthorizedException ||
+        (error instanceof HttpException && error.getStatus() === 429))) {
+        res.setHeader('Retry-After', String(retry));
+        throw new HttpException('Too many requests', 429);
+      }
+      throw error;
+    }
   }
 
   @Public() @Post('refresh') @HttpCode(200)

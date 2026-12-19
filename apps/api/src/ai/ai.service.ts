@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { env } from '../config/env';
 import { DatabaseService } from '../database/database.service';
 import { PlansService } from '../plans/plans.service';
@@ -6,6 +6,7 @@ import { KnowledgeService, RetrievedChunk } from './knowledge/knowledge.service'
 import { buildSystemPrompt, HistoryRow, messageToText, toChatMessages } from './prompt';
 import { AnthropicProvider } from './providers/anthropic';
 import { LlmProvider, LlmTool } from './providers/types';
+import { dailyQuota } from './quota-limits';
 import { periodStart } from './retrieval';
 
 export interface AiSettings {
@@ -52,7 +53,26 @@ const HANDOFF_TOOL: LlmTool = {
 };
 
 @Injectable()
-export class AiService {
+export class AiService implements OnModuleInit, OnModuleDestroy {
+  private sweepTimer?: NodeJS.Timeout;
+
+  onModuleInit() {
+    const sweep = () => {
+      void this.sweepReservations().catch(() => this.log.warn('AI reservation sweep failed'));
+    };
+    sweep();
+    this.sweepTimer = setInterval(sweep, 60_000);
+    this.sweepTimer.unref();
+  }
+
+  onModuleDestroy() {
+    clearInterval(this.sweepTimer);
+  }
+
+  sweepReservations() {
+    return this.db.query('SELECT public.sweep_ai_reply_reservations()');
+  }
+
   private readonly log = new Logger(AiService.name);
   private readonly llm: LlmProvider | null = env.ANTHROPIC_API_KEY ? new AnthropicProvider(env.ANTHROPIC_API_KEY, env.AI_MODEL) : null;
 
@@ -90,9 +110,34 @@ export class AiService {
     return this.getSettings(tenantId);
   }
 
+  async saveQuota(tenantId: string, daily: number, conversation: number) {
+    await this.db.withTenant(tenantId, async (client) => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('ai-reply'), hashtext($1))", [tenantId]);
+      const plan = await this.plans.getTenantPlan(client);
+      const { dailyMax, conversationMax } = dailyQuota(plan.limits);
+      if (daily > dailyMax || conversation > conversationMax || conversation > daily) {
+        throw new BadRequestException('Daily limits exceed the plan allowance or the conversation limit exceeds the tenant limit');
+      }
+      await client.query(`
+        INSERT INTO ai_settings(tenant_id, daily_reply_limit, conversation_daily_reply_limit)
+        VALUES ($1, $2, $3)
+        ON CONFLICT (tenant_id) DO UPDATE SET daily_reply_limit=$2, conversation_daily_reply_limit=$3, updated_at=now()
+      `, [tenantId, daily, conversation]);
+    });
+  }
+
   async usage(tenantId: string) {
     return this.db.withTenant(tenantId, async (c) => {
       const plan = await this.plans.getTenantPlan(c);
+      const { rows: [overrides] } = await c.query(
+        'SELECT daily_reply_limit, conversation_daily_reply_limit FROM ai_settings',
+      );
+      const quota = dailyQuota(plan.limits, overrides);
+      const { rows: [daily] } = await c.query<{ replies: number; pending: number }>(`
+        SELECT count(*) FILTER (WHERE completed_at IS NOT NULL)::int AS replies,
+               count(*) FILTER (WHERE completed_at IS NULL AND reserved_at > now() - interval '5 minutes')::int AS pending
+        FROM ai_reply_reservations WHERE reserved_at >= date_trunc('day', now(), 'UTC')
+      `);
       const r = await c.query('SELECT replies, input_tokens, output_tokens FROM ai_usage WHERE period = $1', [periodStart(new Date())]);
       const limit = plan.limits.ai_credits ?? 0;
       return {
@@ -103,19 +148,87 @@ export class AiService {
         limit,
         remaining: limit === -1 ? null : Math.max(limit - (r.rows[0]?.replies ?? 0), 0),
         plan: plan.plan_code,
+        daily: { ...quota, replies: daily.replies, pending: daily.pending },
       };
     });
   }
 
-  private async recordUsage(tenantId: string, input: number, output: number) {
-    await this.db.withTenant(tenantId, (c) =>
-      c.query(
-        `INSERT INTO ai_usage (tenant_id, period, replies, input_tokens, output_tokens) VALUES ($1, $2, 1, $3, $4)
-         ON CONFLICT (tenant_id, period) DO UPDATE SET replies = ai_usage.replies + 1,
-           input_tokens = ai_usage.input_tokens + $3, output_tokens = ai_usage.output_tokens + $4`,
-        [tenantId, periodStart(new Date()), input, output],
-      ),
-    );
+  private async reserveReply(tenantId: string, period: string, conversationId?: string): Promise<string | null> {
+    return this.db.withTenant(tenantId, async (client) => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('ai-reply'), hashtext($1))", [tenantId]);
+      const plan = await this.plans.getTenantPlan(client);
+      const limit = plan.limits.ai_credits ?? 0;
+      const { rows: [overrides] } = await client.query(
+        'SELECT daily_reply_limit, conversation_daily_reply_limit FROM ai_settings',
+      );
+      const quota = dailyQuota(plan.limits, overrides);
+      const result = await client.query<{ id: string }>(`
+        INSERT INTO ai_reply_reservations (tenant_id, period, conversation_id)
+        SELECT $1::uuid, $2::date, $4::uuid
+        WHERE ($3::int = -1 OR (
+          COALESCE((SELECT replies FROM ai_usage WHERE period = $2), 0) +
+          (SELECT count(*) FROM ai_reply_reservations WHERE period = $2
+            AND completed_at IS NULL AND reserved_at > now() - interval '5 minutes')
+        ) < $3::int)
+        AND (SELECT count(*) FROM ai_reply_reservations
+          WHERE reserved_at >= date_trunc('day', now(), 'UTC')
+            AND (completed_at IS NOT NULL OR reserved_at > now() - interval '5 minutes')) < $5::int
+        AND ($4::uuid IS NULL OR (SELECT count(*) FROM ai_reply_reservations
+          WHERE conversation_id = $4 AND reserved_at >= date_trunc('day', now(), 'UTC')
+            AND (completed_at IS NOT NULL OR reserved_at > now() - interval '5 minutes')) < $6::int)
+        RETURNING id
+      `, [tenantId, period, limit, conversationId ?? null, quota.daily, quota.conversation]);
+      return result.rows[0]?.id ?? null;
+    });
+  }
+
+  private async releaseReply(tenantId: string, reservation: string) {
+    await this.db.withTenant(tenantId, (client) => client.query(
+      'DELETE FROM ai_reply_reservations WHERE id = $1 AND completed_at IS NULL',
+      [reservation],
+    ));
+  }
+
+  async releasePending(tenantId: string, actor: string, reason: string) {
+    return this.db.withTenant(tenantId, async (client) => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('ai-reply'), hashtext($1))", [tenantId]);
+      const { rows } = await client.query<{ id: string }>(
+        'DELETE FROM ai_reply_reservations WHERE tenant_id = $1 AND completed_at IS NULL RETURNING id',
+        [tenantId],
+      );
+      const audit = await client.query<{ id: string }>(`
+        INSERT INTO ai_reservation_audit (tenant_id, actor_user_id, reason, reservation_ids)
+        VALUES ($1, $2, $3, $4::uuid[]) RETURNING id
+      `, [tenantId, actor, reason, rows.map((row) => row.id)]);
+      return { released: rows.length, auditId: audit.rows[0].id };
+    });
+  }
+
+  async releaseAudit(tenantId: string) {
+    return this.db.withTenant(tenantId, async (client) => {
+      const { rows } = await client.query('SELECT id, actor_user_id, reason, reservation_ids, created_at FROM ai_reservation_audit ORDER BY created_at DESC, id DESC LIMIT 50');
+      return rows;
+    });
+  }
+
+  private async completeReply(tenantId: string, reservation: string, input: number, output: number) {
+    return this.db.withTenant(tenantId, async (client) => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('ai-reply'), hashtext($1))", [tenantId]);
+      const result = await client.query(`
+        WITH completed AS (
+          UPDATE ai_reply_reservations SET completed_at = now()
+          WHERE id = $1 AND completed_at IS NULL AND reserved_at > now() - interval '5 minutes'
+          RETURNING tenant_id, period
+        )
+        INSERT INTO ai_usage (tenant_id, period, replies, input_tokens, output_tokens)
+        SELECT tenant_id, period, 1, $2::bigint, $3::bigint FROM completed
+        ON CONFLICT (tenant_id, period) DO UPDATE SET
+          replies = ai_usage.replies + 1,
+          input_tokens = ai_usage.input_tokens + EXCLUDED.input_tokens,
+          output_tokens = ai_usage.output_tokens + EXCLUDED.output_tokens
+      `, [reservation, input, output]);
+      return result.rowCount === 1;
+    });
   }
 
   // ------------------------------------------------------------ answering
@@ -140,7 +253,7 @@ export class AiService {
       role: r.direction === 'in' ? 'user' : 'assistant',
       text: messageToText(r.content),
     }));
-    return this.answer({ tenantId: p.tenantId, settings, history, question: p.text, extraInstructions: p.extraInstructions, contactName: ctx.name });
+    return this.answer({ tenantId: p.tenantId, settings, history, question: p.text, conversationId: p.conversationId, extraInstructions: p.extraInstructions, contactName: ctx.name });
   }
 
   /** رد تجريبي بدون محادثة (لوحة التجربة في الإعدادات) */
@@ -158,6 +271,7 @@ export class AiService {
     settings: AiSettings;
     history: HistoryRow[];
     question: string;
+    conversationId?: string;
     extraInstructions?: string;
     contactName?: string | null;
   }): Promise<AnswerResult> {
@@ -165,11 +279,13 @@ export class AiService {
     if (!settings.enabled) return this.fail(settings, 'ai_disabled');
     if (!this.llm) return this.fail(settings, 'ai_not_configured');
 
-    const usage = await this.usage(tenantId);
-    if (usage.limit !== -1 && usage.replies >= usage.limit) return this.fail(settings, 'credits_exhausted', settings.handoff_enabled);
-
     const messages = toChatMessages(p.history, settings.max_history);
     if (!messages.length) return this.fail(settings, 'empty_history');
+    const period = periodStart(new Date());
+    const reservation = await this.reserveReply(tenantId, period, p.conversationId);
+    if (!reservation) {
+      return this.fail(settings, 'credits_exhausted', settings.handoff_enabled);
+    }
 
     let docs: RetrievedChunk[] = [];
     try {
@@ -178,8 +294,9 @@ export class AiService {
       this.log.warn(`Retrieval failed, answering without documents: ${(e as Error).message}`);
     }
 
+    let res: Awaited<ReturnType<LlmProvider['chat']>>;
     try {
-      const res = await this.llm.chat({
+      res = await this.llm.chat({
         system: buildSystemPrompt({
           businessName: settings.business_name,
           instructions: settings.instructions,
@@ -195,15 +312,27 @@ export class AiService {
         temperature: settings.temperature,
         tools: settings.handoff_enabled ? [HANDOFF_TOOL] : undefined,
       });
-      await this.recordUsage(tenantId, res.inputTokens, res.outputTokens);
-
-      const handoff = settings.handoff_enabled && res.toolCalls.some((t) => t.name === 'handoff_to_human');
-      const text = res.text || (handoff ? settings.handoff_message : '');
-      if (!text) return this.fail(settings, 'empty_reply');
-      return { text: text.slice(0, 3500), handoff, failed: false, sources: [...new Set(docs.map((d) => d.title))].map((title) => ({ title })) };
-    } catch (e) {
-      this.log.error(`LLM call failed: ${(e as Error).message}`);
+    } catch (error) {
+      this.log.error(`LLM call failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      await this.releaseReply(tenantId, reservation).catch(() => this.log.warn('Could not release AI credit'));
       return this.fail(settings, 'provider_error');
     }
+
+    const handoff = settings.handoff_enabled && res.toolCalls.some((tool) => tool.name === 'handoff_to_human');
+    const text = res.text.trim() || (handoff ? settings.handoff_message : '');
+    if (!text) {
+      await this.releaseReply(tenantId, reservation).catch(() => this.log.warn('Could not release AI credit'));
+      return this.fail(settings, 'empty_reply', settings.handoff_enabled);
+    }
+    try {
+      if (!(await this.completeReply(tenantId, reservation, res.inputTokens, res.outputTokens))) {
+        return this.fail(settings, 'reservation_expired', settings.handoff_enabled);
+      }
+    } catch {
+      this.log.warn('Could not finalize AI reservation');
+      return this.fail(settings, 'usage_error', settings.handoff_enabled);
+    }
+    const sources = [...new Set(docs.map((document) => document.title))].map((title) => ({ title }));
+    return { text: text.slice(0, 3500), handoff, failed: false, sources };
   }
 }
