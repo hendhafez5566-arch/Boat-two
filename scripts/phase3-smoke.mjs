@@ -128,6 +128,10 @@ const invalid = { ...auth, password: 'synthetic-incorrect-password' };
 for (let index = 0; index < 10; index++) {
   await expect('/auth/login', 401, { ip: '127.0.0.8', method: 'POST', body: invalid });
 }
+for (let index = 0; index < 20; index++) {
+  await expect('/auth/login', 401, { ip: '127.0.0.8', method: 'POST',
+    body: { ...invalid, email: 'office-fixture-' + index + '@example.invalid' } });
+}
 const ipLimit = await expect('/auth/login', 429, { ip: '127.0.0.8', method: 'POST', body: invalid });
 assert.match(ipLimit.headers['retry-after'], /^\d+$/);
 const accountLimit = await expect('/auth/login', 429, { ip: '127.0.0.9', method: 'POST', body: invalid });

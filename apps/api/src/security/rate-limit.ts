@@ -2,6 +2,7 @@ import type { RequestHandler } from 'express';
 import { bridgeIp } from './auth-bridge';
 
 const minute = 60_000;
+const loginFailureLimit = 30;
 const maxBuckets = 50_000;
 type Bucket = { count: number; reset: number };
 
@@ -40,7 +41,7 @@ export function rateLimit(now = Date.now, bridgeSecret?: string): RequestHandler
       const bucket = buckets.get(key);
       const failures = bucket && bucket.reset > time ? bucket.count : 0;
       const pending = pendingLogins.get(ip) ?? 0;
-      if (failures >= 10) {
+      if (failures >= loginFailureLimit) {
         retry = Math.max(1, Math.ceil(((bucket?.reset ?? time) - time) / 1000));
       } else if (pending >= 10 || (!pending && pendingLogins.size >= maxBuckets)) {
         retry = 1;
@@ -54,7 +55,7 @@ export function rateLimit(now = Date.now, bridgeSecret?: string): RequestHandler
           else pendingLogins.delete(ip);
         };
         const finish = () => {
-          if (res.statusCode === 401 || res.statusCode === 429) consume(key, 10);
+          if (res.statusCode === 401 || res.statusCode === 429) consume(key, loginFailureLimit);
           release();
         };
         res.once('finish', finish);
