@@ -9,6 +9,7 @@ type Usage = {
   limit: number;
   plan: string;
   canEditQuota: boolean;
+  tokens: { used: number; perReply: number; monthly: number; blocked: boolean };
   daily: { daily: number; conversation: number; dailyMax: number; conversationMax: number; replies: number; pending: number };
 };
 
@@ -107,6 +108,9 @@ export default function AiPage() {
         <section className="mb-6 space-y-3 rounded border p-4">
           <h2 className="font-semibold">الاستهلاك اليومي بتوقيت UTC</h2>
           <p aria-live="polite">ردود اليوم: <strong>{usage.daily.replies}</strong> / {usage.daily.daily} · قيد التنفيذ: {usage.daily.pending}</p>
+          <p>توكنز الشهر <strong>{usage.tokens.used.toLocaleString()}</strong> / {usage.tokens.monthly.toLocaleString()}</p>
+          <p className="text-sm">سقف الرد الواحد {usage.tokens.perReply.toLocaleString()} توكن</p>
+          {usage.tokens.blocked && <p role="status">توقفت الردود حتى بداية الشهر التالي بتوقيت UTC بسبب تجاوز حجز التوكنز.</p>}
           <p className="text-sm">سقف المحادثة الواحدة: {usage.daily.conversation} رد يوميًا</p>
           {usage.canEditQuota && (
             <form onSubmit={saveQuota} className="space-y-2">

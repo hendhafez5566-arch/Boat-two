@@ -8,7 +8,7 @@ import { env } from '../config/env';
 import { Roles } from '../auth/decorators';
 import { AuthedRequest } from '../common/types';
 import { parse } from '../common/zod';
-import { AiService } from './ai.service';
+import { AiService, MAX_TOKEN_CORRECTION } from './ai.service';
 import { KnowledgeService } from './knowledge/knowledge.service';
 
 const settingsSchema = z.object({
@@ -66,17 +66,19 @@ export class AiController {
   @Put('platform/usage/:tenantId')
   platformCorrection(@Req() req: AuthedRequest, @Param('tenantId', ParseUUIDPipe) tenantId: string,
     @Query('month') month: string, @Body() body: unknown) {
-    this.requirePlatformAdmin(req);
-    const tokenCount = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+    if (!env.PLATFORM_AI_CORRECTOR_IDS.includes(req.user.userId)) throw new ForbiddenException();
+    const tokenCount = z.number().int().min(0).max(MAX_TOKEN_CORRECTION);
+    const previousCount = z.number().int().nonnegative().safe();
     return this.ai.correctPlatformUsage(tenantId, req.user.userId, this.usagePeriod(month), parse(z.object({
-      inputTokens: tokenCount, outputTokens: tokenCount, previousInputTokens: tokenCount,
-      previousOutputTokens: tokenCount, reason: z.string().trim().min(1).max(500),
+      inputTokens: tokenCount, outputTokens: tokenCount, previousInputTokens: previousCount,
+      previousOutputTokens: previousCount, confirmLargeChange: z.boolean().optional(), reason: z.string().trim().min(1).max(500),
     }), body));
   }
 
   @Get('status')
   status(@Req() req: AuthedRequest) {
-    return { llmConfigured: this.ai.configured, embeddingsConfigured: this.knowledge.configured, platformUsageAdmin: env.PLATFORM_AI_ADMIN_IDS.includes(req.user.userId) };
+    return { llmConfigured: this.ai.configured, embeddingsConfigured: this.knowledge.configured, platformUsageAdmin: env.PLATFORM_AI_ADMIN_IDS.includes(req.user.userId),
+      platformUsageCorrector: env.PLATFORM_AI_CORRECTOR_IDS.includes(req.user.userId) };
   }
 
   @Get('settings')

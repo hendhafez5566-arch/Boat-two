@@ -65,6 +65,16 @@ if (process.argv[2] === '--crash-fixture') {
     return success;
   });
   await answer(process.argv[3]);
+} else if (process.argv[2] === '--overshoot-fixture') {
+  provider(async () => {
+    process.send('reserved');
+    await once(process, 'message');
+    return { ...success, inputTokens: 1800, outputTokens: 20 };
+  });
+  const reply = await answer(process.argv[3]);
+  await Promise.all([db.onModuleDestroy(), admin.end()]);
+  process.exitCode = reply.failed ? 1 : 0;
+  process.disconnect();
 } else {
   try {
     const first = await createTenant('concurrent');
@@ -79,6 +89,7 @@ if (process.argv[2] === '--crash-fixture') {
 
     const throughProvider = await createTenant('provider-http');
     const requests = [];
+    let generationUnavailable = false;
     const upstream = createServer(async (request, response) => {
       const chunks = [];
       for await (const chunk of request) chunks.push(chunk);
@@ -87,6 +98,11 @@ if (process.argv[2] === '--crash-fixture') {
       response.setHeader('content-type', 'application/json');
       if (request.url === '/v1/messages/count_tokens') {
         response.end(JSON.stringify({ input_tokens: 29 }));
+        return;
+      }
+      if (generationUnavailable) {
+        response.statusCode = 503;
+        response.end('{}');
         return;
       }
       response.end(JSON.stringify({
@@ -111,6 +127,13 @@ if (process.argv[2] === '--crash-fixture') {
       assert.ok(request.body.messages.some((message) => JSON.stringify(message).includes('Test question')));
       const usage = await service.usage(throughProvider);
       assert.deepEqual([usage.replies, usage.inputTokens, usage.outputTokens], [1, 29, 7]);
+      generationUnavailable = true;
+      const failingProvider = new AnthropicProvider('synthetic-provider-key', 'fixture-model',
+        'http://127.0.0.1:' + upstream.address().port);
+      await assert.rejects(failingProvider.chat({ system: '', messages: request.body.messages, maxTokens: 8, temperature: 0 }),
+        /Anthropic API error 503/);
+      assert.equal(requests.length, 3, 'A generation request is never retried');
+
     } finally {
       await new Promise((resolve, reject) => upstream.close((error) => error ? reject(error) : resolve()));
     }
@@ -146,6 +169,76 @@ if (process.argv[2] === '--crash-fixture') {
     assert.equal((await service.usage(budgetTenant)).inputTokens, 1);
     await assert.rejects(service.correctPlatformUsage(budgetTenant, actorResult.rows[0].user_id, month + '-01', correction),
       /Usage changed/);
+
+    await assert.rejects(db.query("SELECT * FROM public.ai_usage_admin_page('2026-12-01', NULL)"), { code: '42501' });
+    const allCompanies = await service.platformUsage(month + '-01');
+    assert.ok(allCompanies.tenants.some((row) => row.tenant_id === budgetTenant));
+    await api('/ai/platform/usage/' + budgetTenant + '?month=' + month, 403, tokens.get(budgetTenant), correction, 'PUT');
+
+    const overshootTenant = await createTenant('token-overshoot', 19);
+    await admin.query(`
+      UPDATE plans SET limits = limits || '{"ai_tokens_per_reply":12000,"ai_tokens_monthly":1500}'
+      WHERE id = (SELECT plan_id FROM subscriptions WHERE tenant_id = $1)
+    `, [overshootTenant]);
+    const overshootActor = await admin.query('SELECT user_id FROM memberships WHERE tenant_id = $1', [overshootTenant]);
+    const correctOvershoot = (inputTokens, confirmLargeChange = false) => service.correctPlatformUsage(
+      overshootTenant, overshootActor.rows[0].user_id, month + '-01',
+      { previousInputTokens: 0, previousOutputTokens: 0, inputTokens, outputTokens: 0, reason: 'Concurrent fixture', confirmLargeChange },
+    );
+    await assert.rejects(correctOvershoot(1501, true), /plan token limit/);
+    await assert.rejects(correctOvershoot(200), /Confirm the large token correction/);
+    const overshootChild = fork(fileURLToPath(import.meta.url), ['--overshoot-fixture', overshootTenant]);
+    const overshootExit = once(overshootChild, 'exit');
+    try {
+      assert.deepEqual(await Promise.race([once(overshootChild, 'message'), overshootExit]), ['reserved']);
+      await correctOvershoot(100);
+      provider(async () => success);
+      const competingReply = answer(overshootTenant);
+      overshootChild.send('settle');
+      const [, childStatus] = await Promise.all([competingReply, overshootExit]);
+      assert.deepEqual(childStatus, [0, null]);
+      const settled = await service.usage(overshootTenant);
+      assert.equal(settled.tokens.used, 1500);
+      assert.equal(settled.tokens.blocked, true);
+      const overshootRow = await admin.query('SELECT token_overshoot, unbilled_tokens FROM ai_usage WHERE tenant_id = $1', [overshootTenant]);
+      assert.ok(Number(overshootRow.rows[0].token_overshoot) > 0);
+      assert.ok(Number(overshootRow.rows[0].unbilled_tokens) > 0);
+      assert.equal((await answer(overshootTenant)).failed, true);
+      assert.equal((await answer(overshootTenant)).failed, true);
+      const rejections = await admin.query('SELECT reason FROM ai_token_rejections WHERE tenant_id = $1', [overshootTenant]);
+      assert.equal(rejections.rowCount, 1);
+    } finally {
+      if (overshootChild.exitCode === null && overshootChild.signalCode === null) overshootChild.kill();
+    }
+
+    const trimTenant = await createTenant('trim-context');
+    const promptSizes = [];
+    const trimService = new AiService(db, new PlansService(db), {
+      search: async () => Array.from({ length: 6 }, (_, index) => ({
+        title: 'Fixture ' + index, content: 'Large knowledge chunk '.repeat(400),
+      })),
+    });
+    Object.assign(trimService, { llm: {
+      countInputTokens: async (request) => {
+        promptSizes.push(request.messages.length);
+        return request.messages.length > 3 ? 13000 : 100;
+      },
+      chat: async (request) => {
+        assert.match(request.messages.at(-1).content, /Latest question/);
+        assert.doesNotMatch(request.system, /Fixture 5/);
+        return success;
+      },
+    } });
+    const trimmed = await trimService.answer({
+      tenantId: trimTenant, settings: { ...DEFAULT_SETTINGS, enabled: true }, question: 'Latest question',
+      history: [
+        { role: 'user', text: 'Old question' }, { role: 'assistant', text: 'Old answer' },
+        { role: 'user', text: 'Another question' }, { role: 'assistant', text: 'Another answer' },
+        { role: 'user', text: 'Latest question' },
+      ],
+    });
+    assert.equal(trimmed.failed, false);
+    assert.deepEqual(promptSizes, [5, 3]);
 
     const crashed = await createTenant('crashed');
     const child = fork(fileURLToPath(import.meta.url), ['--crash-fixture', crashed]);

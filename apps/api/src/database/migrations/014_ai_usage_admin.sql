@@ -18,7 +18,7 @@ GRANT SELECT, INSERT ON ai_usage_correction_audit TO app_user;
 
 CREATE FUNCTION public.ai_usage_admin_page(p_period date, p_after uuid)
 RETURNS TABLE(tenant_id uuid, name text, input_tokens bigint, output_tokens bigint, replies integer)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
+LANGUAGE sql STABLE SECURITY INVOKER SET search_path = pg_catalog AS $$
   SELECT t.id, t.name, coalesce(u.input_tokens, 0), coalesce(u.output_tokens, 0), coalesce(u.replies, 0)
   FROM public.tenants AS t
   LEFT JOIN public.ai_usage AS u ON u.tenant_id = t.id AND u.period = p_period
@@ -26,4 +26,3 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
   ORDER BY t.id LIMIT 51
 $$;
 REVOKE ALL ON FUNCTION public.ai_usage_admin_page(date, uuid) FROM PUBLIC;
-GRANT EXECUTE ON FUNCTION public.ai_usage_admin_page(date, uuid) TO app_user;

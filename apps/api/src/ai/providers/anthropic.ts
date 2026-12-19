@@ -25,8 +25,6 @@ export function parseAnthropicResponse(body: unknown): LlmResponse {
   };
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 export class AnthropicProvider implements LlmProvider {
   constructor(
     private readonly apiKey: string,
@@ -65,29 +63,14 @@ export class AnthropicProvider implements LlmProvider {
 
   async chat(req: LlmRequest): Promise<LlmResponse> {
     const body = JSON.stringify({ ...this.input(req), max_tokens: req.maxTokens, temperature: req.temperature });
-    let lastErr: Error | undefined;
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        const res = await fetch(`${this.baseUrl}/v1/messages`, {
-          method: 'POST',
-          headers: this.headers(),
-          body,
-          signal: AbortSignal.timeout(30000),
-        });
-        if (res.ok) {
-          const data: unknown = await res.json();
-          const parsed = responseSchema.required({ usage: true }).parse(data);
-          return parseAnthropicResponse(parsed);
-        }
-        const retryable = res.status === 429 || res.status >= 500;
-        throw new AiProviderError(`Anthropic API error ${res.status}`, res.status, retryable);
-      } catch (e) {
-        lastErr = e as Error;
-        const retryable = e instanceof AiProviderError ? e.retryable : (e as Error).name === 'TimeoutError';
-        if (!retryable || attempt === 1) break;
-        await sleep(800);
-      }
-    }
-    throw lastErr ?? new AiProviderError('Unknown AI error');
+    const response = await fetch(`${this.baseUrl}/v1/messages`, {
+      method: 'POST',
+      headers: this.headers(),
+      body,
+      signal: AbortSignal.timeout(30000),
+    });
+    if (!response.ok) throw new AiProviderError(`Anthropic API error ${response.status}`, response.status);
+    const data: unknown = await response.json();
+    return parseAnthropicResponse(responseSchema.required({ usage: true }).parse(data));
   }
 }

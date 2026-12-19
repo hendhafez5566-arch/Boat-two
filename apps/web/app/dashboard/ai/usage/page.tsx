@@ -19,6 +19,12 @@ export default function PlatformAiUsage() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [saving, setSaving] = useState(false);
+  const [canCorrect, setCanCorrect] = useState(false);
+
+  useEffect(() => {
+    api<{ platformUsageCorrector: boolean }>('/ai/status').then((status) => setCanCorrect(status.platformUsageCorrector))
+      .catch(() => setCanCorrect(false));
+  }, []);
   const [revision, setRevision] = useState(0);
 
   useEffect(() => {
@@ -50,14 +56,23 @@ export default function PlatformAiUsage() {
     setNotice('');
     setSaving(true);
     try {
-      const updated = await api<TokenUsage>(`/ai/platform/usage/${tenant.tenant_id}?month=${month}`, {
+      const submit = (confirmLargeChange: boolean) => api<TokenUsage>(`/ai/platform/usage/${tenant.tenant_id}?month=${month}`, {
         method: 'PUT',
         body: JSON.stringify({
           inputTokens: Number(data.get('input')), outputTokens: Number(data.get('output')),
           previousInputTokens: Number(tenant.input_tokens), previousOutputTokens: Number(tenant.output_tokens),
-          reason: String(data.get('reason')),
+          reason: String(data.get('reason')), confirmLargeChange,
         }),
       });
+      let updated: TokenUsage;
+      try {
+        updated = await submit(false);
+      } catch (failure: unknown) {
+        const details = failure instanceof Error && 'details' in failure ? failure.details : null;
+        if (!details || typeof details !== 'object' || !('code' in details) || details.code !== 'CONFIRM_LARGE_TOKEN_CORRECTION') throw failure;
+        if (!window.confirm(`التغيير كبير. تأكيد حفظ تصحيح استهلاك ${tenant.name} لشهر ${month}؟`)) return;
+        updated = await submit(true);
+      }
       setTenant({ ...tenant, input_tokens: String(updated.inputTokens), output_tokens: String(updated.outputTokens) });
       setNotice('تم حفظ تصحيح الاستهلاك.');
       setRevision((value) => value + 1);
@@ -88,7 +103,7 @@ export default function PlatformAiUsage() {
             <td className="p-3">{row.output_tokens}</td><td className="p-3">{row.replies}</td>
             <td className="p-3"><button className="underline" disabled={saving} onClick={() => {
               setTenant(row); setError(''); setNotice('');
-            }}>تصحيح وعرض السجل</button></td>
+            }}>{canCorrect ? 'تصحيح وعرض السجل' : 'عرض السجل'}</button></td>
           </tr>)}</tbody>
         </table>
       </div>}
@@ -99,18 +114,18 @@ export default function PlatformAiUsage() {
       </div>
       {tenant && <section className="space-y-3 rounded border p-4">
         <h2 className="font-semibold">{tenant.name} · {month}</h2>
-        <form onSubmit={correct} className="grid gap-3 sm:grid-cols-2"
+        {canCorrect && <form onSubmit={correct} className="grid gap-3 sm:grid-cols-2"
           key={`${tenant.tenant_id}:${tenant.input_tokens}:${tenant.output_tokens}`}>
           <label>توكنز الإدخال <input className="block w-full rounded border p-2" name="input" type="number" min="0"
-            max={Number.MAX_SAFE_INTEGER} defaultValue={tenant.input_tokens} required /></label>
+            max={100000000} defaultValue={tenant.input_tokens} required /></label>
           <label>توكنز الإخراج <input className="block w-full rounded border p-2" name="output" type="number" min="0"
-            max={Number.MAX_SAFE_INTEGER} defaultValue={tenant.output_tokens} required /></label>
+            max={100000000} defaultValue={tenant.output_tokens} required /></label>
           <label className="sm:col-span-2">سبب التصحيح <input className="block w-full rounded border p-2" name="reason"
             maxLength={500} required /></label>
           <button className="w-fit rounded bg-slate-900 px-3 py-2 text-white" disabled={saving}>
             {saving ? 'جارٍ الحفظ…' : 'حفظ التصحيح'}
           </button>
-        </form>
+        </form>}
         <h3 className="font-semibold">سجل التصحيحات</h3>
         {audit.map((entry) => <div className="border-t py-2 text-sm" key={entry.id}>
           <p>{entry.reason} · {new Date(entry.created_at).toLocaleString('ar-EG')}</p>
