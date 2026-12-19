@@ -159,6 +159,7 @@ jobs:
       - run: node --experimental-strip-types scripts/web-rate-limit-smoke.mjs
       - name: Verify AI credit reservation under concurrent requests
         env:
+          DATABASE_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432/chatbot
           NODE_ENV: test
           DATABASE_URL: postgres://app_user:app_pass@127.0.0.1:5432/chatbot
           REDIS_URL: redis://127.0.0.1:6379

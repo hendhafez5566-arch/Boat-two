@@ -11,9 +11,11 @@ const require = createRequire(import.meta.url);
 const { AiService, DEFAULT_SETTINGS } = require('../apps/api/dist/ai/ai.service.js');
 const { DatabaseService } = require('../apps/api/dist/database/database.service.js');
 const db = new DatabaseService();
-let limit = 1;
-const plans = { getTenantPlan: async () => ({ plan_code: 'fixture', limits: { ai_credits: limit, ai_daily_replies: 50, ai_conversation_daily_replies: 20, ai_daily_replies_max: 60, ai_conversation_daily_replies_max: 25 } }) };
-const service = new AiService(db, plans, { search: async () => [] });
+const { PlansService } = require('../apps/api/dist/plans/plans.service.js');
+const { Pool } = createRequire(new globalThis.URL('../apps/api/package.json', import.meta.url))('pg');
+const admin = new Pool({ connectionString: process.env.DATABASE_ADMIN_URL });
+const service = new AiService(db, new PlansService(db), { search: async () => [] });
+const tokens = new Map();
 const success = { text: 'Synthetic reply', inputTokens: 9, outputTokens: 3, toolCalls: [] };
 const provider = (chat) => Object.assign(service, { llm: { chat } });
 const answer = (tenantId, conversationId) => service.answer({
@@ -21,14 +23,36 @@ const answer = (tenantId, conversationId) => service.answer({
   history: [{ role: 'user', text: 'Test question' }], question: 'Test question',
 });
 
-async function createTenant(label) {
-  const response = await globalThis.fetch('http://127.0.0.1:4000/auth/register', {
-    method: 'POST', headers: { 'content-type': 'application/json' },
-    body: JSON.stringify({ email: 'ai-quota-' + label + '@example.invalid', password: 'synthetic-password-for-ai-quota',
-      fullName: 'AI quota fixture', workspaceName: 'AI quota ' + label }),
+async function api(path, status, token, body, method = body ? 'POST' : 'GET') {
+  const response = await globalThis.fetch('http://127.0.0.1:4000' + path, {
+    method,
+    headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) },
+    body: body ? JSON.stringify(body) : undefined,
   });
-  assert.equal(response.status, 201);
-  return (await response.json()).tenantId;
+  assert.equal(response.status, status, path);
+  return response.json();
+}
+
+async function setPlan(tenantId, credits) {
+  const code = 'ai-quota-fixture-' + credits;
+  await admin.query(`
+    INSERT INTO plans (code, name, limits)
+    VALUES ($1, $1, $2)
+    ON CONFLICT (code) DO NOTHING
+  `, [code, JSON.stringify({ agents: 10, ai_credits: credits, ai_daily_replies: 50,
+    ai_conversation_daily_replies: 20, ai_daily_replies_max: 60, ai_conversation_daily_replies_max: 25 })]);
+  await admin.query('UPDATE subscriptions SET plan_id = (SELECT id FROM plans WHERE code = $1) WHERE tenant_id = $2',
+    [code, tenantId]);
+}
+
+async function createTenant(label, credits = 1) {
+  const session = await api('/auth/register', 201, undefined, {
+    email: 'ai-quota-' + label + '@example.invalid', password: 'synthetic-password-for-ai-quota',
+    fullName: 'AI quota fixture', workspaceName: 'AI quota ' + label,
+  });
+  await setPlan(session.tenantId, credits);
+  tokens.set(session.tenantId, session.accessToken);
+  return session.tenantId;
 }
 
 if (process.argv[2] === '--crash-fixture') {
@@ -68,14 +92,13 @@ if (process.argv[2] === '--crash-fixture') {
     assert.equal((await answer(crashed)).failed, false);
     assert.equal((await service.usage(first)).replies, 1);
 
-    const refunded = await createTenant('refunded');
-    limit = 0;
+    const refunded = await createTenant('refunded', 0);
     let providerCalls = 0;
     provider(async () => { providerCalls++; return success; });
     assert.equal((await answer(refunded)).reason, 'credits_exhausted');
     assert.equal(providerCalls, 0);
     assert.equal((await service.usage(refunded)).daily.pending, 0);
-    limit = 1;
+    await setPlan(refunded, 1);
     provider(async () => { throw new Error('Synthetic provider failure'); });
     assert.equal((await answer(refunded)).reason, 'provider_error');
     assert.equal((await service.usage(refunded)).remaining, 1);
@@ -87,8 +110,7 @@ if (process.argv[2] === '--crash-fixture') {
     provider(async () => success);
     assert.equal((await answer(refunded)).failed, false);
 
-    limit = -1;
-    const capped = await createTenant('capped');
+    const capped = await createTenant('capped', -1);
     const conversation = randomUUID();
     for (let index = 0; index < 20; index++) assert.equal((await answer(capped, conversation)).failed, false);
     assert.equal((await answer(capped, conversation)).reason, 'credits_exhausted');
@@ -98,9 +120,39 @@ if (process.argv[2] === '--crash-fixture') {
       daily: 50, conversation: 20, dailyMax: 60, conversationMax: 25, replies: 50, pending: 0,
     });
     await assert.rejects(service.saveQuota(capped, 61, 25));
-    await service.saveQuota(capped, 60, 25);
+    await api('/ai/quota', 200, tokens.get(capped), { daily: 60, conversation: 25 }, 'PUT');
+    const dashboardUsage = await api('/ai/usage', 200, tokens.get(capped));
+    assert.equal(dashboardUsage.canEditQuota, true);
+    assert.equal(dashboardUsage.daily.daily, 60);
     assert.equal((await answer(capped, conversation)).failed, false);
+
+    const owner = await createTenant('audit-owner');
+    const other = await createTenant('audit-other');
+    const period = new Date().toISOString().slice(0, 7) + '-01';
+    const pending = await service.reserveReply(owner, period);
+    const otherPending = await service.reserveReply(other, period);
+    assert.ok(pending && otherPending);
+    const ownerToken = tokens.get(owner);
+    const invitation = await api('/team/invitations', 201, ownerToken, { email: 'quota-agent@example.invalid', role: 'agent' });
+    const agent = await api('/auth/accept-invitation', 201, undefined, {
+      token: new globalThis.URL(invitation.inviteUrl).searchParams.get('token'),
+      password: 'synthetic-agent-password', fullName: 'Quota agent',
+    });
+    await api('/ai/reservations/release', 403, agent.accessToken, { reason: 'Fixture' });
+    await api('/ai/reservations/audit', 403, agent.accessToken);
+    await api('/ai/quota', 403, agent.accessToken, { daily: 60, conversation: 25 }, 'PUT');
+    const result = await api('/ai/reservations/release', 201, ownerToken, { reason: 'Recover pending fixture' });
+    assert.equal(result.released, 1);
+    const actor = (await api('/auth/me', 200, ownerToken)).user.id;
+    const audit = await api('/ai/reservations/audit', 200, ownerToken);
+    assert.equal(audit[0].id, result.auditId);
+    assert.equal(audit[0].actor_user_id, actor);
+    assert.equal(audit[0].reason, 'Recover pending fixture');
+    assert.deepEqual(audit[0].reservation_ids, [pending]);
+    assert.deepEqual(await api('/ai/reservations/audit', 200, tokens.get(other)), []);
+    assert.equal((await service.usage(other)).daily.pending, 1);
+    assert.equal((await service.usage(owner)).daily.pending, 0);
   } finally {
-    await db.onModuleDestroy();
+    await Promise.all([db.onModuleDestroy(), admin.end()]);
   }
 }
