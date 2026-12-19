@@ -120,4 +120,10 @@ On the backup host, install `deploy/systemd/boat-backup-alert@.service` alongsid
 
 ## AI reply quotas
 
-A request reserves one credit in the tenant's UTC monthly usage row before it calls retrieval or the model. Concurrent requests share the same quota. Provider calls happen after the reservation transaction commits. A failed model call releases the reservation. A successful call retains its credit even if saving token telemetry fails. A process interruption can leave a reservation charged to the month, so a restart cannot spend the same credit twice.
+A request creates a tenant-scoped reservation before retrieval or a provider call. A successful response consumes that reservation and writes monthly usage in the same transaction. A crashed worker leaves a reservation that expires after five minutes. The API sweeps expired reservations at startup and every minute. An expired or released reservation cannot later charge the tenant or deliver a provider reply.
+
+Support can release all pending reservations for a specific tenant using an administrative database connection. Verify the tenant UUID and log the returned reservation IDs in the support ticket. Completed charges stay in usage.
+
+```sh
+psql "$DATABASE_ADMIN_URL" -X -v ON_ERROR_STOP=1 -v tenant_id="$TENANT_ID" -f scripts/release-ai-reservations.sql
+```

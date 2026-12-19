@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { env } from '../config/env';
 import { DatabaseService } from '../database/database.service';
 import { PlansService } from '../plans/plans.service';
@@ -52,7 +52,26 @@ const HANDOFF_TOOL: LlmTool = {
 };
 
 @Injectable()
-export class AiService {
+export class AiService implements OnModuleInit, OnModuleDestroy {
+  private sweepTimer?: NodeJS.Timeout;
+
+  onModuleInit() {
+    const sweep = () => {
+      void this.sweepReservations().catch(() => this.log.warn('AI reservation sweep failed'));
+    };
+    sweep();
+    this.sweepTimer = setInterval(sweep, 60_000);
+    this.sweepTimer.unref();
+  }
+
+  onModuleDestroy() {
+    clearInterval(this.sweepTimer);
+  }
+
+  sweepReservations() {
+    return this.db.query('SELECT public.sweep_ai_reply_reservations()');
+  }
+
   private readonly log = new Logger(AiService.name);
   private readonly llm: LlmProvider | null = env.ANTHROPIC_API_KEY ? new AnthropicProvider(env.ANTHROPIC_API_KEY, env.AI_MODEL) : null;
 
@@ -107,33 +126,50 @@ export class AiService {
     });
   }
 
-  private async reserveReply(tenantId: string, period: string): Promise<boolean> {
+  private async reserveReply(tenantId: string, period: string): Promise<string | null> {
     return this.db.withTenant(tenantId, async (client) => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('ai-reply'), hashtext($1))", [tenantId]);
       const plan = await this.plans.getTenantPlan(client);
       const limit = plan.limits.ai_credits ?? 0;
-      const result = await client.query(`
-        INSERT INTO ai_usage (tenant_id, period, replies)
-        SELECT $1, $2, 1 WHERE $3::int = -1 OR $3::int > 0
-        ON CONFLICT (tenant_id, period) DO UPDATE SET replies = ai_usage.replies + 1
-        WHERE $3::int = -1 OR ai_usage.replies < $3::int
+      const result = await client.query<{ id: string }>(`
+        INSERT INTO ai_reply_reservations (tenant_id, period)
+        SELECT $1::uuid, $2::date
+        WHERE $3::int = -1 OR (
+          COALESCE((SELECT replies FROM ai_usage WHERE period = $2), 0) +
+          (SELECT count(*) FROM ai_reply_reservations WHERE period = $2
+            AND completed_at IS NULL AND reserved_at > now() - interval '5 minutes')
+        ) < $3::int
+        RETURNING id
       `, [tenantId, period, limit]);
-      return result.rowCount === 1;
+      return result.rows[0]?.id ?? null;
     });
   }
 
-  private async releaseReply(tenantId: string, period: string) {
+  private async releaseReply(tenantId: string, reservation: string) {
     await this.db.withTenant(tenantId, (client) => client.query(
-      'UPDATE ai_usage SET replies = replies - 1 WHERE period = $1 AND replies > 0',
-      [period],
+      'DELETE FROM ai_reply_reservations WHERE id = $1 AND completed_at IS NULL',
+      [reservation],
     ));
   }
 
-  private async recordTokens(tenantId: string, period: string, input: number, output: number) {
-    await this.db.withTenant(tenantId, (client) => client.query(
-      `UPDATE ai_usage SET input_tokens = input_tokens + $2, output_tokens = output_tokens + $3
-       WHERE period = $1`,
-      [period, input, output],
-    ));
+  private async completeReply(tenantId: string, reservation: string, input: number, output: number) {
+    return this.db.withTenant(tenantId, async (client) => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('ai-reply'), hashtext($1))", [tenantId]);
+      const result = await client.query(`
+        WITH completed AS (
+          UPDATE ai_reply_reservations SET completed_at = now()
+          WHERE id = $1 AND completed_at IS NULL AND reserved_at > now() - interval '5 minutes'
+          RETURNING tenant_id, period
+        )
+        INSERT INTO ai_usage (tenant_id, period, replies, input_tokens, output_tokens)
+        SELECT tenant_id, period, 1, $2::bigint, $3::bigint FROM completed
+        ON CONFLICT (tenant_id, period) DO UPDATE SET
+          replies = ai_usage.replies + 1,
+          input_tokens = ai_usage.input_tokens + EXCLUDED.input_tokens,
+          output_tokens = ai_usage.output_tokens + EXCLUDED.output_tokens
+      `, [reservation, input, output]);
+      return result.rowCount === 1;
+    });
   }
 
   // ------------------------------------------------------------ answering
@@ -186,7 +222,8 @@ export class AiService {
     const messages = toChatMessages(p.history, settings.max_history);
     if (!messages.length) return this.fail(settings, 'empty_history');
     const period = periodStart(new Date());
-    if (!(await this.reserveReply(tenantId, period))) {
+    const reservation = await this.reserveReply(tenantId, period);
+    if (!reservation) {
       return this.fail(settings, 'credits_exhausted', settings.handoff_enabled);
     }
 
@@ -217,14 +254,17 @@ export class AiService {
       });
     } catch (error) {
       this.log.error(`LLM call failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
-      await this.releaseReply(tenantId, period).catch(() => this.log.warn('Could not release AI credit'));
+      await this.releaseReply(tenantId, reservation).catch(() => this.log.warn('Could not release AI credit'));
       return this.fail(settings, 'provider_error');
     }
 
     try {
-      await this.recordTokens(tenantId, period, res.inputTokens, res.outputTokens);
+      if (!(await this.completeReply(tenantId, reservation, res.inputTokens, res.outputTokens))) {
+        return this.fail(settings, 'reservation_expired', settings.handoff_enabled);
+      }
     } catch {
-      this.log.warn('Could not record AI token usage');
+      this.log.warn('Could not finalize AI reservation');
+      return this.fail(settings, 'usage_error', settings.handoff_enabled);
     }
     const handoff = settings.handoff_enabled && res.toolCalls.some((tool) => tool.name === 'handoff_to_human');
     const text = res.text || (handoff ? settings.handoff_message : '');
