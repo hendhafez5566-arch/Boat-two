@@ -1,13 +1,16 @@
+import { Buffer } from 'node:buffer';
 import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
+import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import process from 'node:process';
 import { setTimeout } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
 
 const require = createRequire(import.meta.url);
+const { AnthropicProvider } = require('../apps/api/dist/ai/providers/anthropic.js');
 const { AiService, DEFAULT_SETTINGS } = require('../apps/api/dist/ai/ai.service.js');
 const { DatabaseService } = require('../apps/api/dist/database/database.service.js');
 const db = new DatabaseService();
@@ -73,6 +76,39 @@ if (process.argv[2] === '--crash-fixture') {
     assert.equal(calls, 1);
     const usage = await service.usage(first);
     assert.deepEqual([usage.replies, usage.inputTokens, usage.outputTokens], [1, 9, 3]);
+
+    const throughProvider = await createTenant('provider-http');
+    const requests = [];
+    const upstream = createServer(async (request, response) => {
+      const chunks = [];
+      for await (const chunk of request) chunks.push(chunk);
+      requests.push({ method: request.method, url: request.url, key: request.headers['x-api-key'],
+        version: request.headers['anthropic-version'], body: JSON.parse(Buffer.concat(chunks).toString()) });
+      response.setHeader('content-type', 'application/json');
+      response.end(JSON.stringify({
+        content: [{ type: 'text', text: 'Reply through the provider adapter' }],
+        usage: { input_tokens: 29, output_tokens: 7 }, stop_reason: 'end_turn',
+      }));
+    });
+    upstream.listen(0, '127.0.0.1');
+    await once(upstream, 'listening');
+    try {
+      Object.assign(service, { llm: new AnthropicProvider(
+        'synthetic-provider-key', 'fixture-model', 'http://127.0.0.1:' + upstream.address().port,
+      ) });
+      assert.equal((await answer(throughProvider)).text, 'Reply through the provider adapter');
+      assert.equal((await answer(throughProvider)).reason, 'credits_exhausted');
+      assert.equal(requests.length, 1);
+      const [request] = requests;
+      assert.deepEqual([request.method, request.url, request.key, request.version],
+        ['POST', '/v1/messages', 'synthetic-provider-key', '2023-06-01']);
+      assert.equal(request.body.model, 'fixture-model');
+      assert.ok(request.body.messages.some((message) => JSON.stringify(message).includes('Test question')));
+      const usage = await service.usage(throughProvider);
+      assert.deepEqual([usage.replies, usage.inputTokens, usage.outputTokens], [1, 29, 7]);
+    } finally {
+      await new Promise((resolve, reject) => upstream.close((error) => error ? reject(error) : resolve()));
+    }
 
     const crashed = await createTenant('crashed');
     const child = fork(fileURLToPath(import.meta.url), ['--crash-fixture', crashed]);
