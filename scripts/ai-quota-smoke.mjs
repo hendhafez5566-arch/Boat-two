@@ -190,11 +190,22 @@ if (process.argv[2] === '--crash-fixture') {
     const overshootChild = fork(fileURLToPath(import.meta.url), ['--overshoot-fixture', overshootTenant]);
     const overshootExit = once(overshootChild, 'exit');
     try {
-      assert.deepEqual(await Promise.race([once(overshootChild, 'message'), overshootExit]), ['reserved']);
+      const [overshootSignal] = await Promise.race([once(overshootChild, 'message'), overshootExit]);
+      assert.equal(overshootSignal, 'reserved');
       await correctOvershoot(100);
-      provider(async () => success);
+      let admitCompeting;
+      let releaseCompeting;
+      const competingAdmitted = new Promise((resolve) => { admitCompeting = resolve; });
+      const competingGate = new Promise((resolve) => { releaseCompeting = resolve; });
+      provider(async () => {
+        admitCompeting('reserved');
+        await competingGate;
+        return success;
+      });
       const competingReply = answer(overshootTenant);
+      assert.equal(await Promise.race([competingAdmitted, competingReply]), 'reserved');
       overshootChild.send('settle');
+      releaseCompeting();
       const [, childStatus] = await Promise.all([competingReply, overshootExit]);
       assert.deepEqual(childStatus, [0, null]);
       const settled = await service.usage(overshootTenant);
@@ -206,7 +217,7 @@ if (process.argv[2] === '--crash-fixture') {
       assert.equal((await answer(overshootTenant)).failed, true);
       assert.equal((await answer(overshootTenant)).failed, true);
       const rejections = await admin.query('SELECT reason FROM ai_token_rejections WHERE tenant_id = $1', [overshootTenant]);
-      assert.equal(rejections.rowCount, 1);
+      assert.deepEqual(rejections.rows, [{ reason: 'monthly_overshoot_blocked' }]);
     } finally {
       if (overshootChild.exitCode === null && overshootChild.signalCode === null) overshootChild.kill();
     }

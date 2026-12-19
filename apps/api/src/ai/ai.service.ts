@@ -403,8 +403,12 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
     const period = periodStart(new Date());
     const reservation = await this.reserveReply(tenantId, period, p.conversationId);
     if (!reservation) {
-      await this.logTokenRejection(tenantId, 'reply_quota_or_month_blocked');
-      return this.fail(settings, 'credits_exhausted', settings.handoff_enabled);
+      const blocked = await this.db.withTenant(tenantId, async (client) => {
+        const { rowCount } = await client.query('SELECT 1 FROM ai_usage WHERE period = $1 AND token_blocked_at IS NOT NULL', [period]);
+        return Boolean(rowCount);
+      });
+      await this.logTokenRejection(tenantId, blocked ? 'monthly_overshoot_blocked' : 'reply_quota_exhausted');
+      return this.fail(settings, blocked ? 'token_budget_exhausted' : 'credits_exhausted', settings.handoff_enabled);
     }
 
     let docs: RetrievedChunk[] = [];
