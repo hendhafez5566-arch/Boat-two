@@ -1,5 +1,6 @@
 'use client';
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api } from '../../../lib/api';
 
@@ -19,7 +20,7 @@ export default function AiPage() {
   const [quotaDraft, setQuotaDraft] = useState<{ daily: string; conversation: string } | null>(null);
   const [quotaMessage, setQuotaMessage] = useState('');
   const [savingQuota, setSavingQuota] = useState(false);
-  const [status, setStatus] = useState<any>(null);
+  const [status, setStatus] = useState<{ llmConfigured: boolean; embeddingsConfigured: boolean; platformUsageAdmin: boolean } | null>(null);
   const [msg, setMsg] = useState('');
   const [q, setQ] = useState('');
   const [answer, setAnswer] = useState<any>(null);
@@ -28,7 +29,7 @@ export default function AiPage() {
   useEffect(() => {
     api('/ai/settings').then(setS).catch((e) => setMsg(e.message));
     api<Usage>('/ai/usage').then(setUsage).catch(() => {});
-    api('/ai/status').then(setStatus).catch(() => {});
+    api<NonNullable<typeof status>>('/ai/status').then(setStatus).catch(() => {});
   }, []);
 
   const set = (patch: any) => setS((x: any) => ({ ...x, ...patch }));
@@ -90,6 +91,7 @@ export default function AiPage() {
   return (
     <main dir="rtl" className="mx-auto max-w-2xl p-6">
       <h1 className="mb-4 text-2xl font-bold">الذكاء الاصطناعي</h1>
+      {status?.platformUsageAdmin && <Link className="mb-4 inline-block underline" href="/dashboard/ai/usage">استهلاك الشركات وتصحيح التوكنز</Link>}
       {status && (!status.llmConfigured || !status.embeddingsConfigured) && (
         <p className="mb-4 rounded bg-amber-50 p-3 text-sm text-amber-800">
           الخدمة غير مكتملة على السيرفر: {!status.llmConfigured && 'مفتاح ANTHROPIC_API_KEY غير مضبوط. '}{!status.embeddingsConfigured && 'مفتاح الـ embeddings غير مضبوط.'}

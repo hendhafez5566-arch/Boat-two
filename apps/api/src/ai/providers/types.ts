@@ -18,6 +18,7 @@ export interface LlmResponse {
   stopReason: string | null;
 }
 export interface LlmProvider {
+  countInputTokens(req: LlmRequest): Promise<number>;
   chat(req: LlmRequest): Promise<LlmResponse>;
 }
 export class AiProviderError extends Error {

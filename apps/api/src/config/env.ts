@@ -21,6 +21,8 @@ const schema = z.object({
   META_APP_SECRET: z.string().optional(),
   META_VERIFY_TOKEN: z.string().optional(),
   UPLOAD_DIR: z.string().default('./uploads'),
+  PLATFORM_AI_ADMIN_IDS: z.string().default('').transform((value) => value.split(',').map((id) => id.trim()).filter(Boolean))
+    .pipe(z.array(z.string().uuid())),
   ANTHROPIC_API_KEY: z.string().optional(),
   AI_MODEL: z.string().default('claude-haiku-5-5'),
   EMBEDDING_API_KEY: z.string().optional(),

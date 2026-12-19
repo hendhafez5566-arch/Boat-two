@@ -1,11 +1,11 @@
-import { BadRequestException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { env } from '../config/env';
 import { DatabaseService } from '../database/database.service';
 import { PlansService } from '../plans/plans.service';
 import { KnowledgeService, RetrievedChunk } from './knowledge/knowledge.service';
 import { buildSystemPrompt, HistoryRow, messageToText, toChatMessages } from './prompt';
 import { AnthropicProvider } from './providers/anthropic';
-import { LlmProvider, LlmTool } from './providers/types';
+import { LlmProvider, LlmRequest, LlmTool } from './providers/types';
 import { dailyQuota } from './quota-limits';
 import { periodStart } from './retrieval';
 
@@ -182,6 +182,29 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
+  private async reserveTokens(tenantId: string, reservation: string, inputTokens: number, outputTokens: number) {
+    return this.db.withTenant(tenantId, async (client) => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('ai-reply'), hashtext($1))", [tenantId]);
+      const { limits } = await this.plans.getTenantPlan(client);
+      const perReply = limits.ai_tokens_per_reply ?? 12000;
+      const credits = limits.ai_credits ?? 0;
+      const monthly = limits.ai_tokens_monthly ?? (credits === -1 ? 12000000 : credits * 12000);
+      const wanted = inputTokens + Math.max(32, Math.ceil(inputTokens / 10)) + outputTokens;
+      if (wanted > perReply || wanted > monthly) return false;
+      const result = await client.query(`
+        UPDATE ai_reply_reservations AS reservation SET reserved_tokens = $2
+        WHERE reservation.id = $1 AND reservation.completed_at IS NULL
+          AND reservation.reserved_at > now() - interval '5 minutes'
+          AND COALESCE((SELECT input_tokens + output_tokens FROM ai_usage
+            WHERE period = reservation.period), 0) + $2::bigint
+          + COALESCE((SELECT sum(pending.reserved_tokens) FROM ai_reply_reservations AS pending
+            WHERE pending.period = reservation.period AND pending.id <> reservation.id
+              AND pending.completed_at IS NULL AND pending.reserved_at > now() - interval '5 minutes'), 0) <= $3::bigint
+      `, [reservation, wanted, monthly]);
+      return result.rowCount === 1;
+    });
+  }
+
   private async releaseReply(tenantId: string, reservation: string) {
     await this.db.withTenant(tenantId, (client) => client.query(
       'DELETE FROM ai_reply_reservations WHERE id = $1 AND completed_at IS NULL',
@@ -211,7 +234,53 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  private async completeReply(tenantId: string, reservation: string, input: number, output: number) {
+  async platformUsage(period: string, after?: string) {
+    const { rows } = await this.db.query<{ tenant_id: string; name: string; input_tokens: string; output_tokens: string; replies: number }>(
+      'SELECT * FROM public.ai_usage_admin_page($1, $2)', [period, after ?? null],
+    );
+    return { tenants: rows.slice(0, 50), next: rows.length > 50 ? rows[49].tenant_id : null };
+  }
+
+  async platformUsageAudit(tenantId: string, period: string) {
+    return this.db.withTenant(tenantId, async (client) => {
+      const { rows } = await client.query(`
+        SELECT id, actor_user_id, reason, before_usage, after_usage, created_at
+        FROM ai_usage_correction_audit WHERE period = $1 ORDER BY created_at DESC, id DESC LIMIT 50
+      `, [period]);
+      return rows;
+    });
+  }
+
+  async correctPlatformUsage(tenantId: string, actor: string, period: string, correction: {
+    inputTokens: number; outputTokens: number; previousInputTokens: number; previousOutputTokens: number; reason: string;
+  }) {
+    return this.db.withTenant(tenantId, async (client) => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('ai-reply'), hashtext($1))", [tenantId]);
+      const tenant = await client.query('SELECT id FROM tenants WHERE id = $1', [tenantId]);
+      if (!tenant.rowCount) throw new BadRequestException('Tenant does not exist');
+      const { rows: [usage] } = await client.query<{ input_tokens: string; output_tokens: string }>(
+        'SELECT input_tokens, output_tokens FROM ai_usage WHERE period = $1', [period],
+      );
+      const previous = { inputTokens: Number(usage?.input_tokens ?? 0), outputTokens: Number(usage?.output_tokens ?? 0) };
+      if (previous.inputTokens !== correction.previousInputTokens || previous.outputTokens !== correction.previousOutputTokens) {
+        throw new ConflictException('Usage changed. Reload the month before correcting it.');
+      }
+      const updated = { inputTokens: correction.inputTokens, outputTokens: correction.outputTokens };
+      await client.query(`
+        INSERT INTO ai_usage (tenant_id, period, input_tokens, output_tokens)
+        VALUES ($1, $2, $3, $4)
+        ON CONFLICT (tenant_id, period) DO UPDATE
+        SET input_tokens = EXCLUDED.input_tokens, output_tokens = EXCLUDED.output_tokens
+      `, [tenantId, period, updated.inputTokens, updated.outputTokens]);
+      const { rows: [audit] } = await client.query<{ id: string }>(`
+        INSERT INTO ai_usage_correction_audit (tenant_id, actor_user_id, period, reason, before_usage, after_usage)
+        VALUES ($1, $2, $3, $4, $5, $6) RETURNING id
+      `, [tenantId, actor, period, correction.reason, previous, updated]);
+      return { ...updated, auditId: audit.id };
+    });
+  }
+
+  private async completeReply(tenantId: string, reservation: string, input: number, output: number, billReply: boolean) {
     return this.db.withTenant(tenantId, async (client) => {
       await client.query("SELECT pg_advisory_xact_lock(hashtext('ai-reply'), hashtext($1))", [tenantId]);
       const result = await client.query(`
@@ -221,12 +290,15 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
           RETURNING tenant_id, period
         )
         INSERT INTO ai_usage (tenant_id, period, replies, input_tokens, output_tokens)
-        SELECT tenant_id, period, 1, $2::bigint, $3::bigint FROM completed
+        SELECT tenant_id, period, $4::int, $2::bigint, $3::bigint FROM completed
         ON CONFLICT (tenant_id, period) DO UPDATE SET
-          replies = ai_usage.replies + 1,
+          replies = ai_usage.replies + EXCLUDED.replies,
           input_tokens = ai_usage.input_tokens + EXCLUDED.input_tokens,
           output_tokens = ai_usage.output_tokens + EXCLUDED.output_tokens
-      `, [reservation, input, output]);
+      `, [reservation, input, output, billReply ? 1 : 0]);
+      if (!billReply && result.rowCount === 1) {
+        await client.query('DELETE FROM ai_reply_reservations WHERE id = $1', [reservation]);
+      }
       return result.rowCount === 1;
     });
   }
@@ -296,7 +368,7 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
 
     let res: Awaited<ReturnType<LlmProvider['chat']>>;
     try {
-      res = await this.llm.chat({
+      const request: LlmRequest = {
         system: buildSystemPrompt({
           businessName: settings.business_name,
           instructions: settings.instructions,
@@ -311,7 +383,13 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
         maxTokens: 600,
         temperature: settings.temperature,
         tools: settings.handoff_enabled ? [HANDOFF_TOOL] : undefined,
-      });
+      };
+      const inputTokens = await this.llm.countInputTokens(request);
+      if (!(await this.reserveTokens(tenantId, reservation, inputTokens, request.maxTokens))) {
+        await this.releaseReply(tenantId, reservation);
+        return this.fail(settings, 'token_budget_exhausted', settings.handoff_enabled);
+      }
+      res = await this.llm.chat(request);
     } catch (error) {
       this.log.error(`LLM call failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
       await this.releaseReply(tenantId, reservation).catch(() => this.log.warn('Could not release AI credit'));
@@ -320,18 +398,15 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
 
     const handoff = settings.handoff_enabled && res.toolCalls.some((tool) => tool.name === 'handoff_to_human');
     const text = res.text.trim() || (handoff ? settings.handoff_message : '');
-    if (!text) {
-      await this.releaseReply(tenantId, reservation).catch(() => this.log.warn('Could not release AI credit'));
-      return this.fail(settings, 'empty_reply', settings.handoff_enabled);
-    }
     try {
-      if (!(await this.completeReply(tenantId, reservation, res.inputTokens, res.outputTokens))) {
+      if (!(await this.completeReply(tenantId, reservation, res.inputTokens, res.outputTokens, Boolean(text)))) {
         return this.fail(settings, 'reservation_expired', settings.handoff_enabled);
       }
     } catch {
       this.log.warn('Could not finalize AI reservation');
       return this.fail(settings, 'usage_error', settings.handoff_enabled);
     }
+    if (!text) return this.fail(settings, 'empty_reply', settings.handoff_enabled);
     const sources = [...new Set(docs.map((document) => document.title))].map((title) => ({ title }));
     return { text: text.slice(0, 3500), handoff, failed: false, sources };
   }

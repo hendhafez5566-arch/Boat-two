@@ -20,7 +20,7 @@ const admin = new Pool({ connectionString: process.env.DATABASE_ADMIN_URL });
 const service = new AiService(db, new PlansService(db), { search: async () => [] });
 const tokens = new Map();
 const success = { text: 'Synthetic reply', inputTokens: 9, outputTokens: 3, toolCalls: [] };
-const provider = (chat) => Object.assign(service, { llm: { chat } });
+const provider = (chat) => Object.assign(service, { llm: { chat, countInputTokens: async () => 50 } });
 const answer = (tenantId, conversationId) => service.answer({
   tenantId, conversationId, settings: { ...DEFAULT_SETTINGS, enabled: true },
   history: [{ role: 'user', text: 'Test question' }], question: 'Test question',
@@ -85,6 +85,10 @@ if (process.argv[2] === '--crash-fixture') {
       requests.push({ method: request.method, url: request.url, key: request.headers['x-api-key'],
         version: request.headers['anthropic-version'], body: JSON.parse(Buffer.concat(chunks).toString()) });
       response.setHeader('content-type', 'application/json');
+      if (request.url === '/v1/messages/count_tokens') {
+        response.end(JSON.stringify({ input_tokens: 29 }));
+        return;
+      }
       response.end(JSON.stringify({
         content: [{ type: 'text', text: 'Reply through the provider adapter' }],
         usage: { input_tokens: 29, output_tokens: 7 }, stop_reason: 'end_turn',
@@ -98,8 +102,9 @@ if (process.argv[2] === '--crash-fixture') {
       ) });
       assert.equal((await answer(throughProvider)).text, 'Reply through the provider adapter');
       assert.equal((await answer(throughProvider)).reason, 'credits_exhausted');
-      assert.equal(requests.length, 1);
-      const [request] = requests;
+      assert.equal(requests.length, 2);
+      assert.equal(requests[0].url, '/v1/messages/count_tokens');
+      const request = requests[1];
       assert.deepEqual([request.method, request.url, request.key, request.version],
         ['POST', '/v1/messages', 'synthetic-provider-key', '2023-06-01']);
       assert.equal(request.body.model, 'fixture-model');
@@ -109,6 +114,38 @@ if (process.argv[2] === '--crash-fixture') {
     } finally {
       await new Promise((resolve, reject) => upstream.close((error) => error ? reject(error) : resolve()));
     }
+
+    const budgetTenant = await createTenant('token-budget', 17);
+    async function tokenLimits(perReply, monthly) {
+      await admin.query(`
+        UPDATE plans SET limits = limits || jsonb_build_object(
+          'ai_tokens_per_reply', $2::int, 'ai_tokens_monthly', $3::int)
+        WHERE id = (SELECT plan_id FROM subscriptions WHERE tenant_id = $1)
+      `, [budgetTenant, perReply, monthly]);
+    }
+    let budgetCalls = 0;
+    provider(async () => { budgetCalls++; await setTimeout(150); return success; });
+    await tokenLimits(681, 10000);
+    assert.equal((await answer(budgetTenant)).reason, 'token_budget_exhausted');
+    assert.equal(budgetCalls, 0);
+    await tokenLimits(12000, 682);
+    const budgetRace = await Promise.all([answer(budgetTenant), answer(budgetTenant)]);
+    assert.equal(budgetRace.filter((reply) => !reply.failed).length, 1);
+    assert.equal(budgetRace.filter((reply) => reply.reason === 'token_budget_exhausted').length, 1);
+    assert.equal(budgetCalls, 1);
+    const month = new Date().toISOString().slice(0, 7);
+    await api('/ai/platform/usage?month=' + month, 403, tokens.get(budgetTenant));
+    const actorResult = await admin.query('SELECT user_id FROM memberships WHERE tenant_id = $1', [budgetTenant]);
+    const correction = { previousInputTokens: 9, previousOutputTokens: 3,
+      inputTokens: 1, outputTokens: 2, reason: 'Reconcile provider usage' };
+    const corrected = await service.correctPlatformUsage(budgetTenant, actorResult.rows[0].user_id, month + '-01', correction);
+    const correctionAudit = await service.platformUsageAudit(budgetTenant, month + '-01');
+    assert.equal(correctionAudit[0].id, corrected.auditId);
+    assert.deepEqual(correctionAudit[0].before_usage, { inputTokens: 9, outputTokens: 3 });
+    assert.deepEqual(correctionAudit[0].after_usage, { inputTokens: 1, outputTokens: 2 });
+    assert.equal((await service.usage(budgetTenant)).inputTokens, 1);
+    await assert.rejects(service.correctPlatformUsage(budgetTenant, actorResult.rows[0].user_id, month + '-01', correction),
+      /Usage changed/);
 
     const crashed = await createTenant('crashed');
     const child = fork(fileURLToPath(import.meta.url), ['--crash-fixture', crashed]);
