@@ -3,11 +3,22 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../../lib/api';
 
+type Usage = {
+  replies: number;
+  limit: number;
+  plan: string;
+  canEditQuota: boolean;
+  daily: { daily: number; conversation: number; dailyMax: number; conversationMax: number; replies: number; pending: number };
+};
+
 const inp = 'w-full rounded border p-2 text-sm';
 
 export default function AiPage() {
   const [s, setS] = useState<any>(null);
-  const [usage, setUsage] = useState<any>(null);
+  const [usage, setUsage] = useState<Usage | null>(null);
+  const [quotaDraft, setQuotaDraft] = useState<{ daily: string; conversation: string } | null>(null);
+  const [quotaMessage, setQuotaMessage] = useState('');
+  const [savingQuota, setSavingQuota] = useState(false);
   const [status, setStatus] = useState<any>(null);
   const [msg, setMsg] = useState('');
   const [q, setQ] = useState('');
@@ -16,7 +27,7 @@ export default function AiPage() {
 
   useEffect(() => {
     api('/ai/settings').then(setS).catch((e) => setMsg(e.message));
-    api('/ai/usage').then(setUsage).catch(() => {});
+    api<Usage>('/ai/usage').then(setUsage).catch(() => {});
     api('/ai/status').then(setStatus).catch(() => {});
   }, []);
 
@@ -49,9 +60,29 @@ export default function AiPage() {
     setAnswer(null);
     try {
       setAnswer(await api('/ai/test', { method: 'POST', body: JSON.stringify({ question: q }) }));
-      api('/ai/usage').then(setUsage).catch(() => {});
+      api<Usage>('/ai/usage').then(setUsage).catch(() => {});
     } catch (err: any) { setAnswer({ text: err.message, failed: true }); }
     setBusy(false);
+  }
+
+  async function saveQuota(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!quotaDraft || savingQuota) return;
+    setSavingQuota(true);
+    setQuotaMessage('');
+    try {
+      const updated = await api<Usage>('/ai/quota', {
+        method: 'PUT',
+        body: JSON.stringify({ daily: Number(quotaDraft.daily), conversation: Number(quotaDraft.conversation) }),
+      });
+      setUsage(updated);
+      setQuotaDraft(null);
+      setQuotaMessage('تم حفظ السقوف اليومية');
+    } catch (error) {
+      setQuotaMessage(error instanceof Error ? error.message : 'تعذّر حفظ السقوف اليومية');
+    } finally {
+      setSavingQuota(false);
+    }
   }
 
   if (!s) return <main className="p-6">{msg || 'جارٍ التحميل...'}</main>;
@@ -68,6 +99,30 @@ export default function AiPage() {
         <p className="mb-4 text-sm">
           استهلاك هذا الشهر: <strong>{usage.replies}</strong> / {usage.limit === -1 ? 'غير محدود' : usage.limit} رد (الباقة: {usage.plan})
         </p>
+      )}
+
+      {usage && (
+        <section className="mb-6 space-y-3 rounded border p-4">
+          <h2 className="font-semibold">الاستهلاك اليومي بتوقيت UTC</h2>
+          <p aria-live="polite">ردود اليوم: <strong>{usage.daily.replies}</strong> / {usage.daily.daily} · قيد التنفيذ: {usage.daily.pending}</p>
+          <p className="text-sm">سقف المحادثة الواحدة: {usage.daily.conversation} رد يوميًا</p>
+          {usage.canEditQuota && (
+            <form onSubmit={saveQuota} className="space-y-2">
+              <label className="block">سقف الشركة (أقصى حد {usage.daily.dailyMax})
+                <input required className={inp} type="number" min={1} max={usage.daily.dailyMax}
+                  value={quotaDraft?.daily ?? usage.daily.daily}
+                  onChange={(e) => setQuotaDraft({ daily: e.target.value, conversation: quotaDraft?.conversation ?? String(usage.daily.conversation) })} />
+              </label>
+              <label className="block">سقف المحادثة (أقصى حد {usage.daily.conversationMax})
+                <input required className={inp} type="number" min={1} max={Math.min(usage.daily.conversationMax, Number(quotaDraft?.daily ?? usage.daily.daily))}
+                  value={quotaDraft?.conversation ?? usage.daily.conversation}
+                  onChange={(e) => setQuotaDraft({ daily: quotaDraft?.daily ?? String(usage.daily.daily), conversation: e.target.value })} />
+              </label>
+              <button className="rounded border px-3 py-1" disabled={!quotaDraft || savingQuota}>حفظ السقوف اليومية</button>
+              {quotaMessage && <p role="status">{quotaMessage}</p>}
+            </form>
+          )}
+        </section>
       )}
 
       <section className="mb-6 space-y-3 rounded border p-4">

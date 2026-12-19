@@ -128,8 +128,19 @@ const invalid = { ...auth, password: 'synthetic-incorrect-password' };
 for (let index = 0; index < 10; index++) {
   await expect('/auth/login', 401, { ip: '127.0.0.8', method: 'POST', body: invalid });
 }
-const ipLimit = await expect('/auth/login', 429, { ip: '127.0.0.8', method: 'POST', body: invalid });
+for (let index = 0; index < 20; index++) {
+  await expect('/auth/login', 401, { ip: '127.0.0.8', method: 'POST',
+    body: { ...invalid, email: 'office-fixture-' + index + '@example.invalid' } });
+}
+await expect('/auth/login', 200, { ip: '127.0.0.8', method: 'POST', body: auth });
+const ipLimit = await expect('/auth/login', 429, {
+  ip: '127.0.0.8', method: 'POST', body: { ...invalid, email: 'office-boundary@example.invalid' },
+});
+await expect('/auth/login', 429, { ip: '127.0.0.8', method: 'POST', body: auth });
 assert.match(ipLimit.headers['retry-after'], /^\d+$/);
+for (let index = 0; index < 10; index++) {
+  await expect('/auth/login', 401, { ip: '127.0.0.9', method: 'POST', body: invalid });
+}
 const accountLimit = await expect('/auth/login', 429, { ip: '127.0.0.9', method: 'POST', body: invalid });
 assert.match(accountLimit.data.message, /Too many attempts/i);
 await expect('/auth/login', 200, { ip: '127.0.0.9', method: 'POST', body: auth });
@@ -143,5 +154,44 @@ await expect('/auth/register', 201, {
   ip: '127.0.0.11', method: 'POST', body: { ...signup, email: newEmail },
 });
 await expect('/auth/login', 401, { ip: '127.0.0.11', method: 'POST', body: { ...invalid, email: newEmail } });
+
+const nat = { ip: '127.0.0.12', method: 'POST' };
+const loginOnNat = await expect('/auth/login', 200, { ...nat, body: auth });
+let refreshToken = loginOnNat.data.refreshToken;
+for (let index = 0; index < 12; index++) {
+  const refreshed = await expect('/auth/refresh', 200, { ...nat, body: { refreshToken } });
+  refreshToken = refreshed.data.refreshToken;
+}
+for (let index = 12; index < 120; index++) {
+  await expect('/auth/refresh', 401, { ...nat, body: { refreshToken: 'invalid-fixture-token' } });
+}
+await expect('/auth/refresh', 429, { ...nat, body: { refreshToken } });
+await expect('/auth/register', 201, {
+  ...nat, body: { ...signup, email: 'phase3-shared-nat@example.invalid' },
+});
+await expect('/auth/login', 200, { ...nat, body: auth });
+
+const registerNat = { ...nat, ip: '127.0.0.13' };
+for (let index = 0; index < 30; index++) {
+  await expect('/auth/register', 409, { ...registerNat, body: signup });
+}
+await expect('/auth/register', 429, { ...registerNat, body: signup });
+await expect('/auth/refresh', 200, { ...registerNat, body: { refreshToken } });
+await expect('/auth/login', 200, { ...registerNat, body: auth });
+
+const secondary = { ip: '127.0.0.14' };
+for (let index = 0; index < 10; index++) {
+  await expect('/auth/accept-invitation', 400, { ...secondary, method: 'POST', body: {} });
+}
+await expect('/auth/accept-invitation', 429, { ...secondary, method: 'POST', body: {} });
+for (let index = 0; index < 12; index++) {
+  await expect('/auth/me', 200, { ...secondary, token });
+  await expect('/auth/logout', 204, { ...secondary, method: 'POST', body: { refreshToken: 'invalid-fixture-token' } });
+  await expect('/auth/switch-tenant', 200, {
+    ...secondary, method: 'POST', token, body: { tenantId: login.data.tenantId },
+  });
+}
+
+console.log('PASS: independent per-IP buckets for login, refresh and registration');
 
 console.log('PASS: auth IP and database lockout, cookie lifecycle and origin enforcement, widget throttles, and active channel uniqueness');

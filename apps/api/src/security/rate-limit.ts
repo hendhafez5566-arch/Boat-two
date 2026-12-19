@@ -2,6 +2,7 @@ import type { RequestHandler } from 'express';
 import { bridgeIp } from './auth-bridge';
 
 const minute = 60_000;
+const loginFailureLimit = 30;
 const maxBuckets = 50_000;
 type Bucket = { count: number; reset: number };
 
@@ -40,11 +41,14 @@ export function rateLimit(now = Date.now, bridgeSecret?: string): RequestHandler
       const bucket = buckets.get(key);
       const failures = bucket && bucket.reset > time ? bucket.count : 0;
       const pending = pendingLogins.get(ip) ?? 0;
-      if (failures >= 10) {
+      if (failures > loginFailureLimit) {
         retry = Math.max(1, Math.ceil(((bucket?.reset ?? time) - time) / 1000));
       } else if (pending >= 10 || (!pending && pendingLogins.size >= maxBuckets)) {
         retry = 1;
       } else {
+        if (failures === loginFailureLimit) {
+          res.locals.loginFailureRetryAfter = Math.max(1, Math.ceil(((bucket?.reset ?? time) - time) / 1000));
+        }
         pendingLogins.set(ip, pending + 1);
         const release = () => {
           res.off('finish', finish);
@@ -54,7 +58,7 @@ export function rateLimit(now = Date.now, bridgeSecret?: string): RequestHandler
           else pendingLogins.delete(ip);
         };
         const finish = () => {
-          if (res.statusCode === 401 || res.statusCode === 429) consume(key, 10);
+          if (res.statusCode === 401 || res.statusCode === 429) consume(key, loginFailureLimit + 1);
           release();
         };
         res.once('finish', finish);
@@ -62,6 +66,16 @@ export function rateLimit(now = Date.now, bridgeSecret?: string): RequestHandler
         next();
         return;
       }
+    } else if (req.method === 'POST' && /^\/auth\/refresh\/?$/.test(path)) {
+      retry = consume('auth-refresh:' + ip, 120);
+    } else if (req.method === 'POST' && /^\/auth\/register\/?$/.test(path)) {
+      retry = consume('auth-register:' + ip, 30);
+    } else if (req.method === 'POST' && /^\/auth\/logout\/?$/.test(path)) {
+      retry = consume('auth-logout:' + ip, 120);
+    } else if (req.method === 'GET' && /^\/auth\/me\/?$/.test(path)) {
+      retry = consume('auth-me:' + ip, 120);
+    } else if (req.method === 'POST' && /^\/auth\/switch-tenant\/?$/.test(path)) {
+      retry = consume('auth-switch-tenant:' + ip, 60);
     } else if (path.startsWith('/auth/')) {
       retry = consume('auth:' + ip, 10);
     } else if (path.startsWith('/widget/')) {

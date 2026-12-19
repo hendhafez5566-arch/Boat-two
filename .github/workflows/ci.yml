@@ -157,6 +157,16 @@ jobs:
         run: node scripts/phase3-smoke.mjs
       - run: node scripts/widget-retry-smoke.mjs
       - run: node --experimental-strip-types scripts/web-rate-limit-smoke.mjs
+      - name: Verify AI credit reservation under concurrent requests
+        env:
+          DATABASE_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432/chatbot
+          NODE_ENV: test
+          DATABASE_URL: postgres://app_user:app_pass@127.0.0.1:5432/chatbot
+          REDIS_URL: redis://127.0.0.1:6379
+          JWT_SECRET: synthetic-fixture-jwt-secret-000000
+          WIDGET_TOKEN_SECRET: synthetic-fixture-widget-key-000000
+          ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
+        run: timeout 30s node scripts/ai-quota-smoke.mjs
       - name: Verify API developer entry point
         shell: bash
         env:
