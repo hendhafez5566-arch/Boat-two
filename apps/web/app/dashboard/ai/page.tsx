@@ -1,5 +1,6 @@
 'use client';
 /* eslint-disable @typescript-eslint/no-explicit-any */
+import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { api } from '../../../lib/api';
 
@@ -8,7 +9,17 @@ type Usage = {
   limit: number;
   plan: string;
   canEditQuota: boolean;
+  rejections: { day: string; reason: string }[];
+  tokens: { used: number; perReply: number; monthly: number; blocked: boolean };
   daily: { daily: number; conversation: number; dailyMax: number; conversationMax: number; replies: number; pending: number };
+};
+
+const rejectionLabels: Record<string, string> = {
+  reply_quota_exhausted: 'نفد رصيد الردود أو تم بلوغ سقف الردود اليومي.',
+  per_reply_tokens: 'تجاوز الطلب سقف توكنز الرد الواحد.',
+  monthly_tokens: 'ميزانية التوكنز المتاحة لم تكفِ للطلب.',
+  monthly_budget_blocked: 'توقفت الردود بسبب نفاد ميزانية التوكنز الشهرية.',
+  monthly_overshoot_blocked: 'توقفت الردود بسبب تجاوز الميزانية السابقة.',
 };
 
 const inp = 'w-full rounded border p-2 text-sm';
@@ -19,7 +30,7 @@ export default function AiPage() {
   const [quotaDraft, setQuotaDraft] = useState<{ daily: string; conversation: string } | null>(null);
   const [quotaMessage, setQuotaMessage] = useState('');
   const [savingQuota, setSavingQuota] = useState(false);
-  const [status, setStatus] = useState<any>(null);
+  const [status, setStatus] = useState<{ llmConfigured: boolean; embeddingsConfigured: boolean; platformUsageAdmin: boolean } | null>(null);
   const [msg, setMsg] = useState('');
   const [q, setQ] = useState('');
   const [answer, setAnswer] = useState<any>(null);
@@ -28,7 +39,7 @@ export default function AiPage() {
   useEffect(() => {
     api('/ai/settings').then(setS).catch((e) => setMsg(e.message));
     api<Usage>('/ai/usage').then(setUsage).catch(() => {});
-    api('/ai/status').then(setStatus).catch(() => {});
+    api<NonNullable<typeof status>>('/ai/status').then(setStatus).catch(() => {});
   }, []);
 
   const set = (patch: any) => setS((x: any) => ({ ...x, ...patch }));
@@ -90,6 +101,7 @@ export default function AiPage() {
   return (
     <main dir="rtl" className="mx-auto max-w-2xl p-6">
       <h1 className="mb-4 text-2xl font-bold">الذكاء الاصطناعي</h1>
+      {status?.platformUsageAdmin && <Link className="mb-4 inline-block underline" href="/dashboard/ai/usage">استهلاك الشركات وتصحيح التوكنز</Link>}
       {status && (!status.llmConfigured || !status.embeddingsConfigured) && (
         <p className="mb-4 rounded bg-amber-50 p-3 text-sm text-amber-800">
           الخدمة غير مكتملة على السيرفر: {!status.llmConfigured && 'مفتاح ANTHROPIC_API_KEY غير مضبوط. '}{!status.embeddingsConfigured && 'مفتاح الـ embeddings غير مضبوط.'}
@@ -105,6 +117,15 @@ export default function AiPage() {
         <section className="mb-6 space-y-3 rounded border p-4">
           <h2 className="font-semibold">الاستهلاك اليومي بتوقيت UTC</h2>
           <p aria-live="polite">ردود اليوم: <strong>{usage.daily.replies}</strong> / {usage.daily.daily} · قيد التنفيذ: {usage.daily.pending}</p>
+          <p>توكنز الشهر <strong>{usage.tokens.used.toLocaleString()}</strong> / {usage.tokens.monthly.toLocaleString()}</p>
+          <p className="text-sm">سقف الرد الواحد {usage.tokens.perReply.toLocaleString()} توكن</p>
+          {usage.tokens.blocked && <p role="status">توقفت الردود بسبب نفاد ميزانية التوكنز الشهرية.</p>}
+          {!!usage.rejections.length && <details className="text-sm">
+            <summary className="cursor-pointer">أسباب رفض الردود في آخر ٣٠ يومًا</summary>
+            <ul className="mt-2 space-y-1">{usage.rejections.map((entry) => (
+              <li key={entry.day + ':' + entry.reason}><time dateTime={entry.day}>{entry.day}</time> · {rejectionLabels[entry.reason] ?? entry.reason}</li>
+            ))}</ul>
+          </details>}
           <p className="text-sm">سقف المحادثة الواحدة: {usage.daily.conversation} رد يوميًا</p>
           {usage.canEditQuota && (
             <form onSubmit={saveQuota} className="space-y-2">

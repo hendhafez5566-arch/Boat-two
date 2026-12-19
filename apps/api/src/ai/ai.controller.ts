@@ -1,13 +1,14 @@
 import {
   Body, Controller, Delete, Get, Param, ParseUUIDPipe, Post, Put, Req, UploadedFile, UseInterceptors,
-  BadRequestException,
+  BadRequestException, ForbiddenException, Query,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { z } from 'zod';
+import { env } from '../config/env';
 import { Roles } from '../auth/decorators';
 import { AuthedRequest } from '../common/types';
 import { parse } from '../common/zod';
-import { AiService } from './ai.service';
+import { AiService, MAX_TOKEN_CORRECTION } from './ai.service';
 import { KnowledgeService } from './knowledge/knowledge.service';
 
 const settingsSchema = z.object({
@@ -42,9 +43,49 @@ export class AiController {
     private readonly knowledge: KnowledgeService,
   ) {}
 
+  private requirePlatformAdmin(req: AuthedRequest) {
+    if (!env.PLATFORM_AI_ADMIN_IDS.includes(req.user.userId)) throw new ForbiddenException();
+  }
+
+  private usagePeriod(month: string) {
+    return parse(z.string().regex(/^[2-9][0-9]{3}-(0[1-9]|1[0-2])$/), month) + '-01';
+  }
+
+  @Get('platform/usage')
+  platformUsage(@Req() req: AuthedRequest, @Query('month') month: string, @Query('after') after?: string) {
+    this.requirePlatformAdmin(req);
+    return this.ai.platformUsage(this.usagePeriod(month), parse(z.string().uuid().optional(), after));
+  }
+
+  @Get('platform/usage/:tenantId/audit')
+  platformAudit(@Req() req: AuthedRequest, @Param('tenantId', ParseUUIDPipe) tenantId: string, @Query('month') month: string) {
+    this.requirePlatformAdmin(req);
+    return this.ai.platformUsageAudit(tenantId, this.usagePeriod(month));
+  }
+
+  @Put('platform/usage/:tenantId')
+  platformCorrection(@Req() req: AuthedRequest, @Param('tenantId', ParseUUIDPipe) tenantId: string,
+    @Query('month') month: string, @Body() body: unknown) {
+    if (!env.PLATFORM_AI_CORRECTOR_IDS.includes(req.user.userId)) throw new ForbiddenException();
+    const tokenCount = z.number().int().min(0).max(MAX_TOKEN_CORRECTION);
+    const previousCount = z.number().int().nonnegative().safe();
+    return this.ai.correctPlatformUsage(tenantId, req.user.userId, this.usagePeriod(month), parse(z.object({
+      inputTokens: tokenCount, outputTokens: tokenCount, previousInputTokens: previousCount,
+      previousOutputTokens: previousCount, confirmLargeChange: z.boolean().optional(), reason: z.string().trim().min(1).max(500),
+    }), body));
+  }
+
+  @Post('platform/usage/:tenantId/unblock')
+  platformUnblock(@Req() req: AuthedRequest, @Param('tenantId', ParseUUIDPipe) tenantId: string, @Body() body: unknown) {
+    if (!env.PLATFORM_AI_CORRECTOR_IDS.includes(req.user.userId)) throw new ForbiddenException();
+    const { reason } = parse(z.object({ reason: z.string().trim().min(1).max(500) }), body);
+    return this.ai.unblockPlatformUsage(tenantId, req.user.userId, reason);
+  }
+
   @Get('status')
-  status() {
-    return { llmConfigured: this.ai.configured, embeddingsConfigured: this.knowledge.configured };
+  status(@Req() req: AuthedRequest) {
+    return { llmConfigured: this.ai.configured, embeddingsConfigured: this.knowledge.configured, platformUsageAdmin: env.PLATFORM_AI_ADMIN_IDS.includes(req.user.userId),
+      platformUsageCorrector: env.PLATFORM_AI_CORRECTOR_IDS.includes(req.user.userId) };
   }
 
   @Get('settings')
