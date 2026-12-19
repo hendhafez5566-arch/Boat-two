@@ -1,5 +1,6 @@
 [Unit]
 Description=Check that a complete Bot Two backup is less than 24 hours old
+OnFailure=boat-backup-alert@boat-backup-freshness.service
 RequiresMountsFor=/mnt/boat-backups
 
 [Service]

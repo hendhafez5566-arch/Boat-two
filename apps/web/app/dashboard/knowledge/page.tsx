@@ -1,7 +1,7 @@
 'use client';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useEffect, useState } from 'react';
-import { api, getSession } from '../../../lib/api';
+import { api } from '../../../lib/api';
 
 const inp = 'w-full rounded border p-2 text-sm';
 const STATUS: Record<string, string> = { pending: 'في الانتظار', processing: 'جارٍ المعالجة', ready: 'جاهز', failed: 'فشل' };
@@ -16,7 +16,6 @@ export default function Knowledge() {
   const load = () => api<any[]>('/ai/knowledge').then(setItems).catch((e) => setError(e.message));
 
   useEffect(() => {
-    if (!getSession()) { window.location.href = '/login'; return; }
     load();
   }, []);
   useEffect(() => {

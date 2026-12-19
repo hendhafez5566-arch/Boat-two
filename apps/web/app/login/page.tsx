@@ -1,6 +1,6 @@
 'use client';
 import { useState } from 'react';
-import { api, setSession } from '../../lib/api';
+import { api } from '../../lib/api';
 
 export default function Login() {
   const [error, setError] = useState('');
@@ -9,11 +9,10 @@ export default function Login() {
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     try {
-      const t = await api<{ accessToken: string; refreshToken: string }>('/auth/login', {
+      await api('/auth/login', {
         method: 'POST',
         body: JSON.stringify({ email: f.get('email'), password: f.get('password') }),
       });
-      setSession({ accessToken: t.accessToken, refreshToken: t.refreshToken });
       window.location.href = '/dashboard';
     } catch (err) {
       setError((err as Error).message);

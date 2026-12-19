@@ -9,7 +9,7 @@ import 'reactflow/dist/style.css';
 import FlowNodeView from '../../../../components/flow/FlowNodeView';
 import Inspector from '../../../../components/flow/Inspector';
 import TestPanel from '../../../../components/flow/TestPanel';
-import { api, getSession } from '../../../../lib/api';
+import { api } from '../../../../lib/api';
 import { fromFlow, handlesFor, NODE_META, NodeType, RFData, toFlow, Trigger, uid } from '../../../../lib/flow-types';
 
 const nodeTypes = { flowNode: FlowNodeView };
@@ -35,7 +35,6 @@ function Editor({ id }: { id: string }) {
   const [msg, setMsg] = useState('');
 
   useEffect(() => {
-    if (!getSession()) { window.location.href = '/login'; return; }
     (async () => {
       const f = await api<any>(`/flows/${id}`);
       const g = toFlow(f.draft_graph);

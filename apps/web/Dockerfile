@@ -14,7 +14,7 @@ COPY --from=build /workspace/node_modules /workspace/node_modules
 COPY --from=build /workspace/apps/web/node_modules ./node_modules
 COPY --chown=node:node --from=build /workspace/apps/web/.next ./.next
 COPY --from=build /workspace/apps/web/public ./public
-COPY --from=build /workspace/apps/web/next.config.js /workspace/apps/web/package.json ./
+COPY --from=build /workspace/apps/web/next.config.js /workspace/apps/web/package.json /workspace/apps/web/server.mjs ./
 USER node
 EXPOSE 3000
-CMD ["node", "node_modules/next/dist/bin/next", "start", "-p", "3000"]
+CMD ["node", "server.mjs"]

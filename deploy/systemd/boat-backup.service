@@ -1,5 +1,6 @@
 [Unit]
 Description=Create an encrypted Bot Two backup
+OnFailure=boat-backup-alert@boat-backup.service
 RequiresMountsFor=/mnt/boat-backups
 
 [Service]

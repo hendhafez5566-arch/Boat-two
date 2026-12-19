@@ -8,9 +8,13 @@
   var STORE = 'cb_visitor_' + key;
   var st = { open: false, visitorId: null, token: null, lastSeq: 0, cfg: null, started: false, unread: 0, timer: null };
 
-  function store(get, val) {
-    try { return get ? localStorage.getItem(STORE) : localStorage.setItem(STORE, val); } catch { return null; }
+  function readSession() {
+    try { return JSON.parse(sessionStorage.getItem(STORE) || 'null'); } catch { return null; }
   }
+  function saveSession(data) {
+    try { sessionStorage.setItem(STORE, JSON.stringify(data)); } catch { /* Storage may be disabled. */ }
+  }
+
   function uid() {
     var a = new Uint8Array(12);
     (window.crypto || window.msCrypto).getRandomValues(a);
@@ -22,7 +26,11 @@
     return fetch(base + path, { method: method || 'GET', headers: headers, body: body ? JSON.stringify(body) : undefined })
       .then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (d) {
-          if (!r.ok) throw new Error(d.message || 'request failed');
+          if (!r.ok) {
+            var error = new Error(d.message || 'request failed');
+            error.status = r.status;
+            throw error;
+          }
           return d;
         });
       });
@@ -150,10 +158,16 @@
     ui.msgs.scrollTop = ui.msgs.scrollHeight;
   }
 
-  function poll() {
+  function showRetry() {
+    if (!ui.retry) ui.retry = h('div', '', 'Please try again in a moment.');
+    if (!ui.retry.parentNode) ui.msgs.appendChild(ui.retry);
+  }
+
+  function poll(retry) {
     if (!st.token) return Promise.resolve();
     return req('/widget/' + key + '/messages?visitorId=' + encodeURIComponent(st.visitorId) + '&after=' + st.lastSeq)
       .then(function (d) {
+        if (ui.retry) ui.retry.remove();
         var fresh = 0;
         (d.messages || []).forEach(function (m) {
           if (m.seq <= st.lastSeq) return;
@@ -167,7 +181,12 @@
           ui.badge.style.display = 'block';
         }
       })
-      .catch(function () {});
+      .catch(function (error) {
+        if (error.status === 401 && retry !== false) {
+          return refreshSession().then(function () { return poll(false); }).catch(showRetry);
+        }
+        showRetry();
+      });
   }
 
   function send(payload) {
@@ -177,18 +196,34 @@
     });
   }
 
+  var renewal = null;
+  function refreshSession() {
+    if (renewal) return renewal;
+    renewal = req('/widget/' + key + '/session', 'POST', { visitorId: st.visitorId || undefined }).then(function (d) {
+      if (st.visitorId && d.visitorId !== st.visitorId) {
+        st.lastSeq = 0;
+        ui.msgs.textContent = '';
+      }
+      st.visitorId = d.visitorId;
+      st.token = d.token;
+      saveSession({ visitorId: d.visitorId, token: d.token });
+    }).finally(function () { renewal = null; });
+    return renewal;
+  }
+
   function start() {
     if (st.started) return Promise.resolve();
     st.started = true;
-    return req('/widget/' + key + '/session', 'POST', { visitorId: store(true) || undefined }).then(function (d) {
-      st.visitorId = d.visitorId;
-      st.token = d.token;
-      store(false, d.visitorId);
-      return req('/widget/' + key + '/messages?visitorId=' + encodeURIComponent(st.visitorId)).then(function (r) {
-        if (!r.messages || !r.messages.length) addBubble('them', { text: st.cfg.welcomeMessage });
-        return poll();
-      });
-    }).catch(function () { st.started = false; });
+    var saved = readSession();
+    if (saved && saved.visitorId && saved.token) {
+      st.visitorId = saved.visitorId;
+      st.token = saved.token;
+    }
+    return refreshSession()
+      .then(function () { return poll(false); })
+      .then(function () {
+        if (!st.lastSeq) addBubble('them', { text: st.cfg.welcomeMessage });
+      }).catch(function () { st.started = false; showRetry(); });
   }
 
   function schedule() {
@@ -207,12 +242,21 @@
     schedule();
   }
 
-  fetch(base + '/widget/' + key + '/config')
-    .then(function (r) { if (!r.ok) throw new Error('config'); return r.json(); })
-    .then(function (cfg) {
-      st.cfg = cfg;
-      build(cfg);
-      if (store(true)) { start().then(schedule); }
-    })
-    .catch(function () { host.remove(); });
+  function loadConfig() {
+    root.textContent = '';
+    return req('/widget/' + key + '/config')
+      .then(function (cfg) {
+        st.cfg = cfg;
+        build(cfg);
+        if (readSession()) { start().then(schedule); }
+      })
+      .catch(function () {
+        var retry = h('button', '', 'Chat unavailable. Please try again.');
+        retry.type = 'button';
+        retry.style.cssText = 'position:fixed;bottom:20px;right:20px;z-index:2147483646';
+        retry.addEventListener('click', loadConfig);
+        root.appendChild(retry);
+      });
+  }
+  loadConfig();
 })();

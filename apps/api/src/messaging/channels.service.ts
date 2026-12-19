@@ -123,7 +123,7 @@ export class ChannelsService {
       });
     } catch (e) {
       if ((e as { code?: string }).code === '23505') {
-        throw new ConflictException('This account is already connected');
+        throw new ConflictException('Could not connect this channel. Check the account details or contact support.');
       }
       throw e;
     }

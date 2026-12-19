@@ -1,58 +1,74 @@
 export const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
-export type Session = { accessToken: string; refreshToken: string };
+const sessionActions = new Set([
+  '/auth/login', '/auth/register', '/auth/accept-invitation',
+  '/auth/refresh', '/auth/logout', '/auth/switch-tenant',
+]);
+let accessToken: string | undefined;
+let refreshing: Promise<void> | undefined;
+const rateLimitMessage = 'محاولات كتير في وقت قصير. استنى شوية وحاول مرة تانية.';
 
-export function getSession(): Session | null {
-  if (typeof window === 'undefined') return null;
-  const raw = localStorage.getItem('session');
-  return raw ? (JSON.parse(raw) as Session) : null;
-}
-export function setSession(s: Session | null) {
-  if (s) localStorage.setItem('session', JSON.stringify(s));
-  else localStorage.removeItem('session');
-}
-
-async function raw(path: string, init: RequestInit, token?: string) {
-  return fetch(`${API}${path}`, {
+function raw(path: string, init: RequestInit) {
+  const sessionAction = sessionActions.has(path);
+  const headers = new Headers(init.headers);
+  if (!(init.body instanceof FormData) && init.body !== undefined) headers.set('Content-Type', 'application/json');
+  if (accessToken) headers.set('Authorization', 'Bearer ' + accessToken);
+  return fetch(sessionAction ? '/api/session/' + path.slice('/auth/'.length) : API + path, {
     ...init,
-    headers: {
-      ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }),
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-    },
+    headers,
+    cache: 'no-store',
   });
 }
 
-export async function api<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
-  let session = getSession();
-  let res = await raw(path, init, session?.accessToken);
+async function refresh() {
+  if (!refreshing) {
+    const run = async () => {
+      const response = await raw('/auth/refresh', { method: 'POST' });
+      if (!response.ok) {
+        accessToken = undefined;
+        if (response.status === 401 || response.status === 403) window.location.assign('/login');
+        throw new Error(response.status === 429 ? rateLimitMessage : `HTTP ${response.status}`);
+      }
+      const data = await response.json() as { accessToken: string };
+      accessToken = data.accessToken;
+    };
+    refreshing = (async () => {
+      if ('locks' in navigator) await navigator.locks.request('boat-refresh', run);
+      else await run();
+    })().finally(() => { refreshing = undefined; });
+  }
+  await refreshing;
+}
 
-  if (res.status === 401 && session) {
-    const r = await raw('/auth/refresh', {
-      method: 'POST',
-      body: JSON.stringify({ refreshToken: session.refreshToken }),
-    });
-    if (r.ok) {
-      const t = await r.json();
-      session = { accessToken: t.accessToken, refreshToken: t.refreshToken };
-      setSession(session);
-      res = await raw(path, init, session.accessToken);
-    } else {
-      setSession(null);
-    }
+async function request(path: string, init: RequestInit) {
+  // Remove credentials persisted by older versions without reusing them.
+  if (typeof window !== 'undefined') {
+    try { window.localStorage.removeItem('session'); } catch { /* Storage may be disabled. */ }
   }
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    const err = new Error(data?.message ?? data?.code ?? `HTTP ${res.status}`) as Error & { details?: unknown };
-    err.details = data;
-    throw err;
+  if (sessionActions.has(path)) return raw(path, init);
+  if (!accessToken) await refresh();
+  const attempted = accessToken;
+  const response = await raw(path, init);
+  if (response.status !== 401 || init.signal?.aborted) return response;
+  if (attempted === accessToken) await refresh();
+  return raw(path, init);
+}
+
+export async function api<T = unknown>(path: string, init: RequestInit = {}): Promise<T> {
+  const response = await request(path, init);
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const error = new Error(response.status === 429 ? rateLimitMessage : data?.message ?? data?.code ?? `HTTP ${response.status}`) as Error & { details?: unknown };
+    error.details = data;
+    throw error;
   }
+  if (sessionActions.has(path) && typeof data.accessToken === 'string') accessToken = data.accessToken;
+  if (path === '/auth/logout') accessToken = undefined;
   return data as T;
 }
 
-/** تنزيل ملف محمي (يحتاج توكن) كـ Blob، مثل وسائط واتساب الواردة */
 export async function apiBlob(path: string): Promise<Blob> {
-  const session = getSession();
-  const res = await fetch(`${API}${path}`, { headers: session ? { Authorization: `Bearer ${session.accessToken}` } : {} });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  return res.blob();
+  const response = await request(path, {});
+  if (!response.ok) throw new Error(response.status === 429 ? rateLimitMessage : `HTTP ${response.status}`);
+  return response.blob();
 }
