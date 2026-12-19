@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
@@ -66,6 +67,14 @@ if (process.argv[2] === '--crash-fixture') {
     provider(async () => success);
     assert.equal((await answer(crashed)).failed, false);
     assert.equal((await service.usage(first)).replies, 1);
+
+    limit = -1;
+    const capped = await createTenant('capped');
+    const conversation = randomUUID();
+    for (let index = 0; index < 5; index++) assert.equal((await answer(capped, conversation)).failed, false);
+    assert.equal((await answer(capped, conversation)).reason, 'credits_exhausted');
+    for (let index = 5; index < 20; index++) assert.equal((await answer(capped, randomUUID())).failed, false);
+    assert.equal((await answer(capped, randomUUID())).reason, 'credits_exhausted');
   } finally {
     await db.onModuleDestroy();
   }

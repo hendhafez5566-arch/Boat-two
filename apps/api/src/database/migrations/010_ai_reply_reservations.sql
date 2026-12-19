@@ -2,11 +2,13 @@ CREATE TABLE ai_reply_reservations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
   period date NOT NULL,
+  conversation_id uuid,
   reserved_at timestamptz NOT NULL DEFAULT now(),
   completed_at timestamptz
 );
 CREATE INDEX ai_reply_reservations_tenant_period_idx ON ai_reply_reservations (tenant_id, period);
 CREATE INDEX ai_reply_reservations_reserved_at_idx ON ai_reply_reservations (reserved_at);
+CREATE INDEX ai_reply_reservations_tenant_day_idx ON ai_reply_reservations (tenant_id, reserved_at);
 ALTER TABLE ai_reply_reservations ENABLE ROW LEVEL SECURITY;
 ALTER TABLE ai_reply_reservations FORCE ROW LEVEL SECURITY;
 CREATE POLICY tenant_isolation ON ai_reply_reservations

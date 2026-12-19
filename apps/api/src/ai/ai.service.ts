@@ -126,21 +126,27 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  private async reserveReply(tenantId: string, period: string): Promise<string | null> {
+  private async reserveReply(tenantId: string, period: string, conversationId?: string): Promise<string | null> {
     return this.db.withTenant(tenantId, async (client) => {
       await client.query("SELECT pg_advisory_xact_lock(hashtext('ai-reply'), hashtext($1))", [tenantId]);
       const plan = await this.plans.getTenantPlan(client);
       const limit = plan.limits.ai_credits ?? 0;
       const result = await client.query<{ id: string }>(`
-        INSERT INTO ai_reply_reservations (tenant_id, period)
-        SELECT $1::uuid, $2::date
-        WHERE $3::int = -1 OR (
+        INSERT INTO ai_reply_reservations (tenant_id, period, conversation_id)
+        SELECT $1::uuid, $2::date, $4::uuid
+        WHERE ($3::int = -1 OR (
           COALESCE((SELECT replies FROM ai_usage WHERE period = $2), 0) +
           (SELECT count(*) FROM ai_reply_reservations WHERE period = $2
             AND completed_at IS NULL AND reserved_at > now() - interval '5 minutes')
-        ) < $3::int
+        ) < $3::int)
+        AND (SELECT count(*) FROM ai_reply_reservations
+          WHERE reserved_at >= date_trunc('day', now(), 'UTC')
+            AND (completed_at IS NOT NULL OR reserved_at > now() - interval '5 minutes')) < 20
+        AND ($4::uuid IS NULL OR (SELECT count(*) FROM ai_reply_reservations
+          WHERE conversation_id = $4 AND reserved_at >= date_trunc('day', now(), 'UTC')
+            AND (completed_at IS NOT NULL OR reserved_at > now() - interval '5 minutes')) < 5)
         RETURNING id
-      `, [tenantId, period, limit]);
+      `, [tenantId, period, limit, conversationId ?? null]);
       return result.rows[0]?.id ?? null;
     });
   }
@@ -194,7 +200,7 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
       role: r.direction === 'in' ? 'user' : 'assistant',
       text: messageToText(r.content),
     }));
-    return this.answer({ tenantId: p.tenantId, settings, history, question: p.text, extraInstructions: p.extraInstructions, contactName: ctx.name });
+    return this.answer({ tenantId: p.tenantId, settings, history, question: p.text, conversationId: p.conversationId, extraInstructions: p.extraInstructions, contactName: ctx.name });
   }
 
   /** رد تجريبي بدون محادثة (لوحة التجربة في الإعدادات) */
@@ -212,6 +218,7 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
     settings: AiSettings;
     history: HistoryRow[];
     question: string;
+    conversationId?: string;
     extraInstructions?: string;
     contactName?: string | null;
   }): Promise<AnswerResult> {
@@ -222,7 +229,7 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
     const messages = toChatMessages(p.history, settings.max_history);
     if (!messages.length) return this.fail(settings, 'empty_history');
     const period = periodStart(new Date());
-    const reservation = await this.reserveReply(tenantId, period);
+    const reservation = await this.reserveReply(tenantId, period, p.conversationId);
     if (!reservation) {
       return this.fail(settings, 'credits_exhausted', settings.handoff_enabled);
     }

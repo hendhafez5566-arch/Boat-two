@@ -127,3 +127,5 @@ Support can release all pending reservations for a specific tenant using an admi
 ```sh
 psql "$DATABASE_ADMIN_URL" -X -v ON_ERROR_STOP=1 -v tenant_id="$TENANT_ID" -f scripts/release-ai-reservations.sql
 ```
+
+Each tenant has a ceiling of 20 AI replies per UTC day, with at most five per conversation. Pending reservations count toward both ceilings. The daily safeguards apply to unlimited monthly plans too. The playground shares the tenant ceiling.
