@@ -189,6 +189,28 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
     ));
   }
 
+  async releasePending(tenantId: string, actor: string, reason: string) {
+    return this.db.withTenant(tenantId, async (client) => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('ai-reply'), hashtext($1))", [tenantId]);
+      const { rows } = await client.query<{ id: string }>(
+        'DELETE FROM ai_reply_reservations WHERE tenant_id = $1 AND completed_at IS NULL RETURNING id',
+        [tenantId],
+      );
+      const audit = await client.query<{ id: string }>(`
+        INSERT INTO ai_reservation_audit (tenant_id, actor_user_id, reason, reservation_ids)
+        VALUES ($1, $2, $3, $4::uuid[]) RETURNING id
+      `, [tenantId, actor, reason, rows.map((row) => row.id)]);
+      return { released: rows.length, auditId: audit.rows[0].id };
+    });
+  }
+
+  async releaseAudit(tenantId: string) {
+    return this.db.withTenant(tenantId, async (client) => {
+      const { rows } = await client.query('SELECT id, actor_user_id, reason, reservation_ids, created_at FROM ai_reservation_audit ORDER BY created_at DESC, id DESC LIMIT 50');
+      return rows;
+    });
+  }
+
   private async completeReply(tenantId: string, reservation: string, input: number, output: number) {
     return this.db.withTenant(tenantId, async (client) => {
       await client.query("SELECT pg_advisory_xact_lock(hashtext('ai-reply'), hashtext($1))", [tenantId]);

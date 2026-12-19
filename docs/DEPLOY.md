@@ -122,10 +122,6 @@ On the backup host, install `deploy/systemd/boat-backup-alert@.service` alongsid
 
 A request creates a tenant-scoped reservation before retrieval or a provider call. A successful response consumes that reservation and writes monthly usage in the same transaction. A crashed worker leaves a reservation that expires after five minutes. The API sweeps expired reservations at startup and every minute. An expired or released reservation cannot later charge the tenant or deliver a provider reply.
 
-Support can release all pending reservations for a specific tenant using an administrative database connection. Verify the tenant UUID and log the returned reservation IDs in the support ticket. Completed charges stay in usage.
-
-```sh
-psql "$DATABASE_ADMIN_URL" -X -v ON_ERROR_STOP=1 -v tenant_id="$TENANT_ID" -f scripts/release-ai-reservations.sql
-```
+A workspace owner or admin can call `POST /ai/reservations/release` with a JSON `reason` to release all pending reservations for their own workspace. The operation records the actor, reason, released reservation IDs, and timestamp in the same transaction. Owners and admins can review the last 50 entries with `GET /ai/reservations/audit`. Completed charges stay in usage.
 
 Each plan defines `ai_daily_replies` and `ai_conversation_daily_replies` in `plans.limits`, plus matching `_max` keys. Defaults are 10% of monthly credit rounded up with a minimum of 50 for the tenant, and 20 per conversation. A zero monthly allowance still blocks AI calls. Owners can change their limits on the AI page within the plan maxima. Pending reservations count toward both UTC ceilings. The playground shares the tenant ceiling. Unlimited monthly plans retain daily safeguards.

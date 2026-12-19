@@ -72,6 +72,17 @@ export class AiController {
     return this.usage(req);
   }
 
+  @Roles('owner', 'admin') @Post('reservations/release')
+  releasePending(@Req() req: AuthedRequest, @Body() body: unknown) {
+    const { reason } = parse(z.object({ reason: z.string().trim().min(1).max(500) }), body);
+    return this.ai.releasePending(req.user.tenantId, req.user.userId, reason);
+  }
+
+  @Roles('owner', 'admin') @Get('reservations/audit')
+  releaseAudit(@Req() req: AuthedRequest) {
+    return this.ai.releaseAudit(req.user.tenantId);
+  }
+
   @Roles('owner', 'admin') @Post('test')
   test(@Req() req: AuthedRequest, @Body() body: unknown) {
     return this.ai.playground(req.user.tenantId, parse(askSchema, body).question);
