@@ -23,7 +23,10 @@ export class MetaAdapter implements ChannelAdapter {
       const type = c.media.kind === 'file' ? 'file' : c.media.kind;
       const first = await post({ attachment: { type, payload: { url: c.media.url, is_reusable: false } } });
       const caption = c.media.caption ?? c.text;
-      if (caption) await post({ text: caption });
+      if (caption) {
+        try { await post({ text: caption }); }
+        catch { throw new Error('Attachment accepted; caption delivery is uncertain'); }
+      }
       return { externalId: first.message_id ?? null };
     }
     if (c.location) {

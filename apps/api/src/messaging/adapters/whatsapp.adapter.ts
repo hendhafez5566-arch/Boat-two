@@ -4,8 +4,8 @@ import { ChannelAdapter, GRAPH, graphPost } from './adapter';
 
 @Injectable()
 export class WhatsAppAdapter implements ChannelAdapter {
-  async send(creds: Record<string, string>, to: string, c: MessageContent) {
-    const base = { messaging_product: 'whatsapp', recipient_type: 'individual', to };
+  async send(creds: Record<string, string>, to: string, c: MessageContent, deliveryKey: string) {
+    const base = { messaging_product: 'whatsapp', recipient_type: 'individual', to, biz_opaque_callback_data: deliveryKey };
     let payload: Record<string, unknown>;
 
     if (c.list) {

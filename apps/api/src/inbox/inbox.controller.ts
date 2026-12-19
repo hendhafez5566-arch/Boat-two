@@ -1,4 +1,4 @@
-import {
+import { Headers,
   BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, Res,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -187,7 +187,8 @@ export class InboxController {
   }
 
   @Post('conversations/:id/messages')
-  async send(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+  async send(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown,
+    @Headers('idempotency-key') key?: string) {
     const content = parse(contentSchema, body);
     const result = await this.messaging.sendOutbound({
       tenantId: req.user.tenantId,
@@ -195,7 +196,9 @@ export class InboxController {
       content,
       senderType: 'agent',
       senderUserId: req.user.userId,
+      idempotencyKey: parse(z.string().uuid().optional(), key),
     });
+    if (!result.created) return result;
     await this.db.withTenant(req.user.tenantId, async (c) => {
       const before = (await c.query('SELECT handled_by, status FROM conversations WHERE id = $1', [id])).rows[0];
       await c.query(

@@ -5,12 +5,13 @@ import { ChannelsController } from './channels.controller';
 import { ChannelsService } from './channels.service';
 import { CryptoService } from './crypto.service';
 import { MessagingService } from './messaging.service';
+import { MessagingWorker } from './messaging.worker';
 import { WebhooksController } from './webhooks.controller';
 import { WidgetAssetController, WidgetController } from './widget.controller';
 
 @Module({
   controllers: [ChannelsController, WebhooksController, WidgetController, WidgetAssetController],
-  providers: [CryptoService, ChannelsService, MessagingService, WhatsAppAdapter, MetaAdapter],
+  providers: [CryptoService, ChannelsService, MessagingService, MessagingWorker, WhatsAppAdapter, MetaAdapter],
   exports: [MessagingService, ChannelsService],
 })
 export class MessagingModule {}

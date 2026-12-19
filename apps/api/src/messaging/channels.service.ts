@@ -75,7 +75,7 @@ export class ChannelsService {
     return r.rows[0] ?? null;
   }
 
-  credentials(channel: ChannelRow): Record<string, string> {
+  credentials(channel: Pick<ChannelRow, 'credentials_enc'>): Record<string, string> {
     return channel.credentials_enc ? this.crypto.decrypt<Record<string, string>>(channel.credentials_enc) : {};
   }
 

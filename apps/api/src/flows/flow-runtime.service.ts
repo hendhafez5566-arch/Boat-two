@@ -1,5 +1,6 @@
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { EventEmitter2, OnEvent } from '@nestjs/event-emitter';
+import { RedisService } from '../redis/redis.service';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { AiService } from '../ai/ai.service';
 import { AssignmentService } from '../inbox/assignment.service';
 import { DatabaseService } from '../database/database.service';
@@ -25,6 +26,7 @@ interface Loaded {
   conversationId: string;
   contactId: string;
   channelId: string;
+  inboundMessageId?: string;
   ctx: Pick<FlowContext, 'contact' | 'channel'>;
 }
 
@@ -75,11 +77,11 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
     private readonly events: EventEmitter2,
     private readonly ai: AiService,
     private readonly assignment: AssignmentService,
+    private readonly redis: RedisService,
   ) {}
 
   onModuleInit() {
-    if (process.env.NODE_ENV === 'test') return;
-    this.timer = setInterval(() => void this.tick(), 5000);
+    this.timer = setInterval(() => void this.tick(), 1000);
     this.timer.unref();
   }
 
@@ -89,6 +91,7 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
 
   /** يضمن معالجة رسائل نفس المحادثة بالترتيب (نسخة واحدة من السيرفر؛ عند التوسّع نستبدله بقفل Redis) */
   private serial(key: string, fn: () => Promise<void>): Promise<void> {
+    if (this.redis.configured) return this.redis.serial(key, fn);
     const prev = this.chains.get(key) ?? Promise.resolve();
     const next = prev.then(fn, fn);
     const tail = next.catch(() => undefined);
@@ -101,11 +104,30 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
 
   // ------------------------------------------------------------------ inbound
 
-  @OnEvent('message.received', { async: true })
-  onMessage(e: MessageReceivedEvent) {
-    return this.serial(e.conversationId, () => this.handleMessage(e)).catch((err) =>
-      this.log.error(`Flow handling failed: ${(err as Error).message}`),
-    );
+  private async drainMessageJobs() {
+    const jobs = await this.db.query<{ tenant_id: string; id: string }>('SELECT * FROM public.messaging_flow_jobs(20)');
+    for (const job of jobs.rows) {
+      try {
+        const { rows: [message] } = await this.db.withTenant(job.tenant_id, (client) => client.query<MessageReceivedEvent>(`
+          SELECT m.tenant_id AS "tenantId", m.id AS "messageId", m.conversation_id AS "conversationId",
+            m.channel_id AS "channelId", cv.contact_id AS "contactId", ch.type AS "channelType",
+            cv.handled_by AS "handledBy", m.content
+          FROM messages AS m JOIN conversations AS cv ON cv.id = m.conversation_id
+          JOIN channels AS ch ON ch.id = m.channel_id WHERE m.id = $1 AND m.flow_pending
+        `, [job.id]));
+        if (!message) continue;
+        await this.serial(message.conversationId, async () => {
+          const pending = await this.db.withTenant(job.tenant_id, (client) =>
+            client.query('SELECT id FROM messages WHERE id = $1 AND flow_pending', [job.id]));
+          if (!pending.rowCount) return;
+          await this.handleMessage(message);
+          await this.db.withTenant(job.tenant_id, (client) =>
+            client.query('UPDATE messages SET flow_pending = false WHERE id = $1', [job.id]));
+        });
+      } catch (error: unknown) {
+        this.log.error(`Flow job ${job.id}: ${error instanceof Error ? error.message : 'processing failed'}`);
+      }
+    }
   }
 
   private async loadConversation(c: import('pg').PoolClient, conversationId: string): Promise<Conv | undefined> {
@@ -151,7 +173,7 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
         )
       ).rows;
       const inbound = (
-        await c.query("SELECT count(*)::int AS n FROM messages WHERE conversation_id = $1 AND direction = 'in'", [e.conversationId])
+        await c.query("SELECT count(*)::int AS n FROM messages WHERE conversation_id = $1 AND direction = 'in' AND seq <= (SELECT seq FROM messages WHERE id = $2)", [e.conversationId, e.messageId])
       ).rows[0].n;
       const ran = (await c.query('SELECT DISTINCT flow_id FROM flow_sessions WHERE conversation_id = $1', [e.conversationId])).rows;
       return { kind: 'flow', conv, cands, isFirst: inbound <= 1, ran: new Set<string>(ran.map((r) => r.flow_id)) };
@@ -171,6 +193,7 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
     };
     const base: Loaded = {
       tenantId: e.tenantId,
+      inboundMessageId: e.messageId,
       conversationId: e.conversationId,
       contactId: loaded.conv.contact_id,
       channelId: loaded.conv.channel_id,
@@ -178,9 +201,10 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
     };
 
     if (loaded.kind === 'session') {
-      const engine = new FlowEngine(loaded.graph, this.makeDeps(base));
+      const pending: MessageContent[] = [];
+      const engine = new FlowEngine(loaded.graph, this.makeDeps(base, pending));
       const result = await engine.resume(ctx, loaded.session.state);
-      await this.saveSession(base, { existingId: loaded.session.id, flowId: loaded.session.flow_id, versionId: loaded.session.version_id, result });
+      await this.saveSession(base, { existingId: loaded.session.id, flowId: loaded.session.flow_id, versionId: loaded.session.version_id, result }, pending);
       return;
     }
 
@@ -202,9 +226,10 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
 
     const candidate = cands.find((x) => x.version_id === match.versionId);
     if (!candidate) throw new Error('Matched flow version is missing');
-    const engine = new FlowEngine(candidate.graph, this.makeDeps(base));
+    const pending: MessageContent[] = [];
+    const engine = new FlowEngine(candidate.graph, this.makeDeps(base, pending));
     const result = await engine.start(ctx, newState());
-    await this.saveSession(base, { flowId: match.flowId, versionId: match.versionId, result });
+    await this.saveSession(base, { flowId: match.flowId, versionId: match.versionId, result }, pending);
   }
 
   /** لا يوجد سيناريو مناسب: لو "الرد التلقائي بالذكاء الاصطناعي" مفعّل يجيب الـ AI مباشرة من قاعدة المعرفة */
@@ -215,7 +240,15 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
     const deps = this.makeDeps(b);
     const r = await this.ai.replyInConversation({ tenantId: b.tenantId, conversationId: b.conversationId, text });
     if (r.reason && r.failed) this.log.warn(`AI auto-reply fallback (${r.reason}) for conversation ${b.conversationId}`);
-    if (r.text) await deps.send({ text: r.text });
+    if (r.text) {
+      const message = { tenantId: b.tenantId, conversationId: b.conversationId, content: { text: r.text }, senderType: 'bot' as const };
+      const queued = await this.db.withTenant(b.tenantId, async (client) => {
+        const item = await this.messaging.enqueueOutbound(client, message);
+        await client.query('UPDATE messages SET flow_pending = false WHERE id = $1', [b.inboundMessageId]);
+        return item;
+      });
+      this.messaging.publishOutbound(message, queued);
+    }
     if (r.handoff) await deps.handoff({});
   }
 
@@ -225,6 +258,7 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
     if (this.ticking) return;
     this.ticking = true;
     try {
+      await this.drainMessageJobs();
       const r = await this.db.query<{ id: string; tenant_id: string; conversation_id: string }>(
         'SELECT * FROM flow_claim_due_sessions($1)',
         [20],
@@ -277,14 +311,15 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
       channelId: loaded.conv.channel_id,
       ctx,
     };
-    const engine = new FlowEngine(loaded.graph, this.makeDeps(base));
+    const pending: MessageContent[] = [];
+    const engine = new FlowEngine(loaded.graph, this.makeDeps(base, pending));
     const result = await engine.resumeDelay(ctx, loaded.session.state as FlowState);
-    await this.saveSession(base, { existingId: sessionId, flowId: loaded.session.flow_id, versionId: loaded.session.version_id, result });
+    await this.saveSession(base, { existingId: sessionId, flowId: loaded.session.flow_id, versionId: loaded.session.version_id, result }, pending);
   }
 
   // ------------------------------------------------------------------ plumbing
 
-  private makeDeps(b: Loaded): EngineDeps {
+  private makeDeps(b: Loaded, pending?: MessageContent[]): EngineDeps {
     return {
       ai: async (req) => {
         const r = await this.ai.replyInConversation({
@@ -296,13 +331,14 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
         return { text: r.text, handoff: r.handoff, failed: r.failed };
       },
       send: async (content) => {
-        const r = await this.messaging.sendOutbound({
-          tenantId: b.tenantId,
-          conversationId: b.conversationId,
-          content: content as MessageContent,
-          senderType: 'bot',
+        if (pending) {
+          pending.push(content as MessageContent);
+          return;
+        }
+        await this.messaging.sendOutbound({
+          tenantId: b.tenantId, conversationId: b.conversationId,
+          content: content as MessageContent, senderType: 'bot',
         });
-        if (r.status === 'failed') throw new Error(`Send failed: ${(r as { error?: string }).error ?? 'unknown'}`);
       },
       http: (spec) => safeHttpRequest(spec),
       setContactAttribute: async (key, value) => {
@@ -347,6 +383,7 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
   private async saveSession(
     b: Loaded,
     p: { existingId?: string; flowId: string; versionId: string; result: EngineResult },
+    pending: MessageContent[],
   ) {
     const { result } = p;
     if (result.status === 'error') this.log.warn(`Flow ${p.flowId} errored: ${result.error}`);
@@ -354,7 +391,7 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
     const waitUntil = waitKind === 'delay' ? (result.waitUntil ?? null) : null;
     const expiresIn = waitKind && waitKind !== 'delay' ? REPLY_WAIT_HOURS : null;
 
-    await this.db.withTenant(b.tenantId, async (c) => {
+    const committed = await this.db.withTenant(b.tenantId, async (c) => {
       if (p.existingId) {
         await c.query(
           `UPDATE flow_sessions SET status = $2, state = $3, wait_kind = $4, wait_until = $5,
@@ -371,6 +408,17 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
           [b.tenantId, p.flowId, p.versionId, b.conversationId, b.contactId, result.status, JSON.stringify(result.state), waitKind, waitUntil, expiresIn, result.error ?? null],
         );
       }
+      if (b.inboundMessageId) {
+        const result = await c.query('UPDATE messages SET flow_pending = false WHERE id = $1 AND flow_pending', [b.inboundMessageId]);
+        if (!result.rowCount) throw new Error('Inbound message already processed');
+      }
+      const queued = [];
+      for (const content of pending) {
+        const message = { tenantId: b.tenantId, conversationId: b.conversationId, content, senderType: 'bot' as const };
+        queued.push({ message, result: await this.messaging.enqueueOutbound(c, message) });
+      }
+      return queued;
     });
+    for (const { message, result } of committed) this.messaging.publishOutbound(message, result);
   }
 }

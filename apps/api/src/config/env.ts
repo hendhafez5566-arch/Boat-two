@@ -7,7 +7,7 @@ const schema = z.object({
   APP_URL: z.string().url().default('http://localhost:3000'),
   DATABASE_URL: z.string().url(),
   DATABASE_ADMIN_URL: z.string().url().optional(),
-  REDIS_URL: z.string().url(),
+  REDIS_URL: z.preprocess((value) => value === '' ? undefined : value, z.string().url().optional()),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
   WIDGET_TOKEN_SECRET: z.union([z.string().min(32), z.literal('')]).optional(),
   TRUST_PROXY_ALLOWLIST: z.string().default(''),
@@ -38,6 +38,9 @@ const schema = z.object({
   if ((!value.WIDGET_TOKEN_SECRET && process.env.NODE_ENV !== 'development') ||
       (value.WIDGET_TOKEN_SECRET && value.WIDGET_TOKEN_SECRET === value.JWT_SECRET)) {
     issue('WIDGET_TOKEN_SECRET', 'Set a separate widget signing key. JWT fallback requires explicit NODE_ENV=development.');
+  }
+  if (value.NODE_ENV === 'production' && !value.REDIS_URL) {
+    issue('REDIS_URL', 'Redis is required in production');
   }
   if (value.NODE_ENV === 'production' && !value.AUTH_BRIDGE_SECRET) {
     issue('AUTH_BRIDGE_SECRET', 'Configure the shared web/API bridge secret in production');

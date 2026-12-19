@@ -6,7 +6,6 @@ import {
   Get,
   Headers,
   HttpCode,
-  Logger,
   Post,
   Query,
   RawBodyRequest,
@@ -17,18 +16,12 @@ import type { Request } from 'express';
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { Public } from '../auth/decorators';
 import { env } from '../config/env';
-import { ChannelsService } from './channels.service';
-import { MessagingService } from './messaging.service';
-import { InboundEvent, parseMeta, parseWhatsApp } from './webhook-parsers';
+import { MessagingWorker } from './messaging.worker';
+import { parseMeta, parseWhatsApp } from './webhook-parsers';
 
 @Controller('webhooks')
 export class WebhooksController {
-  private readonly log = new Logger(WebhooksController.name);
-
-  constructor(
-    private readonly channels: ChannelsService,
-    private readonly messaging: MessagingService,
-  ) {}
+  constructor(private readonly worker: MessagingWorker) {}
 
   private verifyChallenge(mode: string, token: string, challenge: string) {
     if (!env.META_VERIFY_TOKEN) throw new ServiceUnavailableException('META_VERIFY_TOKEN not configured');
@@ -65,48 +58,25 @@ export class WebhooksController {
   }
 
   @Public() @Post('whatsapp') @HttpCode(200)
-  whatsapp(
+  async whatsapp(
     @Req() req: RawBodyRequest<Request>,
     @Headers('x-hub-signature-256') sig: string | undefined,
     @Body() body: Record<string, unknown>,
   ) {
     this.verifySignature(req, sig);
-    void this.process(parseWhatsApp(body)); // نرد 200 فوراً حتى لا يعيد Meta الإرسال
+    await this.worker.accept('whatsapp', parseWhatsApp(body));
     return { received: true };
   }
 
   @Public() @Post('meta') @HttpCode(200)
-  meta(
+  async meta(
     @Req() req: RawBodyRequest<Request>,
     @Headers('x-hub-signature-256') sig: string | undefined,
     @Body() body: Record<string, unknown>,
   ) {
     this.verifySignature(req, sig);
-    void this.process(parseMeta(body));
+    await this.worker.accept('meta', parseMeta(body));
     return { received: true };
   }
 
-  private async process(events: InboundEvent[]) {
-    for (const ev of events) {
-      try {
-        const channel = await this.channels.lookup(ev.channelType, ev.externalChannelId);
-        if (!channel || channel.status !== 'active') {
-          this.log.warn(`No active channel for ${ev.channelType}:${ev.externalChannelId}`);
-          continue;
-        }
-        if (ev.kind === 'message') {
-          await this.messaging.receive(channel, {
-            contactExternalId: ev.contactExternalId,
-            contactName: ev.contactName,
-            externalMessageId: ev.externalMessageId,
-            content: ev.content,
-          });
-        } else {
-          await this.messaging.updateStatus(channel, ev.externalMessageId, ev.status, ev.error);
-        }
-      } catch (e) {
-        this.log.error(`Webhook event failed: ${(e as Error).message}`);
-      }
-    }
-  }
 }

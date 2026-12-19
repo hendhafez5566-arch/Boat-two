@@ -125,6 +125,8 @@ export default function Inbox() {
     try { setAttach(await api<any>('/uploads', { method: 'POST', body: f })); } catch (e: any) { setError(e.message); }
   }
 
+  const outboundDraft = useRef<{ payload: string; key: string } | null>(null);
+
   async function send() {
     if (!selId || busy) return;
     const t = text.trim();
@@ -132,8 +134,19 @@ export default function Inbox() {
     setBusy(true); setError('');
     try {
       if (internal) await api(`/conversations/${selId}/notes`, { method: 'POST', body: JSON.stringify({ text: t }) });
-      else if (attach) await api(`/conversations/${selId}/messages`, { method: 'POST', body: JSON.stringify({ media: { kind: attach.kind, url: attach.url, filename: attach.filename, ...(t ? { caption: t } : {}) } }) });
-      else await api(`/conversations/${selId}/messages`, { method: 'POST', body: JSON.stringify({ text: t }) });
+      else {
+        const body = JSON.stringify(attach
+          ? { media: { kind: attach.kind, url: attach.url, filename: attach.filename, ...(t ? { caption: t } : {}) } }
+          : { text: t });
+        const payload = selId + ':' + body;
+        if (outboundDraft.current?.payload !== payload) {
+          outboundDraft.current = { payload, key: window.crypto.randomUUID() };
+        }
+        await api(`/conversations/${selId}/messages`, {
+          method: 'POST', body, headers: { 'Idempotency-Key': outboundDraft.current.key },
+        });
+        outboundDraft.current = null;
+      }
       setText(''); setAttach(null);
     } catch (e: any) { setError(e.details?.message ?? e.message); }
     setBusy(false);

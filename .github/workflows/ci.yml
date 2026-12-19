@@ -185,6 +185,19 @@ jobs:
             cat /tmp/boat-dev-smoke.log
             exit 1
           fi
+      - name: Verify durable messaging recovery and Redis coordination
+        env:
+          DATABASE_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432/chatbot
+          DATABASE_URL: postgres://app_user:app_pass@127.0.0.1:5432/chatbot
+          REDIS_URL: redis://127.0.0.1:6379
+          NODE_ENV: test
+          JWT_SECRET: ci-only-fake-jwt-secret-000000000000
+          WIDGET_TOKEN_SECRET: ci-only-fake-widget-signing-key-00000000
+          META_APP_SECRET: ci-only-fake-meta-secret
+          ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
+        run: |
+          docker stop boat-api-smoke
+          timeout 45s node scripts/phase5-messaging-smoke.mjs
       - name: Verify backup failure alert delivery
         run: |
           tls=$(mktemp -d)
