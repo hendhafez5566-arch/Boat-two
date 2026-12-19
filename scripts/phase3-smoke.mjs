@@ -172,6 +172,19 @@ await expect('/auth/register', 429, { ...registerNat, body: signup });
 await expect('/auth/refresh', 200, { ...registerNat, body: { refreshToken } });
 await expect('/auth/login', 200, { ...registerNat, body: auth });
 
+const secondary = { ip: '127.0.0.14' };
+for (let index = 0; index < 10; index++) {
+  await expect('/auth/accept-invitation', 400, { ...secondary, method: 'POST', body: {} });
+}
+await expect('/auth/accept-invitation', 429, { ...secondary, method: 'POST', body: {} });
+for (let index = 0; index < 12; index++) {
+  await expect('/auth/me', 200, { ...secondary, token });
+  await expect('/auth/logout', 204, { ...secondary, method: 'POST', body: { refreshToken: 'invalid-fixture-token' } });
+  await expect('/auth/switch-tenant', 200, {
+    ...secondary, method: 'POST', token, body: { tenantId: login.data.tenantId },
+  });
+}
+
 console.log('PASS: independent per-IP buckets for login, refresh and registration');
 
 console.log('PASS: auth IP and database lockout, cookie lifecycle and origin enforcement, widget throttles, and active channel uniqueness');
