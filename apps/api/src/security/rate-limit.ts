@@ -41,11 +41,14 @@ export function rateLimit(now = Date.now, bridgeSecret?: string): RequestHandler
       const bucket = buckets.get(key);
       const failures = bucket && bucket.reset > time ? bucket.count : 0;
       const pending = pendingLogins.get(ip) ?? 0;
-      if (failures >= loginFailureLimit) {
+      if (failures > loginFailureLimit) {
         retry = Math.max(1, Math.ceil(((bucket?.reset ?? time) - time) / 1000));
       } else if (pending >= 10 || (!pending && pendingLogins.size >= maxBuckets)) {
         retry = 1;
       } else {
+        if (failures === loginFailureLimit) {
+          res.locals.loginFailureRetryAfter = Math.max(1, Math.ceil(((bucket?.reset ?? time) - time) / 1000));
+        }
         pendingLogins.set(ip, pending + 1);
         const release = () => {
           res.off('finish', finish);
@@ -55,7 +58,7 @@ export function rateLimit(now = Date.now, bridgeSecret?: string): RequestHandler
           else pendingLogins.delete(ip);
         };
         const finish = () => {
-          if (res.statusCode === 401 || res.statusCode === 429) consume(key, loginFailureLimit);
+          if (res.statusCode === 401 || res.statusCode === 429) consume(key, loginFailureLimit + 1);
           release();
         };
         res.once('finish', finish);

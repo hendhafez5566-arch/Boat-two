@@ -132,8 +132,15 @@ for (let index = 0; index < 20; index++) {
   await expect('/auth/login', 401, { ip: '127.0.0.8', method: 'POST',
     body: { ...invalid, email: 'office-fixture-' + index + '@example.invalid' } });
 }
-const ipLimit = await expect('/auth/login', 429, { ip: '127.0.0.8', method: 'POST', body: invalid });
+await expect('/auth/login', 200, { ip: '127.0.0.8', method: 'POST', body: auth });
+const ipLimit = await expect('/auth/login', 429, {
+  ip: '127.0.0.8', method: 'POST', body: { ...invalid, email: 'office-boundary@example.invalid' },
+});
+await expect('/auth/login', 429, { ip: '127.0.0.8', method: 'POST', body: auth });
 assert.match(ipLimit.headers['retry-after'], /^\d+$/);
+for (let index = 0; index < 10; index++) {
+  await expect('/auth/login', 401, { ip: '127.0.0.9', method: 'POST', body: invalid });
+}
 const accountLimit = await expect('/auth/login', 429, { ip: '127.0.0.9', method: 'POST', body: invalid });
 assert.match(accountLimit.data.message, /Too many attempts/i);
 await expect('/auth/login', 200, { ip: '127.0.0.9', method: 'POST', body: auth });
