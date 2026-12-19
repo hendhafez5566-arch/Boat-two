@@ -62,6 +62,10 @@ export function rateLimit(now = Date.now, bridgeSecret?: string): RequestHandler
         next();
         return;
       }
+    } else if (req.method === 'POST' && /^\/auth\/refresh\/?$/.test(path)) {
+      retry = consume('auth-refresh:' + ip, 120);
+    } else if (req.method === 'POST' && /^\/auth\/register\/?$/.test(path)) {
+      retry = consume('auth-register:' + ip, 30);
     } else if (path.startsWith('/auth/')) {
       retry = consume('auth:' + ip, 10);
     } else if (path.startsWith('/widget/')) {
