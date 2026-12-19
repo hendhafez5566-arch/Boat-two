@@ -58,8 +58,18 @@ export class AiController {
   }
 
   @Get('usage')
-  usage(@Req() req: AuthedRequest) {
-    return this.ai.usage(req.user.tenantId);
+  async usage(@Req() req: AuthedRequest) {
+    return { ...await this.ai.usage(req.user.tenantId), canEditQuota: req.user.role === 'owner' };
+  }
+
+  @Roles('owner') @Put('quota')
+  async saveQuota(@Req() req: AuthedRequest, @Body() body: unknown) {
+    const { daily, conversation } = parse(z.object({
+      daily: z.number().int().min(1).max(2147483647),
+      conversation: z.number().int().min(1).max(2147483647),
+    }), body);
+    await this.ai.saveQuota(req.user.tenantId, daily, conversation);
+    return this.usage(req);
   }
 
   @Roles('owner', 'admin') @Post('test')

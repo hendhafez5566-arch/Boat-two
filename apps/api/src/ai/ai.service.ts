@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { env } from '../config/env';
 import { DatabaseService } from '../database/database.service';
 import { PlansService } from '../plans/plans.service';
@@ -6,6 +6,7 @@ import { KnowledgeService, RetrievedChunk } from './knowledge/knowledge.service'
 import { buildSystemPrompt, HistoryRow, messageToText, toChatMessages } from './prompt';
 import { AnthropicProvider } from './providers/anthropic';
 import { LlmProvider, LlmTool } from './providers/types';
+import { dailyQuota } from './quota-limits';
 import { periodStart } from './retrieval';
 
 export interface AiSettings {
@@ -109,9 +110,34 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
     return this.getSettings(tenantId);
   }
 
+  async saveQuota(tenantId: string, daily: number, conversation: number) {
+    await this.db.withTenant(tenantId, async (client) => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('ai-reply'), hashtext($1))", [tenantId]);
+      const plan = await this.plans.getTenantPlan(client);
+      const { dailyMax, conversationMax } = dailyQuota(plan.limits);
+      if (daily > dailyMax || conversation > conversationMax || conversation > daily) {
+        throw new BadRequestException('Daily limits exceed the plan allowance or the conversation limit exceeds the tenant limit');
+      }
+      await client.query(`
+        INSERT INTO ai_settings(tenant_id, daily_reply_limit, conversation_daily_reply_limit)
+        VALUES ($1, $2, $3)
+        ON CONFLICT (tenant_id) DO UPDATE SET daily_reply_limit=$2, conversation_daily_reply_limit=$3, updated_at=now()
+      `, [tenantId, daily, conversation]);
+    });
+  }
+
   async usage(tenantId: string) {
     return this.db.withTenant(tenantId, async (c) => {
       const plan = await this.plans.getTenantPlan(c);
+      const { rows: [overrides] } = await c.query(
+        'SELECT daily_reply_limit, conversation_daily_reply_limit FROM ai_settings',
+      );
+      const quota = dailyQuota(plan.limits, overrides);
+      const { rows: [daily] } = await c.query<{ replies: number; pending: number }>(`
+        SELECT count(*) FILTER (WHERE completed_at IS NOT NULL)::int AS replies,
+               count(*) FILTER (WHERE completed_at IS NULL AND reserved_at > now() - interval '5 minutes')::int AS pending
+        FROM ai_reply_reservations WHERE reserved_at >= date_trunc('day', now(), 'UTC')
+      `);
       const r = await c.query('SELECT replies, input_tokens, output_tokens FROM ai_usage WHERE period = $1', [periodStart(new Date())]);
       const limit = plan.limits.ai_credits ?? 0;
       return {
@@ -122,6 +148,7 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
         limit,
         remaining: limit === -1 ? null : Math.max(limit - (r.rows[0]?.replies ?? 0), 0),
         plan: plan.plan_code,
+        daily: { ...quota, replies: daily.replies, pending: daily.pending },
       };
     });
   }
@@ -131,6 +158,10 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
       await client.query("SELECT pg_advisory_xact_lock(hashtext('ai-reply'), hashtext($1))", [tenantId]);
       const plan = await this.plans.getTenantPlan(client);
       const limit = plan.limits.ai_credits ?? 0;
+      const { rows: [overrides] } = await client.query(
+        'SELECT daily_reply_limit, conversation_daily_reply_limit FROM ai_settings',
+      );
+      const quota = dailyQuota(plan.limits, overrides);
       const result = await client.query<{ id: string }>(`
         INSERT INTO ai_reply_reservations (tenant_id, period, conversation_id)
         SELECT $1::uuid, $2::date, $4::uuid
@@ -141,12 +172,12 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
         ) < $3::int)
         AND (SELECT count(*) FROM ai_reply_reservations
           WHERE reserved_at >= date_trunc('day', now(), 'UTC')
-            AND (completed_at IS NOT NULL OR reserved_at > now() - interval '5 minutes')) < 20
+            AND (completed_at IS NOT NULL OR reserved_at > now() - interval '5 minutes')) < $5::int
         AND ($4::uuid IS NULL OR (SELECT count(*) FROM ai_reply_reservations
           WHERE conversation_id = $4 AND reserved_at >= date_trunc('day', now(), 'UTC')
-            AND (completed_at IS NOT NULL OR reserved_at > now() - interval '5 minutes')) < 5)
+            AND (completed_at IS NOT NULL OR reserved_at > now() - interval '5 minutes')) < $6::int)
         RETURNING id
-      `, [tenantId, period, limit, conversationId ?? null]);
+      `, [tenantId, period, limit, conversationId ?? null, quota.daily, quota.conversation]);
       return result.rows[0]?.id ?? null;
     });
   }

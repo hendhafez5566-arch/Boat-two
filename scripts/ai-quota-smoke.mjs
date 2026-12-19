@@ -12,7 +12,7 @@ const { AiService, DEFAULT_SETTINGS } = require('../apps/api/dist/ai/ai.service.
 const { DatabaseService } = require('../apps/api/dist/database/database.service.js');
 const db = new DatabaseService();
 let limit = 1;
-const plans = { getTenantPlan: async () => ({ plan_code: 'fixture', limits: { ai_credits: limit } }) };
+const plans = { getTenantPlan: async () => ({ plan_code: 'fixture', limits: { ai_credits: limit, ai_daily_replies: 50, ai_conversation_daily_replies: 20, ai_daily_replies_max: 60, ai_conversation_daily_replies_max: 25 } }) };
 const service = new AiService(db, plans, { search: async () => [] });
 const success = { text: 'Synthetic reply', inputTokens: 9, outputTokens: 3, toolCalls: [] };
 const provider = (chat) => Object.assign(service, { llm: { chat } });
@@ -71,10 +71,16 @@ if (process.argv[2] === '--crash-fixture') {
     limit = -1;
     const capped = await createTenant('capped');
     const conversation = randomUUID();
-    for (let index = 0; index < 5; index++) assert.equal((await answer(capped, conversation)).failed, false);
+    for (let index = 0; index < 20; index++) assert.equal((await answer(capped, conversation)).failed, false);
     assert.equal((await answer(capped, conversation)).reason, 'credits_exhausted');
-    for (let index = 5; index < 20; index++) assert.equal((await answer(capped, randomUUID())).failed, false);
+    for (let index = 20; index < 50; index++) assert.equal((await answer(capped, randomUUID())).failed, false);
     assert.equal((await answer(capped, randomUUID())).reason, 'credits_exhausted');
+    assert.deepEqual((await service.usage(capped)).daily, {
+      daily: 50, conversation: 20, dailyMax: 60, conversationMax: 25, replies: 50, pending: 0,
+    });
+    await assert.rejects(service.saveQuota(capped, 61, 25));
+    await service.saveQuota(capped, 60, 25);
+    assert.equal((await answer(capped, conversation)).failed, false);
   } finally {
     await db.onModuleDestroy();
   }

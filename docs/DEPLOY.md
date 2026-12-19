@@ -128,4 +128,4 @@ Support can release all pending reservations for a specific tenant using an admi
 psql "$DATABASE_ADMIN_URL" -X -v ON_ERROR_STOP=1 -v tenant_id="$TENANT_ID" -f scripts/release-ai-reservations.sql
 ```
 
-Each tenant has a ceiling of 20 AI replies per UTC day, with at most five per conversation. Pending reservations count toward both ceilings. The daily safeguards apply to unlimited monthly plans too. The playground shares the tenant ceiling.
+Each plan defines `ai_daily_replies` and `ai_conversation_daily_replies` in `plans.limits`, plus matching `_max` keys. Defaults are 10% of monthly credit rounded up with a minimum of 50 for the tenant, and 20 per conversation. A zero monthly allowance still blocks AI calls. Owners can change their limits on the AI page within the plan maxima. Pending reservations count toward both UTC ceilings. The playground shares the tenant ceiling. Unlimited monthly plans retain daily safeguards.
