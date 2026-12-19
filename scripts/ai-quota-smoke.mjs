@@ -68,6 +68,25 @@ if (process.argv[2] === '--crash-fixture') {
     assert.equal((await answer(crashed)).failed, false);
     assert.equal((await service.usage(first)).replies, 1);
 
+    const refunded = await createTenant('refunded');
+    limit = 0;
+    let providerCalls = 0;
+    provider(async () => { providerCalls++; return success; });
+    assert.equal((await answer(refunded)).reason, 'credits_exhausted');
+    assert.equal(providerCalls, 0);
+    assert.equal((await service.usage(refunded)).daily.pending, 0);
+    limit = 1;
+    provider(async () => { throw new Error('Synthetic provider failure'); });
+    assert.equal((await answer(refunded)).reason, 'provider_error');
+    assert.equal((await service.usage(refunded)).remaining, 1);
+    assert.equal((await service.usage(refunded)).daily.pending, 0);
+    provider(async () => ({ ...success, text: ' ' }));
+    assert.equal((await answer(refunded)).reason, 'empty_reply');
+    assert.equal((await service.usage(refunded)).remaining, 1);
+    assert.equal((await service.usage(refunded)).daily.pending, 0);
+    provider(async () => success);
+    assert.equal((await answer(refunded)).failed, false);
+
     limit = -1;
     const capped = await createTenant('capped');
     const conversation = randomUUID();
