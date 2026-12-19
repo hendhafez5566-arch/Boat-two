@@ -258,6 +258,12 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
       return this.fail(settings, 'provider_error');
     }
 
+    const handoff = settings.handoff_enabled && res.toolCalls.some((tool) => tool.name === 'handoff_to_human');
+    const text = res.text.trim() || (handoff ? settings.handoff_message : '');
+    if (!text) {
+      await this.releaseReply(tenantId, reservation).catch(() => this.log.warn('Could not release AI credit'));
+      return this.fail(settings, 'empty_reply', settings.handoff_enabled);
+    }
     try {
       if (!(await this.completeReply(tenantId, reservation, res.inputTokens, res.outputTokens))) {
         return this.fail(settings, 'reservation_expired', settings.handoff_enabled);
@@ -266,9 +272,6 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
       this.log.warn('Could not finalize AI reservation');
       return this.fail(settings, 'usage_error', settings.handoff_enabled);
     }
-    const handoff = settings.handoff_enabled && res.toolCalls.some((tool) => tool.name === 'handoff_to_human');
-    const text = res.text || (handoff ? settings.handoff_message : '');
-    if (!text) return this.fail(settings, 'empty_reply');
     const sources = [...new Set(docs.map((document) => document.title))].map((title) => ({ title }));
     return { text: text.slice(0, 3500), handoff, failed: false, sources };
   }
