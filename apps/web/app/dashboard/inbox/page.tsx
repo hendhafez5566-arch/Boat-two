@@ -36,6 +36,10 @@ export default function Inbox() {
   const [attach, setAttach] = useState<any>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [deadLetters, setDeadLetters] = useState<{
+    id: string; channel_type: string; external_id: string; content: { text?: string } | null; failed_at: string; error: string;
+  }[]>([]);
+  const [deadLetterError, setDeadLetterError] = useState(false);
   const [notifPerm, setNotifPerm] = useState<string>('granted');
 
   const selRef = useRef<string | null>(null);
@@ -47,6 +51,21 @@ export default function Inbox() {
   const names = useMemo(() => Object.fromEntries(team.map((m) => [m.user_id, m.full_name || m.email])), [team]);
   const nameOf = useCallback((id?: string) => (id ? names[id] ?? 'موظف' : 'النظام'), [names]);
   const myAvailability = team.find((m) => m.user_id === me)?.available ?? true;
+
+  const loadDeadLetters = useCallback(async () => {
+    try {
+      const result = await api<{ items: typeof deadLetters }>('/inbox/dead-letters');
+      setDeadLetters(result.items);
+      setDeadLetterError(false);
+    } catch {
+      setDeadLetterError(true);
+    }
+  }, []);
+  useEffect(() => {
+    void loadDeadLetters();
+    const interval = window.setInterval(loadDeadLetters, 30_000);
+    return () => window.clearInterval(interval);
+  }, [loadDeadLetters]);
 
   const loadList = useCallback(async () => {
     const qs = `${TAB_QUERY[tab]}${q.trim() ? `&q=${encodeURIComponent(q.trim())}` : ''}${channelId ? `&channelId=${channelId}` : ''}`;
@@ -94,6 +113,7 @@ export default function Inbox() {
       const m = e.message;
       if (e.conversationId === cur) {
         setMsgs((list) => (list.some((x) => x.id === m.id) ? list : [...list, { ...m, sender_type: m.senderType, sender_user_id: m.senderUserId, is_internal: m.isInternal, created_at: m.createdAt }]));
+        if (m.resendOf) setMsgs((list) => list.map((x) => x.id === m.resendOf ? { ...x, has_resend: true } : x.id === m.id ? { ...x, resend_of: m.resendOf } : x));
         if (m.direction === 'in') api(`/conversations/${cur}/read`, { method: 'POST' }).catch(() => {});
       }
       if (m.direction === 'in' && (document.hidden || e.conversationId !== cur) && typeof Notification !== 'undefined' && Notification.permission === 'granted') {
@@ -101,7 +121,7 @@ export default function Inbox() {
       }
       refreshSoon();
     } else if (e.type === 'message_status') {
-      if (e.conversationId === cur) setMsgs((list) => list.map((x) => (x.id === e.messageId ? { ...x, status: e.status, error: e.error ?? x.error } : x)));
+      if (e.conversationId === cur) setMsgs((list) => list.map((x) => (x.id === e.messageId ? { ...x, status: e.status, error: e.error ?? null, delivery_uncertain: e.deliveryUncertain ?? false, dispatch_exhausted: e.dispatchExhausted ?? false } : x)));
     } else if (e.type === 'conversation') {
       refreshSoon();
       if (e.conversationId === cur) {
@@ -125,6 +145,33 @@ export default function Inbox() {
     try { setAttach(await api<any>('/uploads', { method: 'POST', body: f })); } catch (e: any) { setError(e.message); }
   }
 
+  const outboundDraft = useRef<{ payload: string; key: string } | null>(null);
+
+  const resendKeys = useRef(new Map<string, string>());
+  const resending = useRef(new Set<string>());
+  async function resend(messageId: string) {
+    if (!selId || resending.current.has(messageId)) return;
+    const original = msgsRef.current.find((item) => item.id === messageId);
+    if (!window.confirm(original?.delivery_uncertain
+      ? 'التسليم غير مؤكد. إعادة الإرسال ممكن توصل نفس الرسالة للعميل مرتين. تأكيد؟'
+      : 'استُنفدت المحاولات. هل تريد إعادة الإرسال؟')) return;
+    const key = resendKeys.current.get(messageId) ?? window.crypto.randomUUID();
+    resendKeys.current.set(messageId, key);
+    resending.current.add(messageId);
+    setError('');
+    try {
+      await api(`/conversations/${selId}/messages/${messageId}/resend`, {
+        method: 'POST', body: JSON.stringify({ key, confirmed: true }),
+      });
+      resendKeys.current.delete(messageId);
+      setMsgs((list) => list.map((item) => item.id === messageId ? { ...item, has_resend: true } : item));
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'تعذّرت إعادة الإرسال.');
+    } finally {
+      resending.current.delete(messageId);
+    }
+  }
+
   async function send() {
     if (!selId || busy) return;
     const t = text.trim();
@@ -132,8 +179,19 @@ export default function Inbox() {
     setBusy(true); setError('');
     try {
       if (internal) await api(`/conversations/${selId}/notes`, { method: 'POST', body: JSON.stringify({ text: t }) });
-      else if (attach) await api(`/conversations/${selId}/messages`, { method: 'POST', body: JSON.stringify({ media: { kind: attach.kind, url: attach.url, filename: attach.filename, ...(t ? { caption: t } : {}) } }) });
-      else await api(`/conversations/${selId}/messages`, { method: 'POST', body: JSON.stringify({ text: t }) });
+      else {
+        const body = JSON.stringify(attach
+          ? { media: { kind: attach.kind, url: attach.url, filename: attach.filename, ...(t ? { caption: t } : {}) } }
+          : { text: t });
+        const payload = selId + ':' + body;
+        if (outboundDraft.current?.payload !== payload) {
+          outboundDraft.current = { payload, key: window.crypto.randomUUID() };
+        }
+        await api(`/conversations/${selId}/messages`, {
+          method: 'POST', body, headers: { 'Idempotency-Key': outboundDraft.current.key },
+        });
+        outboundDraft.current = null;
+      }
       setText(''); setAttach(null);
     } catch (e: any) { setError(e.details?.message ?? e.message); }
     setBusy(false);
@@ -161,6 +219,17 @@ export default function Inbox() {
       <div className="flex min-h-0 flex-1">
         {/* ---------- القائمة ---------- */}
         <aside className={`${selId ? 'hidden md:flex' : 'flex'} w-full flex-col border-l bg-white md:w-80`}>
+          {(deadLetters.length > 0 || deadLetterError) && <details className="border-b p-3 text-xs text-amber-900">
+            <summary className="cursor-pointer font-semibold">رسائل واردة تعذّرت معالجتها ({deadLetters.length})</summary>
+            {deadLetterError && <p role="alert">تعذّر تحميل قائمة الرسائل المتوقفة.</p>}
+            <ul className="max-h-56 space-y-2 overflow-auto">
+              {deadLetters.map((job) => <li key={job.id} className="break-words border-t pt-2">
+                <p>{job.content?.text || job.external_id}</p>
+                <p>{job.channel_type} · {new Date(job.failed_at).toLocaleString('ar-EG')}</p>
+                <p>{job.error}</p>
+              </li>)}
+            </ul>
+          </details>}
           <div className="space-y-2 border-b p-2">
             <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="بحث بالاسم أو الرقم أو نص الرسالة…" className="w-full rounded border p-1.5" />
             <select value={channelId} onChange={(e) => setChannelId(e.target.value)} className="w-full rounded border p-1.5">
@@ -217,7 +286,15 @@ export default function Inbox() {
 
               <div className="flex-1 overflow-y-auto p-3">
                 {hasMore && <button onClick={loadOlder} className="mx-auto mb-2 block rounded border bg-white px-3 py-1 text-xs">تحميل رسائل أقدم</button>}
-                {msgs.map((m) => <MessageBubble key={m.id} m={m} conversationId={selId} name={nameOf} />)}
+                {msgs.map((m) => <div key={m.id}>
+                  <MessageBubble m={m} conversationId={selId} name={nameOf} />
+                  {m.resend_of && <p className="text-xs text-slate-600">أعاد الإرسال {m.sender_name || nameOf(m.sender_user_id)}</p>}
+                  {(m.delivery_uncertain || m.dispatch_exhausted) && <div className="flex flex-wrap items-center gap-2 text-xs text-amber-800">
+                    <span>{m.delivery_uncertain ? 'التسليم غير مؤكد · Delivery uncertain' : 'استُنفدت محاولات الإرسال'}</span>
+                    {m.has_resend ? <span>تمت إعادة الإرسال</span> : <button type="button" className="underline" onClick={() => void resend(m.id)}>إعادة الإرسال</button>}
+                  </div>}
+                  {m.error && <p className="text-xs text-red-700">{m.error}</p>}
+                </div>)}
                 <div ref={bottom} />
               </div>
 

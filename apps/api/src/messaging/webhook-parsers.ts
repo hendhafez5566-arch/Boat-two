@@ -15,24 +15,45 @@ export type InboundEvent =
       channelType: 'whatsapp';
       externalChannelId: string;
       externalMessageId: string;
-      status: 'delivered' | 'read' | 'failed';
+      status: 'sent' | 'delivered' | 'read' | 'failed';
+      deliveryKey?: string;
       error?: string;
     };
 
-type Obj = Record<string, any>; // eslint-disable-line @typescript-eslint/no-explicit-any
+type Media = { id?: string; caption?: string; mime_type?: string; filename?: string };
+type Reply = { id: string; title: string };
+type WhatsAppMessage = {
+  id: string; from: string; type: string; text?: { body?: string }; image?: Media; video?: Media;
+  audio?: Media; document?: Media; sticker?: Media;
+  interactive?: { button_reply?: Reply; list_reply?: Reply };
+  button?: { text: string; payload?: string };
+  location?: { latitude: number; longitude: number; name?: string; address?: string };
+};
+type WhatsAppPayload = { entry?: { changes?: { value?: {
+  metadata?: { phone_number_id?: string }; contacts?: { wa_id: string; profile?: { name?: string } }[];
+  messages?: WhatsAppMessage[]; statuses?: { id: string; status: string; biz_opaque_callback_data?: string;
+    errors?: { title?: string; message?: string }[] }[];
+} }[] }[] };
+type MetaPayload = { object?: string; entry?: { id: string; messaging?: {
+  sender?: { id?: string }; timestamp?: number;
+  message?: { mid: string; text?: string; is_echo?: boolean; quick_reply?: { payload: string };
+    attachments?: { type: string; payload?: { url?: string; coordinates?: { lat: number; long: number } } }[] };
+  postback?: { mid?: string; title?: string; payload: string };
+}[] }[] };
 
 const UNSUPPORTED: MessageContent = { text: '[unsupported message type]' };
 
-export function parseWhatsApp(body: Obj): InboundEvent[] {
+export function parseWhatsApp(input: unknown): InboundEvent[] {
+  const body = input as WhatsAppPayload;
   const out: InboundEvent[] = [];
-  for (const entry of body.entry ?? []) {
+  for (const entry of body?.entry ?? []) {
     for (const change of entry.changes ?? []) {
       const v = change.value ?? {};
       const phoneNumberId: string | undefined = v.metadata?.phone_number_id;
       if (!phoneNumberId) continue;
 
       const names: Record<string, string> = {};
-      for (const c of v.contacts ?? []) names[c.wa_id] = c.profile?.name;
+      for (const c of v.contacts ?? []) if (c.profile?.name) names[c.wa_id] = c.profile.name;
 
       for (const m of v.messages ?? []) {
         out.push({
@@ -46,13 +67,14 @@ export function parseWhatsApp(body: Obj): InboundEvent[] {
         });
       }
       for (const s of v.statuses ?? []) {
-        if (!['delivered', 'read', 'failed'].includes(s.status)) continue;
+        if (s.status !== 'sent' && s.status !== 'delivered' && s.status !== 'read' && s.status !== 'failed') continue;
         out.push({
           kind: 'status',
           channelType: 'whatsapp',
           externalChannelId: phoneNumberId,
           externalMessageId: s.id,
           status: s.status,
+          deliveryKey: s.biz_opaque_callback_data,
           error: s.errors?.[0]?.title ?? s.errors?.[0]?.message,
         });
       }
@@ -61,7 +83,7 @@ export function parseWhatsApp(body: Obj): InboundEvent[] {
   return out;
 }
 
-function whatsappContent(m: Obj): MessageContent {
+function whatsappContent(m: WhatsAppMessage): MessageContent {
   switch (m.type) {
     case 'text':
       return { text: m.text?.body ?? '' };
@@ -81,17 +103,18 @@ function whatsappContent(m: Obj): MessageContent {
       return r ? { text: r.title, reply: { id: r.id, title: r.title } } : UNSUPPORTED;
     }
     case 'button':
-      return { text: m.button?.text, reply: { id: m.button?.payload ?? m.button?.text, title: m.button?.text } };
+      return m.button ? { text: m.button.text, reply: { id: m.button.payload ?? m.button.text, title: m.button.text } } : UNSUPPORTED;
     case 'location':
-      return { location: { lat: m.location.latitude, lng: m.location.longitude, name: m.location.name, address: m.location.address } };
+      return m.location ? { location: { lat: m.location.latitude, lng: m.location.longitude, name: m.location.name, address: m.location.address } } : UNSUPPORTED;
     default:
       return UNSUPPORTED;
   }
 }
 
 /** فيسبوك (object=page) وإنستجرام (object=instagram) */
-export function parseMeta(body: Obj): InboundEvent[] {
-  const channelType = body.object === 'instagram' ? 'instagram' : body.object === 'page' ? 'facebook' : null;
+export function parseMeta(input: unknown): InboundEvent[] {
+  const body = input as MetaPayload;
+  const channelType = body?.object === 'instagram' ? 'instagram' : body?.object === 'page' ? 'facebook' : null;
   if (!channelType) return [];
   const out: InboundEvent[] = [];
 
@@ -106,7 +129,7 @@ export function parseMeta(body: Obj): InboundEvent[] {
         const att = m.attachments?.[0];
         if (m.quick_reply) {
           content = { text: m.text, reply: { id: m.quick_reply.payload, title: m.text ?? '' } };
-        } else if (att && ['image', 'video', 'audio', 'file'].includes(att.type)) {
+        } else if (att && (att.type === 'image' || att.type === 'video' || att.type === 'audio' || att.type === 'file')) {
           content = { media: { kind: att.type, url: att.payload?.url, caption: m.text } };
         } else if (att?.type === 'location' && att.payload?.coordinates) {
           content = { location: { lat: att.payload.coordinates.lat, lng: att.payload.coordinates.long } };

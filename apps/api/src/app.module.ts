@@ -11,6 +11,7 @@ import { InboxModule } from './inbox/inbox.module';
 import { HealthController } from './health/health.controller';
 import { MessagingModule } from './messaging/messaging.module';
 import { PlansModule } from './plans/plans.module';
+import { RedisModule } from './redis/redis.module';
 import { WorkspaceModule } from './workspace/workspace.module';
 
 @Module({
@@ -27,6 +28,7 @@ import { WorkspaceModule } from './workspace/workspace.module';
     }),
     EventEmitterModule.forRoot(),
     DatabaseModule,
+    RedisModule,
     PlansModule,
     AuthModule,
     WorkspaceModule,

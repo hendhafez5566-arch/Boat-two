@@ -1,4 +1,4 @@
-import {
+import { Headers,
   BadRequestException, Body, Controller, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Put, Query, Req, Res,
 } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -161,13 +161,22 @@ export class InboxController {
 
   // ---------------------------------------------------------------- messages
 
+  @Get('inbox/dead-letters')
+  async deadLetters(@Req() req: AuthedRequest) {
+    return this.db.withTenant(req.user.tenantId, async (client) => {
+      const { rows } = await client.query('SELECT * FROM public.messaging_dead_letters()');
+      return { items: rows };
+    });
+  }
+
   @Get('conversations/:id/messages')
   messages(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Query() query: unknown) {
     const q = parse(messagesQuery, query);
     return this.db.withTenant(req.user.tenantId, async (c) => {
       await this.requireVisibleConversation(c, id);
       const cols = `m.id, m.seq, m.direction, m.sender_type, m.sender_user_id, u.full_name AS sender_name, m.type,
-                    m.content, m.status, m.error, m.is_internal, m.created_at`;
+                    m.content, m.status, m.error, m.delivery_uncertain, m.dispatch_exhausted, m.resend_of,
+                    EXISTS (SELECT 1 FROM messages child WHERE child.resend_of = m.id) AS has_resend, m.is_internal, m.created_at`;
       if (q.afterSeq !== undefined) {
         const r = await c.query(
           `SELECT ${cols} FROM messages m LEFT JOIN users u ON u.id = m.sender_user_id
@@ -186,8 +195,16 @@ export class InboxController {
     });
   }
 
+  @Post('conversations/:id/messages/:messageId/resend')
+  resend(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string,
+    @Param('messageId', ParseUUIDPipe) messageId: string, @Body() body: unknown) {
+    const { key } = parse(z.object({ key: z.string().uuid(), confirmed: z.literal(true) }), body);
+    return this.messaging.resendUncertain(req.user.tenantId, id, messageId, req.user.userId, key);
+  }
+
   @Post('conversations/:id/messages')
-  async send(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
+  async send(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown,
+    @Headers('idempotency-key') key?: string) {
     const content = parse(contentSchema, body);
     const result = await this.messaging.sendOutbound({
       tenantId: req.user.tenantId,
@@ -195,7 +212,9 @@ export class InboxController {
       content,
       senderType: 'agent',
       senderUserId: req.user.userId,
+      idempotencyKey: parse(z.string().uuid().optional(), key),
     });
+    if (!result.created) return result;
     await this.db.withTenant(req.user.tenantId, async (c) => {
       const before = (await c.query('SELECT handled_by, status FROM conversations WHERE id = $1', [id])).rows[0];
       await c.query(
