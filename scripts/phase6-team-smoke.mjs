@@ -75,14 +75,22 @@ try {
   const contact = (await admin.query('INSERT INTO contacts (tenant_id, name) VALUES ($1, $2) RETURNING id', [a.tenantId, 'Team customer'])).rows[0].id;
   const conv = (await admin.query('INSERT INTO conversations (tenant_id, channel_id, contact_id, assigned_to) VALUES ($1,$2,$3,$4) RETURNING id',
     [a.tenantId, fixture.id, contact, member.id])).rows[0].id;
+  const closed = (await admin.query(
+    "INSERT INTO conversations (tenant_id, channel_id, contact_id, assigned_to, status) VALUES ($1,$2,$3,$4,'closed') RETURNING id",
+    [a.tenantId, fixture.id, contact, member.id],
+  )).rows[0].id;
   await request('/conversations/' + conv + '/notes', 201, signedIn.accessToken, { text: 'Preserved note' });
   await request('/team/members/' + member.id, 200, a.accessToken, undefined, 'DELETE');
   await request('/team', 401, signedIn.accessToken);
   const thread = await request('/conversations/' + conv + '/messages', 200, a.accessToken);
   assert.ok(thread.items.some((message) => message.content.text === 'Preserved note' && message.sender_name.includes('(removed)')));
   assert.ok(thread.items.some((message) => message.content.event === 'unassigned'));
-  const assignment = await admin.query('SELECT assigned_to FROM conversations WHERE id = $1', [conv]);
-  assert.equal(assignment.rows[0].assigned_to, null);
+  const assignments = await admin.query('SELECT id, status, assigned_to FROM conversations WHERE id IN ($1,$2)', [conv, closed]);
+  assert.equal(assignments.rowCount, 2);
+  assert.ok(assignments.rows.every((row) => row.assigned_to === null));
+  assert.equal(assignments.rows.find((row) => row.id === closed).status, 'closed');
+  const closedThread = await request('/conversations/' + closed + '/messages', 200, a.accessToken);
+  assert.equal(closedThread.items.filter((message) => message.content.event === 'unassigned').length, 1);
   const audit = await request('/workspace/audit', 200, a.accessToken);
   assert.ok(audit.items.some((entry) => entry.action === 'invitation.accepted' && entry.actor_user_id === member.id && entry.actor_label.includes(address)));
   assert.ok(!audit.items.some((entry) => entry.target_id === bInvite.id));

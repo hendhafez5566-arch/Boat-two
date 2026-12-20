@@ -137,11 +137,11 @@ export class WorkspaceController {
       ]);
       await c.query(`
         WITH unassigned AS (
-          UPDATE conversations SET assigned_to = NULL WHERE assigned_to = $1 RETURNING *
+          UPDATE conversations SET assigned_to = NULL WHERE assigned_to = $1 RETURNING tenant_id, id, channel_id
         )
         INSERT INTO messages (tenant_id, conversation_id, channel_id, direction, sender_type, type, content, status, is_internal)
         SELECT tenant_id, id, channel_id, 'out', 'system', 'event', jsonb_build_object('event', 'unassigned', 'by', $2::uuid), 'sent', true
-        FROM unassigned WHERE status <> 'closed'
+        FROM unassigned
       `, [userId, req.user.userId]);
       await recordAudit(c, req.user.userId, 'member.removed', 'member', userId, { role: target.role, label: target.label });
       return { removed: true };
