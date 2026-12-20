@@ -8,7 +8,7 @@ export interface ChannelAdapter {
 }
 
 export class GraphSendError extends Error {
-  constructor(message: string, readonly status: number) { super(message); }
+  constructor(message: string, readonly status: number, readonly explicitRejection = false) { super(message); }
 }
 
 export async function graphPost(url: string, token: string, body: unknown) {
@@ -19,7 +19,7 @@ export async function graphPost(url: string, token: string, body: unknown) {
     signal: AbortSignal.timeout(30_000),
     redirect: 'error',
   });
-  const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } } & Record<string, unknown>;
-  if (!res.ok) throw new GraphSendError(data.error?.message ?? `Graph API error ${res.status}`, res.status);
+  const data = (await res.json().catch(() => ({}))) as { error?: { message?: string; code?: number } } & Record<string, unknown>;
+  if (!res.ok) throw new GraphSendError(data.error?.message ?? `Graph API error ${res.status}`, res.status, typeof data.error?.code === 'number');
   return data;
 }

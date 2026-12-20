@@ -38,7 +38,10 @@ export interface MessageReceivedEvent {
 const WHATSAPP_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 export function providerRejectedBeforeDelivery(error: unknown): boolean {
-  if (error instanceof GraphSendError) return error.status >= 400 && error.status < 500 && error.status !== 408;
+  if (error instanceof GraphSendError) {
+    return error.status === 429 || (error.explicitRejection && error.status >= 400 && error.status < 500
+      && error.status !== 408 && error.status !== 409);
+  }
   if (!(error instanceof TypeError) || !error.cause || typeof error.cause !== 'object' || !('code' in error.cause)) return false;
   return ['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'ERR_TLS_CERT_ALTNAME_INVALID', 'CERT_HAS_EXPIRED',
     'DEPTH_ZERO_SELF_SIGNED_CERT', 'SELF_SIGNED_CERT_IN_CHAIN', 'UNABLE_TO_VERIFY_LEAF_SIGNATURE',

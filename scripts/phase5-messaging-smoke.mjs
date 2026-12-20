@@ -142,6 +142,8 @@ if (process.argv[2] === 'webhook') {
     }
     for (const status of [408, 500, 503]) assert.equal(providerRejectedBeforeDelivery(new GraphSendError('fixture', status)), false);
     assert.equal(providerRejectedBeforeDelivery(new GraphSendError('fixture', 429)), true);
+    assert.equal(providerRejectedBeforeDelivery(new GraphSendError('fixture', 400, true)), true);
+    assert.equal(providerRejectedBeforeDelivery(new GraphSendError('fixture', 400)), false);
 
     const conversation = inbound.rows[0].conversation_id;
     const graph = { startNodeId: 'q', nodes: [
