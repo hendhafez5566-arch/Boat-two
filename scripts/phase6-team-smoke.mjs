@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import console from 'node:console';
 import { randomUUID } from 'node:crypto';
+import { request as httpRequest } from 'node:http';
 import { createRequire } from 'node:module';
 import process from 'node:process';
 
@@ -11,12 +12,23 @@ const app = new Pool({ connectionString: process.env.DATABASE_URL });
 const password = 'synthetic-team-password';
 const email = () => randomUUID() + '@example.invalid';
 async function request(path, status, token, body, method = body ? 'POST' : 'GET') {
-  const response = await globalThis.fetch('http://127.0.0.1:4000' + path, {
-    method, headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
+  const { code, result } = await new Promise((resolve, reject) => {
+    const req = httpRequest({ hostname: '127.0.0.1', localAddress: '127.0.0.37', port: 4000, path, method, timeout: 10000,
+      headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) },
+    }, (response) => {
+      let data = '';
+      response.setEncoding('utf8');
+      response.on('data', (chunk) => { data += chunk; });
+      response.on('end', () => {
+        try { resolve({ code: response.statusCode, result: JSON.parse(data) }); }
+        catch (error) { reject(error); }
+      });
+    });
+    req.on('error', reject);
+    req.on('timeout', () => req.destroy(new Error('Team test request timed out')));
+    req.end(body ? JSON.stringify(body) : undefined);
   });
-  const result = await response.json();
-  assert.equal(response.status, status, path + ': ' + JSON.stringify(result));
+  assert.equal(code, status, path.replace(/invitation\/[^/]+$/, 'invitation/[redacted]') + ': ' + JSON.stringify(result));
   return result;
 }
 const register = (workspaceName) => request('/auth/register', 201, null, { email: email(), password, fullName: 'Owner', workspaceName });
