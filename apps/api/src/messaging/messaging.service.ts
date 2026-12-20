@@ -178,7 +178,7 @@ export class MessagingService {
     return queued;
   }
 
-  async enqueueOutbound(c: PoolClient, p: OutboundMessage, storeExpired = false) {
+  async enqueueOutbound(c: PoolClient, p: OutboundMessage, storeTerminalFailure = false) {
     validateOutbound(p.content);
     if (p.idempotencyKey) {
       await c.query("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", [p.tenantId, p.idempotencyKey]);
@@ -200,29 +200,35 @@ export class MessagingService {
       const row = (
         await c.query(
           `SELECT cv.id, cv.last_inbound_at, ch.id AS channel_id, ch.type, ch.status, ch.credentials_enc,
-                  cc.external_id AS recipient
+                  cc.external_id AS recipient, ch.deleted_at
            FROM conversations cv
            JOIN channels ch ON ch.id = cv.channel_id
-           JOIN contact_channels cc ON cc.contact_id = cv.contact_id AND cc.channel_id = cv.channel_id
-           WHERE cv.id = $1 AND ch.deleted_at IS NULL FOR SHARE OF ch`,
+           LEFT JOIN contact_channels cc ON cc.contact_id = cv.contact_id AND cc.channel_id = cv.channel_id
+           WHERE cv.id = $1 FOR SHARE OF ch`,
           [p.conversationId],
         )
       ).rows[0];
       if (!row) throw new NotFoundException('Conversation not found');
-      if (row.status !== 'active') throw new BadRequestException('Channel is disabled');
+      const missingRoute = Boolean(row.deleted_at) || !row.recipient;
+      const disabled = row.status !== 'active';
+      if (!storeTerminalFailure) {
+        if (missingRoute) throw new NotFoundException('Conversation not found');
+        if (disabled) throw new BadRequestException('Channel is disabled');
+      }
 
       const expired =
         row.type === 'whatsapp' &&
         (!row.last_inbound_at || Date.now() - new Date(row.last_inbound_at).getTime() > WHATSAPP_WINDOW_MS);
-      if (expired && !storeExpired) {
+      if (expired && !storeTerminalFailure) {
         throw new BadRequestException({
           code: 'WINDOW_EXPIRED',
           message: 'WhatsApp 24-hour window expired; a template message is required',
         });
       }
 
-      const status = expired ? 'failed' : row.type === 'web' ? 'sent' : 'queued';
-      const error = expired ? 'WINDOW_EXPIRED: WhatsApp 24-hour window expired' : null;
+      const error = missingRoute ? 'Conversation not found' : disabled ? 'Channel is disabled'
+        : expired ? 'WINDOW_EXPIRED: WhatsApp 24-hour window expired' : null;
+      const status = error ? 'failed' : row.type === 'web' ? 'sent' : 'queued';
       const msg = (
         await c.query(
           `INSERT INTO messages (tenant_id, conversation_id, channel_id, direction, sender_type, sender_user_id, type, content, status, idempotency_key, error)
@@ -248,25 +254,31 @@ export class MessagingService {
       };
   }
 
-  publishOutbound(p: OutboundMessage, queued: Awaited<ReturnType<MessagingService['enqueueOutbound']>>) {
+  publishOutbound(p: OutboundMessage, queued: Awaited<ReturnType<MessagingService['enqueueOutbound']>>, resendOf?: string) {
     this.events.emit('message.created', {
       tenantId: p.tenantId, conversationId: p.conversationId,
       message: {
         id: queued.id, seq: queued.seq, direction: 'out', senderType: p.senderType,
         senderUserId: p.senderUserId ?? null, type: messageTypeOf(p.content), content: p.content,
-        status: queued.status, error: queued.error, isInternal: false, createdAt: queued.createdAt.toISOString(),
+        status: queued.status, error: queued.error, resendOf, isInternal: false, createdAt: queued.createdAt.toISOString(),
       },
     });
   }
 
   async resendUncertain(tenantId: string, conversationId: string, originalId: string, actorId: string, key: string) {
     const { message, queued } = await this.db.withTenant(tenantId, async (client) => {
-      const { rows: [original] } = await client.query<{ content: MessageContent; delivery_uncertain: boolean }>(
-        "SELECT content, delivery_uncertain FROM messages WHERE id = $1 AND conversation_id = $2 AND direction = 'out' FOR UPDATE",
+      const { rows: [original] } = await client.query<{ content: MessageContent; delivery_uncertain: boolean; dispatch_exhausted: boolean }>(
+        "SELECT content, delivery_uncertain, dispatch_exhausted FROM messages WHERE id = $1 AND conversation_id = $2 AND direction = 'out' FOR UPDATE",
         [originalId, conversationId],
       );
       if (!original) throw new NotFoundException('Message not found');
-      if (!original.delivery_uncertain) throw new ConflictException('Delivery is no longer uncertain');
+      const previous = await client.query<{ idempotency_key: string }>(
+        'SELECT idempotency_key FROM messages WHERE resend_of = $1 LIMIT 1', [originalId],
+      );
+      if (previous.rowCount && previous.rows[0].idempotency_key !== key) throw new ConflictException('Message already resent');
+      if (!previous.rowCount && !original.delivery_uncertain && !original.dispatch_exhausted) {
+        throw new ConflictException('Message is not eligible for resend');
+      }
       const message: OutboundMessage = { tenantId, conversationId, content: original.content, senderType: 'agent',
         senderUserId: actorId, idempotencyKey: key };
       const queued = await this.enqueueOutbound(client, message);
@@ -276,7 +288,7 @@ export class MessagingService {
       if (!audit.rowCount) throw new ConflictException('Idempotency key already used');
       return { message, queued };
     });
-    if (queued.created) this.publishOutbound(message, queued);
+    if (queued.created) this.publishOutbound(message, queued, originalId);
     return queued;
   }
 
@@ -304,13 +316,13 @@ export class MessagingService {
     });
     if (!row) return;
 
-    const settle = async (status: 'sent' | 'failed', externalId: string | null, error?: string, uncertain = false) => {
+    const settle = async (status: 'sent' | 'failed', externalId: string | null, error?: string, uncertain = false, exhausted = false) => {
       const result = await this.db.withTenant(tenantId, (client) => client.query(`
-        UPDATE messages SET status = $2, external_id = COALESCE($3, external_id), error = $4, delivery_uncertain = $5
+        UPDATE messages SET status = $2, external_id = COALESCE($3, external_id), error = $4, delivery_uncertain = $5, dispatch_exhausted = $6
         WHERE id = $1 AND status = 'queued'
-      `, [messageId, status, externalId, error ?? null, uncertain]));
+      `, [messageId, status, externalId, error ?? null, uncertain, exhausted]));
       if (result.rowCount) this.events.emit('message.status', {
-        tenantId, conversationId: row.conversation_id, messageId, status, error, deliveryUncertain: uncertain,
+        tenantId, conversationId: row.conversation_id, messageId, status, error, deliveryUncertain: uncertain, dispatchExhausted: exhausted,
       });
     };
     if (row.dispatch_started_at) {
@@ -336,7 +348,7 @@ export class MessagingService {
         `, [messageId, 5 * 2 ** row.dispatch_attempts]));
       } else {
         await settle('failed', null, rejected
-          ? 'Provider rejected the message after retries' : 'Delivery uncertain; automatic resend suppressed', !rejected);
+          ? 'Provider rejected the message after retries' : 'Delivery uncertain; automatic resend suppressed', !rejected, rejected);
       }
       return;
     }
@@ -354,7 +366,7 @@ export class MessagingService {
     const key = deliveryKey && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(deliveryKey) ? deliveryKey : null;
     const upd = await this.db.withTenant(channel.tenant_id, (c) =>
       c.query(
-        `UPDATE messages SET status = $1::text, error = $2, delivery_uncertain = false, external_id = COALESCE(external_id, $4)
+        `UPDATE messages SET status = $1::text, error = $2, delivery_uncertain = false, dispatch_exhausted = false, external_id = COALESCE(external_id, $4)
          WHERE channel_id = $3 AND (external_id = $4 OR (external_id IS NULL AND COALESCE(idempotency_key, id) = $5)) AND direction = 'out'
            AND (
              ($1::text = 'failed' AND status IN ('queued','sent'))
@@ -367,7 +379,7 @@ export class MessagingService {
       ),
     );
     for (const row of upd.rows) {
-      this.events.emit('message.status', { tenantId: channel.tenant_id, conversationId: row.conversation_id, messageId: row.id, status, error, deliveryUncertain: false });
+      this.events.emit('message.status', { tenantId: channel.tenant_id, conversationId: row.conversation_id, messageId: row.id, status, error, deliveryUncertain: false, dispatchExhausted: false });
     }
   }
 }

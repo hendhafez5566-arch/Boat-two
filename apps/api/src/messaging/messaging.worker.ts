@@ -9,6 +9,7 @@ import { InboundEvent } from './webhook-parsers';
 export class MessagingWorker implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(MessagingWorker.name);
   private timer?: NodeJS.Timeout;
+  private nextMaintenanceAt = 0;
   private running?: Promise<void>;
 
   constructor(private readonly db: DatabaseService, private readonly channels: ChannelsService,
@@ -41,14 +42,23 @@ export class MessagingWorker implements OnModuleInit, OnModuleDestroy {
   }
 
   async drain() {
-    await this.db.query('SELECT public.messaging_maintain_webhooks()');
-    const { rows } = await this.db.query<{ id: string; event: InboundEvent; attempts: number }>(
+    if (Date.now() >= this.nextMaintenanceAt) {
+      try {
+        await this.db.query('SELECT public.messaging_maintain_webhooks()');
+        this.nextMaintenanceAt = Date.now() + 60 * 60 * 1000;
+      } catch (error) {
+        this.nextMaintenanceAt = Date.now() + 60_000;
+        this.logger.warn(error instanceof Error ? error.message : 'Webhook retention failed');
+      }
+    }
+    await this.db.query('SELECT public.messaging_reap_webhook_leases()');
+    const { rows } = await this.db.query<{ id: string; event: InboundEvent & { acceptedTenantId?: string | null }; attempts: number }>(
       'SELECT * FROM public.messaging_claim_webhooks()',
     );
     for (const { id, event, attempts } of rows) {
       try {
         const channel = await this.channels.lookup(event.channelType, event.externalChannelId);
-        if (channel?.status === 'active') {
+        if (channel?.status === 'active' && (!event.acceptedTenantId || event.acceptedTenantId === channel.tenant_id)) {
           if (event.kind === 'message') {
             await this.messaging.receive(channel, {
               contactExternalId: event.contactExternalId, contactName: event.contactName,
@@ -68,6 +78,12 @@ export class MessagingWorker implements OnModuleInit, OnModuleDestroy {
       }
     }
     const outbound = await this.db.query<{ tenant_id: string; id: string }>('SELECT * FROM public.messaging_outbound_jobs(20)');
-    for (const job of outbound.rows) await this.messaging.dispatchOutbound(job.tenant_id, job.id);
+    for (const job of outbound.rows) {
+      try {
+        await this.messaging.dispatchOutbound(job.tenant_id, job.id);
+      } catch (error) {
+        this.logger.error(`Outbound job ${job.id}: ${error instanceof Error ? error.message : 'Dispatch failed'}`);
+      }
+    }
   }
 }

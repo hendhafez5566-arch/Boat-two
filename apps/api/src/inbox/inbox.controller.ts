@@ -161,13 +161,22 @@ export class InboxController {
 
   // ---------------------------------------------------------------- messages
 
+  @Get('inbox/dead-letters')
+  async deadLetters(@Req() req: AuthedRequest) {
+    return this.db.withTenant(req.user.tenantId, async (client) => {
+      const { rows } = await client.query('SELECT * FROM public.messaging_dead_letters()');
+      return { items: rows };
+    });
+  }
+
   @Get('conversations/:id/messages')
   messages(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Query() query: unknown) {
     const q = parse(messagesQuery, query);
     return this.db.withTenant(req.user.tenantId, async (c) => {
       await this.requireVisibleConversation(c, id);
       const cols = `m.id, m.seq, m.direction, m.sender_type, m.sender_user_id, u.full_name AS sender_name, m.type,
-                    m.content, m.status, m.error, m.delivery_uncertain, m.resend_of, m.is_internal, m.created_at`;
+                    m.content, m.status, m.error, m.delivery_uncertain, m.dispatch_exhausted, m.resend_of,
+                    EXISTS (SELECT 1 FROM messages child WHERE child.resend_of = m.id) AS has_resend, m.is_internal, m.created_at`;
       if (q.afterSeq !== undefined) {
         const r = await c.query(
           `SELECT ${cols} FROM messages m LEFT JOIN users u ON u.id = m.sender_user_id

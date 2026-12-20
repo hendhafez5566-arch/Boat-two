@@ -191,6 +191,43 @@ if (process.argv[2] === 'webhook') {
     assert.equal((await flowMessage('Fixture resumed')).status, 'queued');
     console.log('PASS atomic flow checkpoint and outbound write, window expiry, and resume in a fresh process');
 
+    const actor = randomUUID();
+    await admin.query('INSERT INTO users (id, email, full_name) VALUES ($1, $2, $3)', [actor, actor + '@example.invalid', 'Fixture agent']);
+    const resendKey = randomUUID();
+    const resent = await messaging.resendUncertain(tenantId, conversation, item.id, actor, resendKey);
+    assert.equal((await messaging.resendUncertain(tenantId, conversation, item.id, actor, resendKey)).id, resent.id);
+    await assert.rejects(messaging.resendUncertain(tenantId, conversation, item.id, actor, randomUUID()), /already resent/);
+    const audit = await admin.query('SELECT resend_of, sender_user_id FROM messages WHERE id = $1', [resent.id]);
+    assert.deepEqual(audit.rows[0], { resend_of: item.id, sender_user_id: actor });
+
+    const exhausted = await messaging.sendOutbound({ ...msg, idempotencyKey: randomUUID(), content: { text: 'Exhausted fixture' } });
+    await admin.query("UPDATE messages SET status = 'failed', dispatch_exhausted = true WHERE id = $1", [exhausted.id]);
+    assert.equal((await messaging.resendUncertain(tenantId, conversation, exhausted.id, actor, randomUUID())).status, 'queued');
+    console.log('PASS confirmed resend is audited, deduplicated and available for exhausted retries');
+
+    await admin.query("UPDATE channels SET status = 'disabled' WHERE id = $1", [channel]);
+    const disabled = await db.withTenant(tenantId, (client) => messaging.enqueueOutbound(client,
+      { ...msg, idempotencyKey: undefined, content: { text: 'Disabled fixture' } }, true));
+    assert.equal(disabled.error, 'Channel is disabled');
+    await admin.query('DELETE FROM contact_channels WHERE channel_id = $1', [channel]);
+    const missing = await db.withTenant(tenantId, (client) => messaging.enqueueOutbound(client,
+      { ...msg, idempotencyKey: undefined, content: { text: 'Missing route fixture' } }, true));
+    assert.equal(missing.error, 'Conversation not found');
+    console.log('PASS terminal routing failures persist failed bot messages');
+
+    const webhookKey = randomUUID();
+    await db.query('SELECT public.messaging_accept_webhook($1, $2, $3)', ['whatsapp', {
+      channelType: 'whatsapp', externalChannelId: phone, externalMessageId: webhookKey, kind: 'message',
+      content: { text: 'Dead letter fixture' },
+    }, webhookKey]);
+    await admin.query("UPDATE webhook_inbox SET attempts = 8, lease_until = now() - interval '1 minute' WHERE event_key = $1", [webhookKey]);
+    await db.query('SELECT public.messaging_reap_webhook_leases()');
+    const ownDeadLetters = await db.withTenant(tenantId, (client) => client.query('SELECT * FROM public.messaging_dead_letters()'));
+    assert.ok(ownDeadLetters.rows.some((row) => row.external_id === webhookKey));
+    const otherDeadLetters = await db.withTenant(randomUUID(), (client) => client.query('SELECT * FROM public.messaging_dead_letters()'));
+    assert.equal(otherDeadLetters.rowCount, 0);
+    console.log('PASS webhook dead letters are visible only to their tenant');
+
     const first = new RedisService();
     const second = new RedisService();
     await Promise.all([first.onModuleInit(), second.onModuleInit()]);
