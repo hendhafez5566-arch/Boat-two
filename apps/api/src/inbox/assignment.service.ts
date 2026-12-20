@@ -1,3 +1,4 @@
+import { recordAudit } from '../workspace/audit.service';
 import { Injectable } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DatabaseService } from '../database/database.service';
@@ -17,16 +18,17 @@ export class AssignmentService {
     });
   }
 
-  async saveSettings(tenantId: string, s: { auto_assign?: boolean; max_open_per_agent?: number }) {
+  async saveSettings(tenantId: string, s: { auto_assign?: boolean; max_open_per_agent?: number }, actor: string | null = null) {
     const cur = await this.getSettings(tenantId);
     const m = { ...cur, ...s };
-    await this.db.withTenant(tenantId, (c) =>
-      c.query(
-        `INSERT INTO inbox_settings (tenant_id, auto_assign, max_open_per_agent, updated_at) VALUES ($1, $2, $3, now())
-         ON CONFLICT (tenant_id) DO UPDATE SET auto_assign = $2, max_open_per_agent = $3, updated_at = now()`,
-        [tenantId, m.auto_assign, m.max_open_per_agent],
-      ),
-    );
+    await this.db.withTenant(tenantId, async (c) => {
+      await c.query(
+        `INSERT INTO inbox_settings (tenant_id, auto_assign, max_open_per_agent, updated_at, updated_by) VALUES ($1, $2, $3, now(), $4)
+         ON CONFLICT (tenant_id) DO UPDATE SET auto_assign = $2, max_open_per_agent = $3, updated_at = now(), updated_by = $4`,
+        [tenantId, m.auto_assign, m.max_open_per_agent, actor],
+      );
+      await recordAudit(c, actor, 'inbox.settings_changed', 'inbox_settings', tenantId);
+    });
     return m;
   }
 

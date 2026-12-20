@@ -22,12 +22,13 @@ function ProviderMedia({ conversationId, messageId, kind }: { conversationId: st
 const TICKS: Record<string, string> = { queued: '⏳', sent: '✓', delivered: '✓✓', read: '✓✓' };
 
 export function eventText(c: any, name: (id?: string) => string): string {
+  const actor = typeof c?.actorLabel === 'string' ? c.actorLabel : name(c?.by);
   switch (c?.event) {
-    case 'assigned': return c.auto ? `عُيّنت تلقائياً إلى ${name(c.userId)}` : `عيّن ${name(c.by)} المحادثة إلى ${name(c.userId)}`;
-    case 'unassigned': return `ألغى ${name(c.by)} التعيين`;
-    case 'status': return `${name(c.by)} غيّر الحالة إلى ${({ open: 'مفتوحة', pending: 'معلّقة', closed: 'مغلقة' } as any)[c.status] ?? c.status}`;
-    case 'taken_over': return `استلم ${name(c.by)} المحادثة`;
-    case 'returned_to_bot': return `أُعيدت المحادثة إلى البوت${c.by ? ` بواسطة ${name(c.by)}` : ''}`;
+    case 'assigned': return c.auto ? `عُيّنت تلقائياً إلى ${name(c.userId)}` : `عيّن ${actor} المحادثة إلى ${name(c.userId)}`;
+    case 'unassigned': return `ألغى ${actor} التعيين`;
+    case 'status': return `${actor} غيّر الحالة إلى ${({ open: 'مفتوحة', pending: 'معلّقة', closed: 'مغلقة' } as any)[c.status] ?? c.status}`;
+    case 'taken_over': return `استلم ${actor} المحادثة`;
+    case 'returned_to_bot': return `أُعيدت المحادثة إلى البوت${c.by ? ` بواسطة ${actor}` : ''}`;
     case 'handoff': return 'حوّل البوت المحادثة إلى موظف';
     default: return String(c?.event ?? '');
   }

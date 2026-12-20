@@ -80,7 +80,7 @@ export class InboxController {
 
   // ---------------------------------------------------------------- list / counts / detail
 
-  @Get('conversations')
+  @Roles('owner', 'admin', 'agent') @Get('conversations')
   list(@Req() req: AuthedRequest, @Query() query: unknown) {
     const q = parse(listQuery, query);
     const assigneeMode = !q.assignee ? null : q.assignee === 'unassigned' ? 'unassigned' : 'user';
@@ -113,7 +113,7 @@ export class InboxController {
     });
   }
 
-  @Get('conversations/counts')
+  @Roles('owner', 'admin', 'agent') @Get('conversations/counts')
   counts(@Req() req: AuthedRequest) {
     return this.db.withTenant(req.user.tenantId, async (c) => {
       const r = await c.query(
@@ -132,7 +132,7 @@ export class InboxController {
     });
   }
 
-  @Get('conversations/:id')
+  @Roles('owner', 'admin', 'agent') @Get('conversations/:id')
   detail(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     return this.db.withTenant(req.user.tenantId, async (c) => {
       const r = (
@@ -161,7 +161,7 @@ export class InboxController {
 
   // ---------------------------------------------------------------- messages
 
-  @Get('inbox/dead-letters')
+  @Roles('owner', 'admin', 'agent') @Get('inbox/dead-letters')
   async deadLetters(@Req() req: AuthedRequest) {
     return this.db.withTenant(req.user.tenantId, async (client) => {
       const { rows } = await client.query('SELECT * FROM public.messaging_dead_letters()');
@@ -169,17 +169,28 @@ export class InboxController {
     });
   }
 
-  @Get('conversations/:id/messages')
+  @Roles('owner', 'admin', 'agent') @Get('conversations/:id/messages')
   messages(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Query() query: unknown) {
     const q = parse(messagesQuery, query);
     return this.db.withTenant(req.user.tenantId, async (c) => {
       await this.requireVisibleConversation(c, id);
-      const cols = `m.id, m.seq, m.direction, m.sender_type, m.sender_user_id, u.full_name AS sender_name, m.type,
-                    m.content, m.status, m.error, m.delivery_uncertain, m.dispatch_exhausted, m.resend_of,
+      const cols = `m.id, m.seq, m.direction, m.sender_type, m.sender_user_id, CASE WHEN u.id IS NOT NULL THEN
+          COALESCE(u.full_name, u.email) || CASE WHEN sender_membership.user_id IS NULL THEN ' (removed)' ELSE '' END
+        END AS sender_name, m.type,
+                    CASE WHEN m.type = 'event' AND actor.id IS NOT NULL THEN m.content || jsonb_build_object(
+          'actorLabel', COALESCE(removal.metadata->>'label', actor.full_name, actor.email) ||
+          CASE WHEN actor_membership.user_id IS NULL THEN ' (removed)' ELSE '' END
+        ) ELSE m.content END AS content, m.status, m.error, m.delivery_uncertain, m.dispatch_exhausted, m.resend_of,
                     EXISTS (SELECT 1 FROM messages child WHERE child.resend_of = m.id) AS has_resend, m.is_internal, m.created_at`;
       if (q.afterSeq !== undefined) {
         const r = await c.query(
           `SELECT ${cols} FROM messages m LEFT JOIN users u ON u.id = m.sender_user_id
+           LEFT JOIN memberships sender_membership ON sender_membership.user_id = u.id
+           LEFT JOIN users actor ON m.type = 'event' AND actor.id::text = m.content->>'by'
+           LEFT JOIN memberships actor_membership ON actor_membership.user_id = actor.id
+           LEFT JOIN LATERAL (SELECT metadata FROM audit_events WHERE action = 'member.removed'
+             AND target_id = actor.id::text ORDER BY created_at DESC, id DESC LIMIT 1) removal ON true
+
            WHERE m.conversation_id = $1 AND m.seq > $2 ORDER BY m.seq LIMIT $3`,
           [id, q.afterSeq, q.limit],
         );
@@ -187,6 +198,12 @@ export class InboxController {
       }
       const r = await c.query(
         `SELECT ${cols} FROM messages m LEFT JOIN users u ON u.id = m.sender_user_id
+           LEFT JOIN memberships sender_membership ON sender_membership.user_id = u.id
+           LEFT JOIN users actor ON m.type = 'event' AND actor.id::text = m.content->>'by'
+           LEFT JOIN memberships actor_membership ON actor_membership.user_id = actor.id
+           LEFT JOIN LATERAL (SELECT metadata FROM audit_events WHERE action = 'member.removed'
+             AND target_id = actor.id::text ORDER BY created_at DESC, id DESC LIMIT 1) removal ON true
+
          WHERE m.conversation_id = $1 AND ($2::bigint IS NULL OR m.seq < $2) ORDER BY m.seq DESC LIMIT $3`,
         [id, q.beforeSeq ?? null, q.limit + 1],
       );
@@ -195,14 +212,14 @@ export class InboxController {
     });
   }
 
-  @Post('conversations/:id/messages/:messageId/resend')
+  @Roles('owner', 'admin', 'agent') @Post('conversations/:id/messages/:messageId/resend')
   resend(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string,
     @Param('messageId', ParseUUIDPipe) messageId: string, @Body() body: unknown) {
     const { key } = parse(z.object({ key: z.string().uuid(), confirmed: z.literal(true) }), body);
     return this.messaging.resendUncertain(req.user.tenantId, id, messageId, req.user.userId, key);
   }
 
-  @Post('conversations/:id/messages')
+  @Roles('owner', 'admin', 'agent') @Post('conversations/:id/messages')
   async send(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown,
     @Headers('idempotency-key') key?: string) {
     const content = parse(contentSchema, body);
@@ -230,7 +247,7 @@ export class InboxController {
     return result;
   }
 
-  @Post('conversations/:id/notes')
+  @Roles('owner', 'admin', 'agent') @Post('conversations/:id/notes')
   async note(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const { text } = parse(noteSchema, body);
     const msg = await this.db.withTenant(req.user.tenantId, async (c) => {
@@ -255,7 +272,7 @@ export class InboxController {
     return { id: msg.id, seq: Number(msg.seq) };
   }
 
-  @Post('conversations/:id/read')
+  @Roles('owner', 'admin', 'agent') @Post('conversations/:id/read')
   async read(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     await this.db.withTenant(req.user.tenantId, async (c) => {
       await this.requireVisibleConversation(c, id);
@@ -267,7 +284,7 @@ export class InboxController {
 
   // ---------------------------------------------------------------- state changes
 
-  @Patch('conversations/:id')
+  @Roles('owner', 'admin', 'agent') @Patch('conversations/:id')
   async update(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string, @Body() body: unknown) {
     const p = parse(patchSchema, body);
     const out = await this.db.withTenant(req.user.tenantId, async (c) => {
@@ -299,7 +316,7 @@ export class InboxController {
     return out;
   }
 
-  @Post('conversations/:id/takeover')
+  @Roles('owner', 'admin', 'agent') @Post('conversations/:id/takeover')
   async takeover(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     const out = await this.db.withTenant(req.user.tenantId, async (c) => {
       await this.requireVisibleConversation(c, id);
@@ -316,7 +333,7 @@ export class InboxController {
     return out;
   }
 
-  @Post('conversations/:id/release')
+  @Roles('owner', 'admin', 'agent') @Post('conversations/:id/release')
   async release(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     const out = await this.db.withTenant(req.user.tenantId, async (c) => {
       await this.requireVisibleConversation(c, id);
@@ -333,7 +350,7 @@ export class InboxController {
     return out;
   }
 
-  @Post('conversations/:id/auto-assign')
+  @Roles('owner', 'admin', 'agent') @Post('conversations/:id/auto-assign')
   async autoAssign(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     await this.db.withTenant(req.user.tenantId, (c) => this.requireVisibleConversation(c, id));
     const agent = await this.assignment.autoAssignIfEnabled(req.user.tenantId, id, true);
@@ -343,7 +360,7 @@ export class InboxController {
 
   // ---------------------------------------------------------------- inbound media (WhatsApp keeps media on Meta servers)
 
-  @Get('conversations/:id/messages/:messageId/media')
+  @Roles('owner', 'admin', 'agent') @Get('conversations/:id/messages/:messageId/media')
   async media(
     @Req() req: AuthedRequest,
     @Param('id', ParseUUIDPipe) id: string,
@@ -385,14 +402,14 @@ export class InboxController {
 
   // ---------------------------------------------------------------- availability & settings
 
-  @Patch('team/me/availability')
+  @Roles('owner', 'admin', 'agent') @Patch('team/me/availability')
   async availability(@Req() req: AuthedRequest, @Body() body: unknown) {
     const { available } = parse(availabilitySchema, body);
     await this.db.withTenant(req.user.tenantId, (c) => c.query('UPDATE memberships SET available = $2 WHERE user_id = $1', [req.user.userId, available]));
     return { available };
   }
 
-  @Get('inbox/settings')
+  @Roles('owner', 'admin', 'agent') @Get('inbox/settings')
   async settings(@Req() req: AuthedRequest) {
     const settings = await this.assignment.getSettings(req.user.tenantId);
     return { ...settings, can_export: req.user.role === 'owner' || req.user.role === 'admin' };
@@ -400,6 +417,6 @@ export class InboxController {
 
   @Roles('owner', 'admin') @Put('inbox/settings')
   saveSettings(@Req() req: AuthedRequest, @Body() body: unknown) {
-    return this.assignment.saveSettings(req.user.tenantId, parse(settingsSchema, body));
+    return this.assignment.saveSettings(req.user.tenantId, parse(settingsSchema, body), req.user.userId);
   }
 }

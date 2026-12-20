@@ -1,3 +1,4 @@
+import { recordAudit } from '../workspace/audit.service';
 import { Controller, Get, Query, Req, Res } from '@nestjs/common';
 import { once } from 'node:events';
 import type { Response } from 'express';
@@ -80,6 +81,7 @@ export class ExportController {
           await write(rows.map(csvRow).join(''));
         }
         await client.query('CLOSE tenant_export');
+        await recordAudit(client, req.user.userId, 'export.downloaded', 'export', name);
       });
       response.end();
     } catch (error) {

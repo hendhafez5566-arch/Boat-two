@@ -1,3 +1,4 @@
+import { recordAudit } from '../workspace/audit.service';
 import { Body, ConflictException, Controller, Delete, Get, NotFoundException, Param, ParseUUIDPipe, Patch, Post, Req } from '@nestjs/common';
 import { z } from 'zod';
 import { Roles } from '../auth/decorators';
@@ -16,7 +17,7 @@ const updateSchema = createSchema.partial();
 export class CannedRepliesController {
   constructor(private readonly db: DatabaseService) {}
 
-  @Get()
+  @Roles('owner', 'admin', 'agent') @Get()
   list(@Req() req: AuthedRequest) {
     return this.db.withTenant(req.user.tenantId, async (c) => (await c.query('SELECT id, shortcut, title, content FROM canned_replies ORDER BY shortcut')).rows);
   }
@@ -25,14 +26,14 @@ export class CannedRepliesController {
   async create(@Req() req: AuthedRequest, @Body() body: unknown) {
     const b = parse(createSchema, body);
     try {
-      return await this.db.withTenant(req.user.tenantId, async (c) =>
-        (
-          await c.query(
+      return await this.db.withTenant(req.user.tenantId, async (c) => {
+        const created = (await c.query(
             'INSERT INTO canned_replies (tenant_id, shortcut, title, content, created_by) VALUES ($1, $2, $3, $4, $5) RETURNING id, shortcut, title, content',
             [req.user.tenantId, b.shortcut.toLowerCase(), b.title, b.content, req.user.userId],
-          )
-        ).rows[0],
-      );
+          )).rows[0];
+        await recordAudit(c, req.user.userId, 'canned_reply.created', 'canned_reply', created.id);
+        return created;
+      });
     } catch (e) {
       if ((e as { code?: string }).code === '23505') throw new ConflictException('Shortcut already exists');
       throw e;
@@ -50,6 +51,7 @@ export class CannedRepliesController {
           [id, b.shortcut?.toLowerCase() ?? null, b.title ?? null, b.content ?? null],
         );
         if (!r.rows[0]) throw new NotFoundException('Reply not found');
+        await recordAudit(c, req.user.userId, 'canned_reply.updated', 'canned_reply', id);
         return r.rows[0];
       });
     } catch (e) {
@@ -63,6 +65,7 @@ export class CannedRepliesController {
     return this.db.withTenant(req.user.tenantId, async (c) => {
       const r = await c.query('DELETE FROM canned_replies WHERE id = $1', [id]);
       if (!r.rowCount) throw new NotFoundException('Reply not found');
+      await recordAudit(c, req.user.userId, 'canned_reply.deleted', 'canned_reply', id);
       return { removed: true };
     });
   }

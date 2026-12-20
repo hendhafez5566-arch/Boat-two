@@ -1,3 +1,4 @@
+import { recordAudit } from '../workspace/audit.service';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
 import { AiService } from '../ai/ai.service';
@@ -117,14 +118,16 @@ export class FlowsService {
         )
       ).rows[0];
       await c.query("UPDATE flows SET status = 'published', published_version_id = $2, updated_at = now() WHERE id = $1", [id, v.id]);
+      await recordAudit(c, userId, 'flow.published', 'flow', id);
       return { published: true, version: v.version, warnings };
     });
   }
 
-  unpublish(tenantId: string, id: string) {
+  unpublish(tenantId: string, id: string, actor: string | null = null) {
     return this.db.withTenant(tenantId, async (c) => {
       const r = await c.query("UPDATE flows SET status = 'draft', published_version_id = NULL, updated_at = now() WHERE id = $1", [id]);
       if (!r.rowCount) throw new NotFoundException('Flow not found');
+      await recordAudit(c, actor, 'flow.unpublished', 'flow', id);
       return { published: false };
     });
   }

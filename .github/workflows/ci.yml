@@ -28,6 +28,7 @@ jobs:
       - run: npx --no-install eslint apps/api/assets/widget.js --max-warnings=0
       - run: pnpm --filter api build
       - run: node scripts/auth-transaction-smoke.mjs
+      - run: node scripts/phase6-role-matrix.mjs
       - run: pnpm --filter web build
       - run: pnpm --filter api test
       - run: pnpm test
@@ -185,6 +186,11 @@ jobs:
             cat /tmp/boat-dev-smoke.log
             exit 1
           fi
+      - name: Verify team accounts and tenant isolation
+        env:
+          DATABASE_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432/chatbot
+          DATABASE_URL: postgres://app_user:app_pass@127.0.0.1:5432/chatbot
+        run: timeout 45s node scripts/phase6-team-smoke.mjs
       - name: Verify durable messaging recovery and Redis coordination
         env:
           DATABASE_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432/chatbot
