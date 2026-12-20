@@ -19,6 +19,9 @@ import { WorkspaceModule } from './workspace/workspace.module';
     LoggerModule.forRoot({
       pinoHttp: {
         level: process.env.NODE_ENV === 'production' ? 'info' : 'debug',
+        serializers: {
+          req: (req: { url?: string }) => ({ ...req, url: req.url?.replace(/\/auth\/invitation\/[^?]+/i, '/auth/invitation/[redacted]') }),
+        },
         redact: [
           'req.headers.authorization',
           'req.headers["x-visitor-token"]',

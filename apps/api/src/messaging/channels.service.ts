@@ -1,3 +1,4 @@
+import { recordAudit } from '../workspace/audit.service';
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
@@ -86,7 +87,7 @@ export class ChannelsService {
     });
   }
 
-  async create(tenantId: string, input: CreateChannelInput) {
+  async create(tenantId: string, input: CreateChannelInput, actor: string | null = null) {
     let externalId: string;
     let credentialsEnc: string | null = null;
     let settings: Record<string, unknown> = {};
@@ -115,10 +116,11 @@ export class ChannelsService {
         const count = (await c.query('SELECT count(*)::int AS n FROM channels WHERE deleted_at IS NULL')).rows[0].n;
         await this.plans.assertWithinLimit(c, 'channels', count);
         const r = await c.query(
-          `INSERT INTO channels (tenant_id, type, name, external_id, credentials_enc, settings)
-           VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${PUBLIC_COLS}`,
-          [tenantId, input.type, input.name, externalId, credentialsEnc, JSON.stringify(settings)],
+          `INSERT INTO channels (tenant_id, type, name, external_id, credentials_enc, settings, created_by, updated_by)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $7) RETURNING ${PUBLIC_COLS}`,
+          [tenantId, input.type, input.name, externalId, credentialsEnc, JSON.stringify(settings), actor],
         );
+        await recordAudit(c, actor, 'channel.created', 'channel', r.rows[0].id);
         return this.view(r.rows[0]);
       });
     } catch (e) {
@@ -129,29 +131,31 @@ export class ChannelsService {
     }
   }
 
-  update(tenantId: string, id: string, input: z.infer<typeof updateChannelSchema>) {
+  update(tenantId: string, id: string, input: z.infer<typeof updateChannelSchema>, actor: string | null = null) {
     return this.db.withTenant(tenantId, async (c) => {
       const cur = (await c.query('SELECT settings FROM channels WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
       if (!cur) throw new NotFoundException('Channel not found');
       const settings = input.settings ? { ...cur.settings, ...input.settings } : cur.settings;
       const r = await c.query(
-        `UPDATE channels SET name = COALESCE($2, name), status = COALESCE($3, status), settings = $4
+        `UPDATE channels SET name = COALESCE($2, name), status = COALESCE($3, status), settings = $4, updated_by = $5
          WHERE id = $1 RETURNING ${PUBLIC_COLS}`,
-        [id, input.name ?? null, input.status ?? null, JSON.stringify(settings)],
+        [id, input.name ?? null, input.status ?? null, JSON.stringify(settings), actor],
       );
+      await recordAudit(c, actor, 'channel.updated', 'channel', id);
       return this.view(r.rows[0]);
     });
   }
 
-  remove(tenantId: string, id: string) {
+  remove(tenantId: string, id: string, actor: string | null = null) {
     return this.db.withTenant(tenantId, async (c) => {
-      const r = await c.query("UPDATE channels SET deleted_at = now(), status = 'disabled' WHERE id = $1 AND deleted_at IS NULL", [id]);
+      const r = await c.query("UPDATE channels SET deleted_at = now(), status = 'disabled', updated_by = $2 WHERE id = $1 AND deleted_at IS NULL", [id, actor]);
       if (!r.rowCount) throw new NotFoundException('Channel not found');
+      await recordAudit(c, actor, 'channel.deleted', 'channel', id);
       return { removed: true };
     });
   }
 
-  purge(tenantId: string, id: string) {
+  purge(tenantId: string, id: string, actor: string | null = null) {
     return this.db.withTenant(tenantId, async (c) => {
       const channel = await c.query<{ deleted_at: Date | null }>(
         'SELECT deleted_at FROM channels WHERE id = $1 FOR UPDATE',
@@ -160,6 +164,7 @@ export class ChannelsService {
       if (!channel.rows[0]) throw new NotFoundException('Channel not found');
       if (!channel.rows[0].deleted_at) throw new ConflictException('Delete the channel before purging it');
       await c.query('DELETE FROM channels WHERE id = $1 AND deleted_at IS NOT NULL', [id]);
+      await recordAudit(c, actor, 'channel.purged', 'channel', id);
       return { removed: true };
     });
   }

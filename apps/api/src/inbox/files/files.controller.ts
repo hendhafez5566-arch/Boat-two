@@ -1,3 +1,4 @@
+import { Roles } from '../../auth/decorators';
 import { BadRequestException, Controller, Get, NotFoundException, Param, Post, Req, Res, UploadedFile, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
@@ -17,7 +18,7 @@ export class FilesController {
   constructor(private readonly db: DatabaseService) {}
 
   /** رفع مرفق للإرسال في محادثة. الرابط العام ضروري لأن واتساب/ماسنجر يجلبان الملف بأنفسهما */
-  @Post('uploads')
+  @Roles('owner', 'admin', 'agent') @Post('uploads')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 10 * 1024 * 1024, files: 1 } }))
   async upload(@Req() req: AuthedRequest, @UploadedFile() file: { originalname: string; mimetype: string; buffer: Buffer; size: number } | undefined) {
     if (!file) throw new BadRequestException('file is required');

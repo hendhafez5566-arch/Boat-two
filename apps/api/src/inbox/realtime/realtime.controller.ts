@@ -1,3 +1,4 @@
+import { Roles } from '../../auth/decorators';
 import { Controller, HttpException, MessageEvent, Post, Query, Req, Sse, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { interval, map, merge, Observable } from 'rxjs';
@@ -15,7 +16,7 @@ export class RealtimeController {
   ) {}
 
   /** EventSource لا يرسل Authorization header، فنصدر تذكرة قصيرة العمر (60 ثانية) تُستخدم مرة عند الاتصال */
-  @Post('ticket')
+  @Roles('owner', 'admin', 'agent') @Post('ticket')
   async ticket(@Req() req: AuthedRequest) {
     const ticket = await this.jwt.signAsync(
       { sub: req.user.userId, tid: req.user.tenantId, role: req.user.role, purpose: 'sse' },

@@ -37,6 +37,7 @@ export default function Dashboard() {
         الموظفين: {ws.usage.agents} / {ws.plan.limits.agents === -1 ? 'غير محدود' : ws.plan.limits.agents}
       </p>
       <a href="/dashboard/inbox" className="mt-4 block font-semibold underline">صندوق الوارد</a>
+      <a href="/dashboard/team" className="mt-2 block underline">الفريق</a>
       <a href="/dashboard/channels" className="mt-2 block underline">إدارة القنوات</a>
       <a href="/dashboard/flows" className="mt-2 block underline">السيناريوهات (Flows)</a>
       <a href="/dashboard/ai" className="mt-2 block underline">الذكاء الاصطناعي</a>

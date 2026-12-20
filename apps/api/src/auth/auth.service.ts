@@ -1,3 +1,4 @@
+import { recordAudit } from '../workspace/audit.service';
 import {
   BadRequestException,
   ConflictException,
@@ -188,47 +189,59 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
     return { user: r.rows[0], workspaces: await this.workspaces(userId) };
   }
 
-  async acceptInvitation(input: { token: string; password: string; fullName: string }) {
-    const found = await this.db.query<{
-      id: string;
-      tenant_id: string;
-      email: string;
-      role: Role;
-      expires_at: Date;
-      accepted_at: Date | null;
-    }>('SELECT * FROM auth_find_invitation($1)', [sha256(input.token)]);
-    const inv = found.rows[0];
-    if (!inv || inv.accepted_at || inv.expires_at < new Date()) {
-      throw new BadRequestException('Invitation is invalid or expired');
-    }
-
-    const existing = await this.db.query<{ id: string; password_hash: string | null }>(
-      'SELECT id, password_hash FROM users WHERE email = $1',
-      [inv.email.toLowerCase()],
+  private async findInvitation(token: string) {
+    if (!/^[a-f0-9]{64}$/.test(token)) throw new BadRequestException('Invitation is invalid or expired');
+    const result = await this.db.query<{ id: string; tenant_id: string; email: string; role: Role; expires_at: Date }>(
+      'SELECT * FROM auth_find_invitation($1)', [sha256(token)],
     );
-    let userId: string;
-    if (existing.rows[0]) {
-      if (!(await verifyPassword(input.password, existing.rows[0].password_hash))) {
-        throw new UnauthorizedException('Account exists: enter your current password');
-      }
-      userId = existing.rows[0].id;
-    } else {
-      userId = randomUUID();
-      await this.db.query(
-        'INSERT INTO users (id, email, password_hash, full_name) VALUES ($1, $2, $3, $4)',
-        [userId, inv.email.toLowerCase(), await hashPassword(input.password), input.fullName],
-      );
-    }
+    const invitation = result.rows[0];
+    if (!invitation) throw new BadRequestException('Invitation is invalid or expired');
+    return invitation;
+  }
 
-    await this.db.withTenant(inv.tenant_id, async (c) => {
-      await c.query(
-        `INSERT INTO memberships (tenant_id, user_id, role) VALUES ($1, $2, $3)
-         ON CONFLICT (tenant_id, user_id) DO NOTHING`,
+  async invitation(token: string) {
+    const inv = await this.findInvitation(token);
+    return this.db.withTenant(inv.tenant_id, async (client) => {
+      const { rows: [row] } = await client.query<{ name: string }>(`
+        SELECT t.name FROM tenants t JOIN invitations i ON i.tenant_id = t.id WHERE i.id = $1
+          AND i.accepted_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > now()
+      `, [inv.id]);
+      if (!row) throw new BadRequestException('Invitation is invalid or expired');
+      return { email: inv.email, workspaceName: row.name, role: inv.role, expiresAt: inv.expires_at };
+    });
+  }
+
+  async acceptInvitation(input: { token: string; password: string; fullName: string }) {
+    const inv = await this.findInvitation(input.token);
+    const { rows: [existing] } = await this.db.query<{ id: string; password_hash: string | null }>(
+      'SELECT id, password_hash FROM users WHERE email = $1', [inv.email.toLowerCase()],
+    );
+    if (existing && !(await verifyPassword(input.password, existing.password_hash))) {
+      throw new UnauthorizedException('Account exists: enter your current password');
+    }
+    const userId = existing?.id ?? randomUUID();
+    const passwordHash = existing ? null : await hashPassword(input.password);
+    await this.db.withTenant(inv.tenant_id, async (client) => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext('workspace-seats'), hashtext($1))", [inv.tenant_id]);
+      const claimed = await client.query(`
+        UPDATE invitations SET accepted_at = now() WHERE id = $1
+          AND accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now()
+      `, [inv.id]);
+      if (!claimed.rowCount) throw new BadRequestException('Invitation is invalid or expired');
+      if (!existing) {
+        const created = await client.query(
+          'INSERT INTO users (id, email, password_hash, full_name) VALUES ($1, $2, $3, $4) ON CONFLICT (email) DO NOTHING',
+          [userId, inv.email.toLowerCase(), passwordHash, input.fullName],
+        );
+        if (!created.rowCount) throw new UnauthorizedException('Account exists: enter your current password');
+      }
+      const membership = await client.query(
+        'INSERT INTO memberships (tenant_id, user_id, role) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
         [inv.tenant_id, userId, inv.role],
       );
-      await c.query('UPDATE invitations SET accepted_at = now() WHERE id = $1', [inv.id]);
+      if (!membership.rowCount) throw new BadRequestException('Invitation is invalid or expired');
+      await recordAudit(client, userId, 'invitation.accepted', 'invitation', inv.id);
     });
-
     const tokens = await this.issueTokens(userId, inv.tenant_id, inv.role);
     return { ...tokens, tenantId: inv.tenant_id, role: inv.role };
   }

@@ -10,12 +10,12 @@ import { FlowGraph } from './engine';
 export class FlowsController {
   constructor(private readonly flows: FlowsService) {}
 
-  @Get()
+  @Roles('owner', 'admin', 'agent') @Get()
   list(@Req() req: AuthedRequest) {
     return this.flows.list(req.user.tenantId);
   }
 
-  @Get(':id')
+  @Roles('owner', 'admin', 'agent') @Get(':id')
   get(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     return this.flows.get(req.user.tenantId, id);
   }
@@ -31,7 +31,7 @@ export class FlowsController {
   }
 
   /** تحقق من رسم بياني (بدون حفظ) لعرض الأخطاء في المحرر */
-  @Post('validate')
+  @Roles('owner', 'admin', 'agent') @Post('validate')
   validate(@Body() body: unknown) {
     return this.flows.validate(parse(graphSchema, body) as unknown as FlowGraph);
   }
@@ -43,7 +43,7 @@ export class FlowsController {
 
   @Roles('owner', 'admin') @Post(':id/unpublish')
   unpublish(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
-    return this.flows.unpublish(req.user.tenantId, id);
+    return this.flows.unpublish(req.user.tenantId, id, req.user.userId);
   }
 
   @Roles('owner', 'admin') @Post(':id/duplicate')

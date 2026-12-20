@@ -1,5 +1,6 @@
+import { Roles } from '../auth/decorators';
 import type { Response } from 'express';
-import { Body, Controller, Get, HttpCode, Post, Req, Res, HttpException, UnauthorizedException } from '@nestjs/common';
+import { Body, Controller, Get, Header, HttpCode, Param, Post, Req, Res, HttpException, UnauthorizedException } from '@nestjs/common';
 import { z } from 'zod';
 import { AuthedRequest } from '../common/types';
 import { parse } from '../common/zod';
@@ -61,17 +62,22 @@ export class AuthController {
     await this.auth.logout(parse(refreshSchema, body).refreshToken);
   }
 
+  @Public() @Get('invitation/:token') @Header('Cache-Control', 'no-store')
+  invitation(@Param('token') token: string) {
+    return this.auth.invitation(token);
+  }
+
   @Public() @Post('accept-invitation')
   accept(@Body() body: unknown) {
     return this.auth.acceptInvitation(parse(acceptSchema, body));
   }
 
-  @Post('switch-tenant') @HttpCode(200)
+  @Roles('owner', 'admin', 'agent') @Post('switch-tenant') @HttpCode(200)
   switchTenant(@Req() req: AuthedRequest, @Body() body: unknown) {
     return this.auth.switchTenant(req.user.userId, parse(switchSchema, body).tenantId);
   }
 
-  @Get('me')
+  @Roles('owner', 'admin', 'agent') @Get('me')
   me(@Req() req: AuthedRequest) {
     return this.auth.me(req.user.userId);
   }

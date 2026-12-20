@@ -51,19 +51,19 @@ export class AiController {
     return parse(z.string().regex(/^[2-9][0-9]{3}-(0[1-9]|1[0-2])$/), month) + '-01';
   }
 
-  @Get('platform/usage')
+  @Roles('owner', 'admin', 'agent') @Get('platform/usage')
   platformUsage(@Req() req: AuthedRequest, @Query('month') month: string, @Query('after') after?: string) {
     this.requirePlatformAdmin(req);
     return this.ai.platformUsage(this.usagePeriod(month), parse(z.string().uuid().optional(), after));
   }
 
-  @Get('platform/usage/:tenantId/audit')
+  @Roles('owner', 'admin', 'agent') @Get('platform/usage/:tenantId/audit')
   platformAudit(@Req() req: AuthedRequest, @Param('tenantId', ParseUUIDPipe) tenantId: string, @Query('month') month: string) {
     this.requirePlatformAdmin(req);
     return this.ai.platformUsageAudit(tenantId, this.usagePeriod(month));
   }
 
-  @Put('platform/usage/:tenantId')
+  @Roles('owner', 'admin') @Put('platform/usage/:tenantId')
   platformCorrection(@Req() req: AuthedRequest, @Param('tenantId', ParseUUIDPipe) tenantId: string,
     @Query('month') month: string, @Body() body: unknown) {
     if (!env.PLATFORM_AI_CORRECTOR_IDS.includes(req.user.userId)) throw new ForbiddenException();
@@ -75,30 +75,30 @@ export class AiController {
     }), body));
   }
 
-  @Post('platform/usage/:tenantId/unblock')
+  @Roles('owner', 'admin') @Post('platform/usage/:tenantId/unblock')
   platformUnblock(@Req() req: AuthedRequest, @Param('tenantId', ParseUUIDPipe) tenantId: string, @Body() body: unknown) {
     if (!env.PLATFORM_AI_CORRECTOR_IDS.includes(req.user.userId)) throw new ForbiddenException();
     const { reason } = parse(z.object({ reason: z.string().trim().min(1).max(500) }), body);
     return this.ai.unblockPlatformUsage(tenantId, req.user.userId, reason);
   }
 
-  @Get('status')
+  @Roles('owner', 'admin', 'agent') @Get('status')
   status(@Req() req: AuthedRequest) {
     return { llmConfigured: this.ai.configured, embeddingsConfigured: this.knowledge.configured, platformUsageAdmin: env.PLATFORM_AI_ADMIN_IDS.includes(req.user.userId),
       platformUsageCorrector: env.PLATFORM_AI_CORRECTOR_IDS.includes(req.user.userId) };
   }
 
-  @Get('settings')
+  @Roles('owner', 'admin', 'agent') @Get('settings')
   settings(@Req() req: AuthedRequest) {
     return this.ai.getSettings(req.user.tenantId);
   }
 
   @Roles('owner', 'admin') @Put('settings')
   save(@Req() req: AuthedRequest, @Body() body: unknown) {
-    return this.ai.saveSettings(req.user.tenantId, parse(settingsSchema, body));
+    return this.ai.saveSettings(req.user.tenantId, parse(settingsSchema, body), req.user.userId);
   }
 
-  @Get('usage')
+  @Roles('owner', 'admin', 'agent') @Get('usage')
   async usage(@Req() req: AuthedRequest) {
     return { ...await this.ai.usage(req.user.tenantId), canEditQuota: req.user.role === 'owner' };
   }
@@ -109,7 +109,7 @@ export class AiController {
       daily: z.number().int().min(1).max(2147483647),
       conversation: z.number().int().min(1).max(2147483647),
     }), body);
-    await this.ai.saveQuota(req.user.tenantId, daily, conversation);
+    await this.ai.saveQuota(req.user.tenantId, daily, conversation, req.user.userId);
     return this.usage(req);
   }
 
@@ -131,7 +131,7 @@ export class AiController {
 
   // ---------------------------------------------------------------- knowledge
 
-  @Get('knowledge')
+  @Roles('owner', 'admin', 'agent') @Get('knowledge')
   list(@Req() req: AuthedRequest) {
     return this.knowledge.list(req.user.tenantId);
   }
@@ -153,7 +153,7 @@ export class AiController {
     return this.knowledge.search(req.user.tenantId, parse(askSchema, body).question, 6);
   }
 
-  @Get('knowledge/:id')
+  @Roles('owner', 'admin', 'agent') @Get('knowledge/:id')
   get(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     return this.knowledge.get(req.user.tenantId, id);
   }

@@ -145,3 +145,13 @@ Set `REDIS_URL` for production and point all API replicas at the same private Re
 Use a PostgreSQL superuser or a role with BYPASSRLS and the necessary DDL privileges for migrations. Migration 017 adds message columns separately from the concurrent index builds in 018–020. Flow jobs stop after six failed attempts, and webhook jobs stop after eight. Completed and dead-letter webhook rows are retained for 30 days. Messenger and Instagram do not send a provider receipt correlation key. A confirmed manual resend records the original message ID and the acting user in the new message row.
 
 For installations that recorded the original migration 017, 017a reconciles the old schema before concurrent index migrations. No database reset is needed. Completed webhook events expire after 30 days, with hourly cleanup coordinated across replicas. Tenant-scoped dead letters appear in Inbox. The Inbox also allows a single confirmed resend per failed outbound attempt and records the actor.
+
+### Team accounts and audit log
+
+The team page shows seats from the active plan. A seat is used by each member and each unexpired invitation. The free plan has one seat, occupied by the owner. Invitations expire after seven days and can be revoked from the team page. Copy the link when creating it. Only its hash is stored, so an earlier invitation must be revoked and reissued if its URL was lost.
+
+Owners and admins see the workspace audit log. It records membership and invitation changes, channel changes, settings and quotas, releases, canned replies, flow publication and exports. Removing a member revokes workspace access, clears assignments, and keeps their historical work and attribution.
+
+Migration 024 adds columns and the append-only audit table. Building the partial invitation index briefly locks the invitations table. To roll back the application, revert this PR and redeploy the previous API and Web images. The rollback drill verifies that the previous API boots and can register an owner and read the team on a restored test database with migration 024 applied.
+
+A code rollback leaves the `invitations_pending_email` unique index in place. The previous API can return HTTP 500 when an otherwise eligible invite duplicates an existing pending invitation for the same email. If the previous invitation behavior is required during rollback, remove only the index with `DROP INDEX CONCURRENTLY IF EXISTS public.invitations_pending_email;` outside a transaction. Before rolling forward again, reconcile duplicate pending invitations and recreate the partial unique index from migration 024. A database that already recorded 024 will skip that migration, so recreating the index requires a separate operation.

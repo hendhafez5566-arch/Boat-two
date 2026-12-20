@@ -1,3 +1,4 @@
+import { recordAudit } from '../workspace/audit.service';
 import { BadRequestException, ConflictException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { env } from '../config/env';
 import { DatabaseService } from '../database/database.service';
@@ -109,22 +110,23 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
     });
   }
 
-  async saveSettings(tenantId: string, s: Partial<AiSettings>) {
+  async saveSettings(tenantId: string, s: Partial<AiSettings>, actor: string | null = null) {
     const m = { ...(await this.getSettings(tenantId)), ...s };
-    await this.db.withTenant(tenantId, (c) =>
-      c.query(
+    await this.db.withTenant(tenantId, async (c) => {
+      await c.query(
         `INSERT INTO ai_settings (tenant_id, enabled, auto_reply, business_name, instructions, tone, language, handoff_enabled,
                                   fallback_message, handoff_message, max_history, temperature, updated_at)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12, now())
          ON CONFLICT (tenant_id) DO UPDATE SET enabled=$2, auto_reply=$3, business_name=$4, instructions=$5, tone=$6,
            language=$7, handoff_enabled=$8, fallback_message=$9, handoff_message=$10, max_history=$11, temperature=$12, updated_at=now()`,
         [tenantId, m.enabled, m.auto_reply, m.business_name, m.instructions, m.tone, m.language, m.handoff_enabled, m.fallback_message, m.handoff_message, m.max_history, m.temperature],
-      ),
-    );
+      );
+      await recordAudit(c, actor, 'ai.settings_changed', 'ai_settings', tenantId);
+    });
     return this.getSettings(tenantId);
   }
 
-  async saveQuota(tenantId: string, daily: number, conversation: number) {
+  async saveQuota(tenantId: string, daily: number, conversation: number, actor: string | null = null) {
     await this.db.withTenant(tenantId, async (client) => {
       await client.query("SELECT pg_advisory_xact_lock(hashtext('ai-reply'), hashtext($1))", [tenantId]);
       const plan = await this.plans.getTenantPlan(client);
@@ -137,6 +139,7 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
         VALUES ($1, $2, $3)
         ON CONFLICT (tenant_id) DO UPDATE SET daily_reply_limit=$2, conversation_daily_reply_limit=$3, updated_at=now()
       `, [tenantId, daily, conversation]);
+      await recordAudit(client, actor, 'ai.quota_changed', 'ai_settings', tenantId, { daily, conversation });
     });
   }
 
@@ -245,6 +248,7 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
         INSERT INTO ai_reservation_audit (tenant_id, actor_user_id, reason, reservation_ids)
         VALUES ($1, $2, $3, $4::uuid[]) RETURNING id
       `, [tenantId, actor, reason, rows.map((row) => row.id)]);
+      await recordAudit(client, actor, 'ai.reservations_released', 'ai_reservations', audit.rows[0].id, { count: rows.length });
       return { released: rows.length, auditId: audit.rows[0].id };
     });
   }
