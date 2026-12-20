@@ -101,7 +101,7 @@ export default function Inbox() {
       }
       refreshSoon();
     } else if (e.type === 'message_status') {
-      if (e.conversationId === cur) setMsgs((list) => list.map((x) => (x.id === e.messageId ? { ...x, status: e.status, error: e.error ?? x.error } : x)));
+      if (e.conversationId === cur) setMsgs((list) => list.map((x) => (x.id === e.messageId ? { ...x, status: e.status, error: e.error ?? null, delivery_uncertain: e.deliveryUncertain ?? false } : x)));
     } else if (e.type === 'conversation') {
       refreshSoon();
       if (e.conversationId === cur) {
@@ -126,6 +126,27 @@ export default function Inbox() {
   }
 
   const outboundDraft = useRef<{ payload: string; key: string } | null>(null);
+
+  const resendKeys = useRef(new Map<string, string>());
+  const resending = useRef(new Set<string>());
+  async function resend(messageId: string) {
+    if (!selId || resending.current.has(messageId)) return;
+    if (!window.confirm('التسليم غير مؤكد. إعادة الإرسال ممكن توصل نفس الرسالة للعميل مرتين. تأكيد؟')) return;
+    const key = resendKeys.current.get(messageId) ?? window.crypto.randomUUID();
+    resendKeys.current.set(messageId, key);
+    resending.current.add(messageId);
+    setError('');
+    try {
+      await api(`/conversations/${selId}/messages/${messageId}/resend`, {
+        method: 'POST', body: JSON.stringify({ key, confirmed: true }),
+      });
+      resendKeys.current.delete(messageId);
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'تعذّرت إعادة الإرسال.');
+    } finally {
+      resending.current.delete(messageId);
+    }
+  }
 
   async function send() {
     if (!selId || busy) return;
@@ -230,7 +251,14 @@ export default function Inbox() {
 
               <div className="flex-1 overflow-y-auto p-3">
                 {hasMore && <button onClick={loadOlder} className="mx-auto mb-2 block rounded border bg-white px-3 py-1 text-xs">تحميل رسائل أقدم</button>}
-                {msgs.map((m) => <MessageBubble key={m.id} m={m} conversationId={selId} name={nameOf} />)}
+                {msgs.map((m) => <div key={m.id}>
+                  <MessageBubble m={m} conversationId={selId} name={nameOf} />
+                  {m.delivery_uncertain && <div className="flex flex-wrap items-center gap-2 text-xs text-amber-800">
+                    <span>التسليم غير مؤكد · Delivery uncertain</span>
+                    <button type="button" className="underline" onClick={() => void resend(m.id)}>إعادة الإرسال</button>
+                  </div>}
+                  {m.error && <p className="text-xs text-red-700">{m.error}</p>}
+                </div>)}
                 <div ref={bottom} />
               </div>
 

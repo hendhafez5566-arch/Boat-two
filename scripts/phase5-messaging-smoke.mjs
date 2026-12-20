@@ -20,6 +20,9 @@ const { ChannelsService } = root('../apps/api/dist/messaging/channels.service.js
 const { MessagingService } = root('../apps/api/dist/messaging/messaging.service.js');
 const { MessagingWorker } = root('../apps/api/dist/messaging/messaging.worker.js');
 const { WebhooksController } = root('../apps/api/dist/messaging/webhooks.controller.js');
+const { FlowRuntimeService } = root('../apps/api/dist/flows/flow-runtime.service.js');
+const { providerRejectedBeforeDelivery } = root('../apps/api/dist/messaging/messaging.service.js');
+const { GraphSendError } = root('../apps/api/dist/messaging/adapters/adapter.js');
 const { RedisService } = root('../apps/api/dist/redis/redis.service.js');
 
 const db = new DatabaseService();
@@ -30,10 +33,6 @@ const provider = {
       method: 'POST', headers: { 'idempotency-key': key },
     });
     assert.equal(result.status, 202);
-    if (process.argv[2] === 'outbound') {
-      process.send('accepted');
-      await once(process, 'message');
-    }
     return { externalId: 'fixture-external-id' };
   },
 };
@@ -49,15 +48,23 @@ if (process.argv[2] === 'webhook') {
   const app = await NestFactory.create(FixtureModule, { rawBody: true, logger: false });
   await app.listen(0, '127.0.0.1');
   process.send(await app.getUrl());
+ } else if (process.argv[2] === 'flow') {
+  const runtime = new FlowRuntimeService(db, messaging, new EventEmitter2(),
+    { getSettings: async () => ({ enabled: false }) }, {}, { configured: false });
+  await runtime.drainMessageJobs();
+  await db.onModuleDestroy();
+  process.disconnect();
 } else if (process.argv[2] === 'outbound') {
   await messaging.dispatchOutbound(process.argv[3], process.argv[4]);
   await db.onModuleDestroy();
 } else {
   const admin = new Pool({ connectionString: process.env.DATABASE_ADMIN_URL });
   const keys = [];
-  const http = createServer((request, response) => {
+  let providerAccepted;
+  const accepted = new Promise((resolve) => { providerAccepted = resolve; });
+  const http = createServer((request) => {
     keys.push(request.headers['idempotency-key']);
-    response.writeHead(202).end();
+    providerAccepted('accepted');
   });
   http.listen(0, '127.0.0.1');
   await once(http, 'listening');
@@ -113,7 +120,7 @@ if (process.argv[2] === 'webhook') {
     assert.equal((await messaging.sendOutbound(msg)).id, item.id);
     const sender = launch('outbound', tenantId, item.id);
     children.push(sender);
-    const [sent] = await Promise.race([once(sender, 'message'), once(sender, 'exit')]);
+    const sent = await Promise.race([accepted, once(sender, 'exit')]);
     assert.equal(sent, 'accepted');
     await kill(sender);
     assert.deepEqual(keys, [outboundKey]);
@@ -121,10 +128,66 @@ if (process.argv[2] === 'webhook') {
     await admin.query("UPDATE messages SET dispatch_started_at = now() - interval '121 seconds' WHERE id = $1", [item.id]);
     await worker.drain();
     assert.deepEqual(keys, [outboundKey]);
-    const recovered = (await admin.query('SELECT status, error FROM messages WHERE id = $1', [item.id])).rows[0];
+    const recovered = (await admin.query('SELECT status, error, delivery_uncertain FROM messages WHERE id = $1', [item.id])).rows[0];
     assert.equal(recovered.status, 'failed');
     assert.match(recovered.error, /uncertain/);
+    assert.equal(recovered.delivery_uncertain, true);
     console.log('PASS crash after provider acceptance without duplicate resend');
+
+    for (const code of ['ENOTFOUND', 'EAI_AGAIN', 'ECONNREFUSED', 'CERT_HAS_EXPIRED']) {
+      assert.equal(providerRejectedBeforeDelivery(new TypeError('fetch failed', { cause: { code } })), true);
+    }
+    for (const code of ['ECONNRESET', 'ETIMEDOUT', 'UND_ERR_SOCKET']) {
+      assert.equal(providerRejectedBeforeDelivery(new TypeError('fetch failed', { cause: { code } })), false);
+    }
+    for (const status of [408, 500, 503]) assert.equal(providerRejectedBeforeDelivery(new GraphSendError('fixture', status)), false);
+    assert.equal(providerRejectedBeforeDelivery(new GraphSendError('fixture', 429)), true);
+
+    const conversation = inbound.rows[0].conversation_id;
+    const graph = { startNodeId: 'q', nodes: [
+      { id: 'q', type: 'question', data: { text: 'Fixture question', answerType: 'text', saveAs: 'answer' }, edges: { ok: 'end' } },
+      { id: 'end', type: 'end', data: { message: 'Fixture resumed' }, edges: {} },
+    ] };
+    const flowId = randomUUID();
+    const versionId = randomUUID();
+    await admin.query("INSERT INTO flows (id, tenant_id, name, draft_graph) VALUES ($1, $2, 'Restart fixture', $3)", [flowId, tenantId, graph]);
+    await admin.query(`INSERT INTO flow_versions (id, tenant_id, flow_id, version, graph, triggers)
+      VALUES ($1, $2, $3, 1, $4, '[{"type":"first_message"}]')`, [versionId, tenantId, flowId, graph]);
+    await admin.query("UPDATE flows SET status = 'published', published_version_id = $2 WHERE id = $1", [flowId, versionId]);
+    const runFlowWorker = async () => {
+      const child = launch('flow');
+      children.push(child);
+      assert.deepEqual(await once(child, 'exit'), [0, null]);
+    };
+    const session = async () => (await admin.query('SELECT status FROM flow_sessions WHERE flow_id = $1', [flowId])).rows[0];
+    const flowMessage = async (message) => (await admin.query(
+      "SELECT status, error FROM messages WHERE conversation_id = $1 AND content->>'text' = $2", [conversation, message],
+    )).rows[0];
+    await admin.query(`ALTER TABLE messages ADD CONSTRAINT phase5_block_flow_write
+      CHECK (content->>'text' IS DISTINCT FROM 'Fixture question') NOT VALID`);
+    try {
+      await runFlowWorker();
+      assert.equal(await session(), undefined);
+      assert.equal(await flowMessage('Fixture question'), undefined);
+      const failedJob = (await admin.query('SELECT flow_pending, flow_attempts FROM messages WHERE external_id = $1', [externalId])).rows[0];
+      assert.deepEqual(failedJob, { flow_pending: true, flow_attempts: 1 });
+    } finally {
+      await admin.query('ALTER TABLE messages DROP CONSTRAINT phase5_block_flow_write');
+    }
+    await admin.query("UPDATE messages SET flow_available_at = now() WHERE external_id = $1", [externalId]);
+    await admin.query("UPDATE conversations SET last_inbound_at = now() - interval '25 hours' WHERE id = $1", [conversation]);
+    await runFlowWorker();
+    assert.equal((await session()).status, 'waiting');
+    const expiredMessage = await flowMessage('Fixture question');
+    assert.equal(expiredMessage.status, 'failed');
+    assert.match(expiredMessage.error, /WINDOW_EXPIRED/);
+    const activeChannel = await channels.lookup('whatsapp', phone);
+    await messaging.receive(activeChannel, { contactExternalId: '100101', externalMessageId: randomUUID(),
+      content: { text: 'An answer' } });
+    await runFlowWorker();
+    assert.equal((await session()).status, 'completed');
+    assert.equal((await flowMessage('Fixture resumed')).status, 'queued');
+    console.log('PASS atomic flow checkpoint and outbound write, window expiry, and resume in a fresh process');
 
     const first = new RedisService();
     const second = new RedisService();
@@ -153,6 +216,7 @@ if (process.argv[2] === 'webhook') {
     }
   } finally {
     await Promise.all(children.map(kill));
+    http.closeAllConnections();
     await Promise.all([db.onModuleDestroy(), admin.end(), new Promise((resolve) => http.close(resolve))]);
   }
 }

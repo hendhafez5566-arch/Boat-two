@@ -118,11 +118,23 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
         if (!message) continue;
         await this.serial(message.conversationId, async () => {
           const pending = await this.db.withTenant(job.tenant_id, (client) =>
-            client.query('SELECT id FROM messages WHERE id = $1 AND flow_pending', [job.id]));
+            client.query('SELECT id FROM messages WHERE id = $1 AND flow_pending AND flow_available_at <= now()', [job.id]));
           if (!pending.rowCount) return;
-          await this.handleMessage(message);
+          try {
+            await this.handleMessage(message);
+          } catch (error) {
+            const diagnostic = error instanceof Error ? error.message.slice(0, 500) : 'Flow processing failed';
+            await this.db.withTenant(job.tenant_id, (client) => client.query(`
+              UPDATE messages SET flow_attempts = flow_attempts + 1,
+                flow_pending = flow_attempts + 1 < 6,
+                flow_available_at = now() + (power(2, LEAST(flow_attempts + 1, 8)) * interval '1 second'),
+                error = $2
+              WHERE id = $1 AND flow_pending
+            `, [job.id, diagnostic]));
+            return;
+          }
           await this.db.withTenant(job.tenant_id, (client) =>
-            client.query('UPDATE messages SET flow_pending = false WHERE id = $1', [job.id]));
+            client.query('UPDATE messages SET flow_pending = false, error = NULL WHERE id = $1', [job.id]));
         });
       } catch (error: unknown) {
         this.log.error(`Flow job ${job.id}: ${error instanceof Error ? error.message : 'processing failed'}`);
@@ -243,8 +255,8 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
     if (r.text) {
       const message = { tenantId: b.tenantId, conversationId: b.conversationId, content: { text: r.text }, senderType: 'bot' as const };
       const queued = await this.db.withTenant(b.tenantId, async (client) => {
-        const item = await this.messaging.enqueueOutbound(client, message);
-        await client.query('UPDATE messages SET flow_pending = false WHERE id = $1', [b.inboundMessageId]);
+        const item = await this.messaging.enqueueOutbound(client, message, true);
+        await client.query('UPDATE messages SET flow_pending = false, error = NULL WHERE id = $1', [b.inboundMessageId]);
         return item;
       });
       this.messaging.publishOutbound(message, queued);
@@ -409,13 +421,13 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
         );
       }
       if (b.inboundMessageId) {
-        const result = await c.query('UPDATE messages SET flow_pending = false WHERE id = $1 AND flow_pending', [b.inboundMessageId]);
+        const result = await c.query('UPDATE messages SET flow_pending = false, error = NULL WHERE id = $1 AND flow_pending', [b.inboundMessageId]);
         if (!result.rowCount) throw new Error('Inbound message already processed');
       }
       const queued = [];
       for (const content of pending) {
         const message = { tenantId: b.tenantId, conversationId: b.conversationId, content, senderType: 'bot' as const };
-        queued.push({ message, result: await this.messaging.enqueueOutbound(c, message) });
+        queued.push({ message, result: await this.messaging.enqueueOutbound(c, message, true) });
       }
       return queued;
     });

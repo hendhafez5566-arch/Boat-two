@@ -41,6 +41,7 @@ export class MessagingWorker implements OnModuleInit, OnModuleDestroy {
   }
 
   async drain() {
+    await this.db.query('SELECT public.messaging_maintain_webhooks()');
     const { rows } = await this.db.query<{ id: string; event: InboundEvent; attempts: number }>(
       'SELECT * FROM public.messaging_claim_webhooks()',
     );
@@ -59,11 +60,11 @@ export class MessagingWorker implements OnModuleInit, OnModuleDestroy {
         } else {
           this.logger.warn(`No active channel for ${event.channelType}:${event.externalChannelId}`);
         }
-        await this.db.query('SELECT public.messaging_finish_webhook($1, $2, NULL)', [id, attempts]);
+        await this.db.query('SELECT public.messaging_finish_webhook($1, $2, NULL, NULL)', [id, attempts]);
       } catch (error: unknown) {
         this.logger.warn(`Webhook job ${id}: ${error instanceof Error ? error.message : 'processing failed'}`);
-        await this.db.query('SELECT public.messaging_finish_webhook($1, $2, $3)',
-          [id, attempts, Math.min(300, 2 ** Math.min(attempts, 9))]);
+        await this.db.query('SELECT public.messaging_finish_webhook($1, $2, $3, $4)',
+          [id, attempts, Math.min(300, 2 ** Math.min(attempts, 9)), error instanceof Error ? error.message.slice(0, 500) : 'Processing failed']);
       }
     }
     const outbound = await this.db.query<{ tenant_id: string; id: string }>('SELECT * FROM public.messaging_outbound_jobs(20)');

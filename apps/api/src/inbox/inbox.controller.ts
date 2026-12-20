@@ -167,7 +167,7 @@ export class InboxController {
     return this.db.withTenant(req.user.tenantId, async (c) => {
       await this.requireVisibleConversation(c, id);
       const cols = `m.id, m.seq, m.direction, m.sender_type, m.sender_user_id, u.full_name AS sender_name, m.type,
-                    m.content, m.status, m.error, m.is_internal, m.created_at`;
+                    m.content, m.status, m.error, m.delivery_uncertain, m.resend_of, m.is_internal, m.created_at`;
       if (q.afterSeq !== undefined) {
         const r = await c.query(
           `SELECT ${cols} FROM messages m LEFT JOIN users u ON u.id = m.sender_user_id
@@ -184,6 +184,13 @@ export class InboxController {
       const rows = r.rows.slice(0, q.limit).reverse();
       return { items: rows, hasMore: r.rows.length > q.limit };
     });
+  }
+
+  @Post('conversations/:id/messages/:messageId/resend')
+  resend(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string,
+    @Param('messageId', ParseUUIDPipe) messageId: string, @Body() body: unknown) {
+    const { key } = parse(z.object({ key: z.string().uuid(), confirmed: z.literal(true) }), body);
+    return this.messaging.resendUncertain(req.user.tenantId, id, messageId, req.user.userId, key);
   }
 
   @Post('conversations/:id/messages')

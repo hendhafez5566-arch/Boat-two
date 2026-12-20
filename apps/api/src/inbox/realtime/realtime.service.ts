@@ -5,7 +5,7 @@ import { TenantBus } from './tenant-bus';
 
 export type RealtimeEvent =
   | { type: 'message'; conversationId: string; message: Record<string, unknown> }
-  | { type: 'message_status'; conversationId: string; messageId: string; status: string; error?: string }
+  | { type: 'message_status'; conversationId: string; messageId: string; status: string; error?: string; deliveryUncertain?: boolean }
   | { type: 'conversation'; conversationId: string; reason: string };
 
 @Injectable()
@@ -42,8 +42,8 @@ export class RealtimeService implements OnApplicationBootstrap {
   }
 
   @OnEvent('message.status')
-  onStatus(e: { tenantId: string; conversationId: string; messageId: string; status: string; error?: string }) {
-    this.publish(e.tenantId, { type: 'message_status', conversationId: e.conversationId, messageId: e.messageId, status: e.status, error: e.error });
+  onStatus(e: { tenantId: string; conversationId: string; messageId: string; status: string; error?: string; deliveryUncertain?: boolean }) {
+    this.publish(e.tenantId, { type: 'message_status', conversationId: e.conversationId, messageId: e.messageId, status: e.status, error: e.error, deliveryUncertain: e.deliveryUncertain });
   }
 
   @OnEvent('conversation.updated')
