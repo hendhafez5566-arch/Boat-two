@@ -321,11 +321,11 @@ export class MessagingService {
     const row = await this.db.withTenant(tenantId, async (client) => {
       const { rows: [job] } = await client.query<{
         conversation_id: string; channel_id: string; idempotency_key: string; content: MessageContent; dispatch_started_at: Date | null;
-        dispatch_attempts: number; type: string; last_inbound_at: Date | null; recipient: string | null;
+        dispatch_attempts: number; type: string; last_inbound_at: Date | null; last_inbound_stamp: string | null; recipient: string | null;
         credentials_enc: string | null; active: boolean;
       }>(`
         SELECT m.conversation_id, m.channel_id, COALESCE(m.idempotency_key, m.id) AS idempotency_key, m.content, m.dispatch_started_at, m.dispatch_attempts, ch.type,
-          cv.last_inbound_at, cc.external_id AS recipient, ch.credentials_enc,
+          cv.last_inbound_at, cv.last_inbound_at::text AS last_inbound_stamp, cc.external_id AS recipient, ch.credentials_enc,
           ch.status = 'active' AND ch.deleted_at IS NULL AS active
         FROM messages m JOIN channels ch ON ch.id = m.channel_id JOIN conversations cv ON cv.id = m.conversation_id
         LEFT JOIN contact_channels cc ON cc.channel_id = m.channel_id AND cc.contact_id = cv.contact_id
@@ -379,8 +379,8 @@ export class MessagingService {
       if (error instanceof GraphSendError && error.code && TERMINAL_META_CODES.has(error.code)) {
         if (error.code === 131047) {
           await this.db.withTenant(tenantId, (client) => client.query(
-            "UPDATE conversations SET last_inbound_at = LEAST(last_inbound_at, now() - interval '24 hours 1 second') WHERE id = $1 AND last_inbound_at IS NOT DISTINCT FROM $2",
-            [row.conversation_id, row.last_inbound_at]));
+            "UPDATE conversations SET last_inbound_at = LEAST(last_inbound_at, now() - interval '24 hours 1 second') WHERE id = $1 AND last_inbound_at IS NOT DISTINCT FROM $2::timestamptz",
+            [row.conversation_id, row.last_inbound_stamp]));
           this.events.emit('conversation.updated', { tenantId, conversationId: row.conversation_id, reason: 'whatsapp_window_closed' });
         }
         await settle('failed', null, error.code + ': ' + error.message);

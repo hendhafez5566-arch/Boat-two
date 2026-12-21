@@ -14,7 +14,8 @@ const { DatabaseService } = require('../apps/api/dist/database/database.service.
 const { PlansService } = require('../apps/api/dist/plans/plans.service.js');
 const { ChannelsService } = require('../apps/api/dist/messaging/channels.service.js');
 const { CryptoService } = require('../apps/api/dist/messaging/crypto.service.js');
-const { MessagingService } = require('../apps/api/dist/messaging/messaging.service.js');
+const { GraphSendError } = require('../apps/api/dist/messaging/adapters/adapter.js');
+const { MessagingService, providerRejectedBeforeDelivery } = require('../apps/api/dist/messaging/messaging.service.js');
 const { WhatsAppAdapter } = require('../apps/api/dist/messaging/adapters/whatsapp.adapter.js');
 const { MessagingWorker } = require('../apps/api/dist/messaging/messaging.worker.js');
 const { WebhooksController } = require('../apps/api/dist/messaging/webhooks.controller.js');
@@ -37,6 +38,7 @@ const phoneNumberId = '1123457';
 const sends = [];
 let remoteStatus = 'PENDING';
 let refusal;
+let sendError;
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   const url = new globalThis.URL(input);
@@ -53,6 +55,7 @@ globalThis.fetch = async (input, init) => {
   }
   if (url.pathname.endsWith('/messages')) {
     sends.push(JSON.parse(init.body));
+    if (sendError) return globalThis.Response.json({ error: { code: sendError, message: 'Fixture Graph rejection' } }, { status: 400 });
     return globalThis.Response.json({ messages: [{ id: 'sent-' + sends.length }] });
   }
   throw new Error('Unexpected Graph fixture route');
@@ -119,6 +122,19 @@ try {
   assert.equal(sends.length, 1);
   assert.equal((await admin.query('SELECT status FROM messages WHERE id=$1', [queued.id])).rows[0].status, 'failed');
   await assert.rejects(send(withTemplate('fixture_notice')), errorCode('TEMPLATE_NOT_APPROVED'));
+  for (const code of [131047, 132000, 132001]) {
+    assert.equal(providerRejectedBeforeDelivery(new GraphSendError('Terminal fixture', 400, true, code)), false);
+  }
+  assert.equal(providerRejectedBeforeDelivery(new GraphSendError('Rate limit fixture', 429)), true);
+  await messages.receive(connected, { contactExternalId: '100001', externalMessageId: randomUUID(), content: { text: 'Window reopened' } });
+  const staleWindow = await send({ text: 'Provider rejects the open window' });
+  sendError = 131047;
+  await messages.dispatchOutbound(tenant, staleWindow.id);
+  const terminal = (await admin.query('SELECT status,error,dispatch_attempts FROM messages WHERE id=$1', [staleWindow.id])).rows[0];
+  assert.equal(terminal.status, 'failed');
+  assert.match(terminal.error, /^131047/);
+  assert.equal(terminal.dispatch_attempts, 1);
+  await assert.rejects(send({ text: 'Now closed locally' }), errorCode('WINDOW_EXPIRED'));
   console.log('PASS signed template events, Graph-confirmed approval, tenant isolation and out-of-window delivery');
 } finally {
   globalThis.fetch = realFetch;
