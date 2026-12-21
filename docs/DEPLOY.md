@@ -155,3 +155,17 @@ Owners and admins see the workspace audit log. It records membership and invitat
 Migration 024 adds columns and the append-only audit table. Building the partial invitation index briefly locks the invitations table. To roll back the application, revert this PR and redeploy the previous API and Web images. The rollback drill verifies that the previous API boots and can register an owner and read the team on a restored test database with migration 024 applied.
 
 A code rollback leaves the `invitations_pending_email` unique index in place. The previous API can return HTTP 500 when an otherwise eligible invite duplicates an existing pending invitation for the same email. If the previous invitation behavior is required during rollback, remove only the index with `DROP INDEX CONCURRENTLY IF EXISTS public.invitations_pending_email;` outside a transaction. Before rolling forward again, reconcile duplicate pending invitations and recreate the partial unique index from migration 024. A database that already recorded 024 will skip that migration, so recreating the index requires a separate operation.
+
+### WhatsApp templates
+
+Enter the WABA ID when connecting a WhatsApp channel, or add it to the existing channel under Channels. The API uses the stored channel token to verify with Meta that the phone number belongs to the account before saving. Channels without it continue to handle regular messages, and template submission requires a verified WABA ID. Set `META_GRAPH_VERSION` to select the shared version for message delivery and template management.
+
+Owners and admins create and submit text-body and authentication templates from the templates page. Failed submissions remain drafts and show Meta's reason. The webhook queues a sync with Meta, and only a successful provider read can mark a template approved. Use Meta to disable submitted templates and then sync. After the customer service window closes, the inbox lists approved templates for that conversation's channel. Text headers, text bodies, and static footers are supported. The composer shows a reason when a template needs a component it cannot send, such as buttons or media headers.
+
+### Plans and pricing
+
+`GET /plans` returns active prices and the catalogue of enforced limits. Before a price change, run `node scripts/check-plan-prices.mjs` with `DATABASE_ADMIN_URL` or `DATABASE_URL` and `STRIPE_SECRET_KEY`. Checkout rejects mismatches in amount, currency or billing interval.
+
+A decrease blocks additional creates while leaving existing records accessible. Paid plans keep their purchased limits through the current billing period. For paid subscriptions already active when migration 025 runs, the current catalogue supplies the initial snapshot. Trial and free plans use the live catalogue. Outbound messages use a UTC-calendar-month allowance. Inbound messages and internal notes do not consume it. At the cap, agents receive `PLAN_LIMIT` and suppressed bot output is recorded internally. Inbound messages can still create contacts above the cap. The cap applies when staff add contacts manually. The dashboard shows any overage in red with the current plan name.
+
+Migration 025 adds template storage and nullable subscription limit snapshots. Migration 026 removes retired flags from plan data and preserves additional Meta template states. A code rollback leaves the schema and template records available for a later roll forward.

@@ -61,6 +61,13 @@ export default function MessageBubble({ m, conversationId, name }: { m: any; con
     <div className={`my-1 flex ${mine ? 'justify-start' : 'justify-end'}`}>
       <div className={`max-w-[75%] rounded-lg px-3 py-2 text-sm ${mine ? 'bg-blue-600 text-white' : 'border bg-white'}`}>
         {mine && who && <div className="mb-0.5 text-xs opacity-80">{who}</div>}
+        {c.template && <div className="space-y-1">
+          <p dir="ltr">{c.template.name} · {c.template.language}</p>
+          <ul>{(c.template.parameters ?? c.template.components?.flatMap((component: { parameters: { text: string }[] }) => component.parameters) ?? []).map(
+            (parameter: { text: string; parameter_name?: string }, index: number) =>
+              <li key={parameter.parameter_name ?? index}>{parameter.parameter_name ?? index + 1} · {parameter.text}</li>,
+          )}</ul>
+        </div>}
         {c.media &&
           (c.media.url ? (
             c.media.kind === 'image' ? <a href={c.media.url} target="_blank" rel="noreferrer"><img src={c.media.url} alt="" className="mb-1 max-h-64 rounded" /></a>

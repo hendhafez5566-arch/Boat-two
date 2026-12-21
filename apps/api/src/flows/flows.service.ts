@@ -1,3 +1,4 @@
+import { LIMIT } from '../plans/limits';
 import { recordAudit } from '../workspace/audit.service';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { z } from 'zod';
@@ -54,7 +55,7 @@ export class FlowsService {
   create(tenantId: string, userId: string, input: z.infer<typeof createFlowSchema>) {
     return this.db.withTenant(tenantId, async (c) => {
       const n = (await c.query('SELECT count(*)::int AS n FROM flows')).rows[0].n;
-      await this.plans.assertWithinLimit(c, 'flows', n);
+      await this.plans.assertWithinLimit(c, LIMIT.flows, n);
       const r = await c.query(
         `INSERT INTO flows (tenant_id, name, description, draft_graph, triggers, created_by)
          VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${LIST_COLS}`,
@@ -143,7 +144,7 @@ export class FlowsService {
   duplicate(tenantId: string, userId: string, id: string) {
     return this.db.withTenant(tenantId, async (c) => {
       const n = (await c.query('SELECT count(*)::int AS n FROM flows')).rows[0].n;
-      await this.plans.assertWithinLimit(c, 'flows', n);
+      await this.plans.assertWithinLimit(c, LIMIT.flows, n);
       const r = await c.query(
         `INSERT INTO flows (tenant_id, name, description, priority, triggers, channel_ids, draft_graph, created_by)
          SELECT tenant_id, name || ' (copy)', description, priority, triggers, channel_ids, draft_graph, $2

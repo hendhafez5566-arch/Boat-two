@@ -1,3 +1,4 @@
+import { LIMIT } from '../../plans/limits';
 import { BadRequestException, Injectable, Logger, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { env } from '../../config/env';
 import { DatabaseService } from '../../database/database.service';
@@ -59,7 +60,7 @@ export class KnowledgeService {
     if (!this.embedder) throw new ServiceUnavailableException('Embeddings are not configured on this server');
     const row = await this.db.withTenant(tenantId, async (c) => {
       const n = (await c.query('SELECT count(*)::int AS n FROM knowledge_sources')).rows[0].n;
-      await this.plans.assertWithinLimit(c, 'knowledge_sources', n);
+      await this.plans.assertWithinLimit(c, LIMIT.knowledge, n);
       return (
         await c.query(
           `INSERT INTO knowledge_sources (tenant_id, type, title, source_ref, content, char_count, created_by)

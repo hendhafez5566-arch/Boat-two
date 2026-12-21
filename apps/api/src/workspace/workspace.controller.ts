@@ -1,3 +1,5 @@
+import { LIMIT_CATALOGUE } from '../plans/limits';
+import { LIMIT } from '../plans/limits';
 import {
   BadRequestException,
   Body,
@@ -40,8 +42,7 @@ export class WorkspaceController {
     return this.db.withTenant(req.user.tenantId, async (c) => {
       const tenant = (await c.query('SELECT id, name, slug, created_at FROM tenants')).rows[0];
       const plan = await this.plans.getTenantPlan(c);
-      const agents = (await c.query('SELECT count(*)::int AS n FROM memberships')).rows[0].n;
-      return { tenant, role: req.user.role, plan, usage: { agents } };
+      return { tenant, role: req.user.role, plan, catalogue: LIMIT_CATALOGUE, usage: await this.plans.usage(c) };
     });
   }
 
@@ -80,7 +81,7 @@ export class WorkspaceController {
           'SELECT count(*)::int AS n FROM invitations WHERE accepted_at IS NULL AND revoked_at IS NULL AND expires_at > now()',
         )
       ).rows[0].n;
-      await this.plans.assertWithinLimit(c, 'agents', members + pending);
+      await this.plans.assertWithinLimit(c, LIMIT.agents, members + pending);
 
       const token = randomBytes(32).toString('hex');
       const invitation = await c.query<{ id: string }>(

@@ -1,3 +1,4 @@
+import { LIMIT } from '../plans/limits';
 import { recordAudit } from '../workspace/audit.service';
 import { BadRequestException, ConflictException, Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { env } from '../config/env';
@@ -54,10 +55,10 @@ const HANDOFF_TOOL: LlmTool = {
 };
 
 function tokenCaps(limits: Record<string, number>) {
-  const credits = limits.ai_credits ?? 0;
+  const credits = limits[LIMIT.ai] ?? 0;
   return {
-    perReply: limits.ai_tokens_per_reply ?? 12000,
-    monthly: limits.ai_tokens_monthly ?? (credits === -1 ? 12000000 : credits * 12000),
+    perReply: limits[LIMIT.replyTokens] ?? 12000,
+    monthly: limits[LIMIT.monthlyTokens] ?? (credits === -1 ? 12000000 : credits * 12000),
   };
 }
 
@@ -161,7 +162,7 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
         ORDER BY day DESC, reason
       `);
       const r = await c.query('SELECT replies, input_tokens, output_tokens, token_blocked_at FROM ai_usage WHERE period = $1', [periodStart(new Date())]);
-      const limit = plan.limits.ai_credits ?? 0;
+      const limit = plan.limits[LIMIT.ai] ?? 0;
       return {
         period: periodStart(new Date()),
         replies: r.rows[0]?.replies ?? 0,
@@ -182,7 +183,7 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
     return this.db.withTenant(tenantId, async (client) => {
       await client.query("SELECT pg_advisory_xact_lock(hashtext('ai-reply'), hashtext($1))", [tenantId]);
       const plan = await this.plans.getTenantPlan(client);
-      const limit = plan.limits.ai_credits ?? 0;
+      const limit = plan.limits[LIMIT.ai] ?? 0;
       const { rows: [overrides] } = await client.query(
         'SELECT daily_reply_limit, conversation_daily_reply_limit FROM ai_settings',
       );

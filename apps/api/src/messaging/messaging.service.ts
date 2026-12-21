@@ -1,4 +1,7 @@
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { LIMIT } from '../plans/limits';
+import { PlansService } from '../plans/plans.service';
+import { assertApprovedTemplate } from './whatsapp-templates.service';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PoolClient } from 'pg';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DatabaseService } from '../database/database.service';
@@ -35,10 +38,20 @@ export interface MessageReceivedEvent {
   content: MessageContent;
 }
 
+export const PROVIDER_CLOSED_WINDOW = `EXISTS (
+  SELECT 1 FROM messages refusal
+  WHERE refusal.conversation_id = cv.id AND refusal.direction = 'out' AND refusal.status = 'failed'
+    AND refusal.error LIKE '131047:%'
+    AND refusal.dispatch_started_at >= COALESCE(cv.last_inbound_at, '-infinity'::timestamptz)
+)`;
+
 const WHATSAPP_WINDOW_MS = 24 * 60 * 60 * 1000;
+
+const TERMINAL_META_CODES = new Set([131047, 132000, 132001]);
 
 export function providerRejectedBeforeDelivery(error: unknown): boolean {
   if (error instanceof GraphSendError) {
+    if (error.code && TERMINAL_META_CODES.has(error.code)) return false;
     return error.status === 429 || (error.explicitRejection && error.status >= 400 && error.status < 500
       && error.status !== 408 && error.status !== 409);
   }
@@ -59,6 +72,7 @@ export class MessagingService {
     private readonly events: EventEmitter2,
     whatsapp: WhatsAppAdapter,
     meta: MetaAdapter,
+    private readonly plans: PlansService = new PlansService(db),
   ) {
     this.adapters = { whatsapp, facebook: meta, instagram: meta };
   }
@@ -77,6 +91,7 @@ export class MessagingService {
         throw new NotFoundException('Channel not found');
       }
 
+      await c.query("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", [LIMIT.contacts, channel.tenant_id]);
       // 1) جهة الاتصال
       let contactId: string | undefined = (
         await c.query('SELECT contact_id FROM contact_channels WHERE channel_id = $1 AND external_id = $2', [
@@ -192,7 +207,7 @@ export class MessagingService {
       `, [p.idempotencyKey, p.conversationId, JSON.stringify(p.content), p.senderType, p.senderUserId ?? null]);
       if (existing) {
         if (!existing.same) throw new ConflictException('Idempotency key already used for a different message');
-        return { id: existing.id, seq: Number(existing.seq), createdAt: existing.created_at, status: existing.status, error: null, created: false };
+        return { id: existing.id, seq: Number(existing.seq), createdAt: existing.created_at, status: existing.status, error: null, internal: false, created: false };
       }
     }
 
@@ -200,7 +215,7 @@ export class MessagingService {
       const row = (
         await c.query(
           `SELECT cv.id, cv.last_inbound_at, ch.id AS channel_id, ch.type, ch.status, ch.credentials_enc,
-                  cc.external_id AS recipient, ch.deleted_at
+                  ${PROVIDER_CLOSED_WINDOW} AS provider_closed, cc.external_id AS recipient, ch.deleted_at
            FROM conversations cv
            JOIN channels ch ON ch.id = cv.channel_id
            LEFT JOIN contact_channels cc ON cc.contact_id = cv.contact_id AND cc.channel_id = cv.channel_id
@@ -216,9 +231,14 @@ export class MessagingService {
         if (disabled) throw new BadRequestException('Channel is disabled');
       }
 
-      const expired =
+      if (p.content.template) {
+        if (row.type !== 'whatsapp') throw new BadRequestException({ code: 'TEMPLATE_NOT_APPROVED', message: 'Templates require WhatsApp' });
+        await assertApprovedTemplate(c, row.channel_id, p.content.template);
+      }
+      const expired = !p.content.template &&
+
         row.type === 'whatsapp' &&
-        (!row.last_inbound_at || Date.now() - new Date(row.last_inbound_at).getTime() > WHATSAPP_WINDOW_MS);
+        (row.provider_closed || !row.last_inbound_at || Date.now() - new Date(row.last_inbound_at).getTime() >= WHATSAPP_WINDOW_MS);
       if (expired && !storeTerminalFailure) {
         throw new BadRequestException({
           code: 'WINDOW_EXPIRED',
@@ -226,13 +246,23 @@ export class MessagingService {
         });
       }
 
-      const error = missingRoute ? 'Conversation not found' : disabled ? 'Channel is disabled'
+      let error = missingRoute ? 'Conversation not found' : disabled ? 'Channel is disabled'
         : expired ? 'WINDOW_EXPIRED: WhatsApp 24-hour window expired' : null;
+      let internal = false;
+      try {
+        await this.plans.assertMessagingLimit(c, p.tenantId, LIMIT.messages);
+      } catch (failure) {
+        if (!storeTerminalFailure || !(failure instanceof ForbiddenException)) throw failure;
+        const response = failure.getResponse();
+        if (typeof response !== 'object' || !('code' in response) || response.code !== 'PLAN_LIMIT') throw failure;
+        internal = true;
+        error = 'PLAN_LIMIT: Monthly outbound allowance reached. Upgrade to send more messages.';
+      }
       const status = error ? 'failed' : row.type === 'web' ? 'sent' : 'queued';
       const msg = (
         await c.query(
-          `INSERT INTO messages (tenant_id, conversation_id, channel_id, direction, sender_type, sender_user_id, type, content, status, idempotency_key, error)
-           VALUES ($1, $2, $3, 'out', $4, $5, $6, $7, $8, COALESCE($9::uuid, gen_random_uuid()), $10) RETURNING id, seq, created_at`,
+          `INSERT INTO messages (tenant_id, conversation_id, channel_id, direction, sender_type, sender_user_id, type, content, status, idempotency_key, error, is_internal)
+           VALUES ($1, $2, $3, 'out', $4, $5, $6, $7, $8, COALESCE($9::uuid, gen_random_uuid()), $10, $11) RETURNING id, seq, created_at`,
           [
             p.tenantId,
             p.conversationId,
@@ -244,13 +274,14 @@ export class MessagingService {
             status,
             p.idempotencyKey ?? null,
             error,
+            internal,
           ],
         )
       ).rows[0];
       await c.query('UPDATE conversations SET last_message_at = now() WHERE id = $1', [p.conversationId]);
       return {
         id: String(msg.id), seq: Number(msg.seq), createdAt: msg.created_at as Date,
-        status, error, created: true,
+        status, error, internal, created: true,
       };
   }
 
@@ -260,7 +291,7 @@ export class MessagingService {
       message: {
         id: queued.id, seq: queued.seq, direction: 'out', senderType: p.senderType,
         senderUserId: p.senderUserId ?? null, type: messageTypeOf(p.content), content: p.content,
-        status: queued.status, error: queued.error, resendOf, isInternal: false, createdAt: queued.createdAt.toISOString(),
+        status: queued.status, error: queued.error, resendOf, isInternal: queued.internal, createdAt: queued.createdAt.toISOString(),
       },
     });
   }
@@ -295,12 +326,12 @@ export class MessagingService {
   async dispatchOutbound(tenantId: string, messageId: string) {
     const row = await this.db.withTenant(tenantId, async (client) => {
       const { rows: [job] } = await client.query<{
-        conversation_id: string; idempotency_key: string; content: MessageContent; dispatch_started_at: Date | null;
-        dispatch_attempts: number; type: string; last_inbound_at: Date | null; recipient: string | null;
+        conversation_id: string; channel_id: string; idempotency_key: string; content: MessageContent; dispatch_started_at: Date | null;
+        dispatch_attempts: number; type: string; last_inbound_at: Date | null; provider_closed: boolean; recipient: string | null;
         credentials_enc: string | null; active: boolean;
       }>(`
-        SELECT m.conversation_id, COALESCE(m.idempotency_key, m.id) AS idempotency_key, m.content, m.dispatch_started_at, m.dispatch_attempts, ch.type,
-          cv.last_inbound_at, cc.external_id AS recipient, ch.credentials_enc,
+        SELECT m.conversation_id, m.channel_id, COALESCE(m.idempotency_key, m.id) AS idempotency_key, m.content, m.dispatch_started_at, m.dispatch_attempts, ch.type,
+          cv.last_inbound_at, ${PROVIDER_CLOSED_WINDOW} AS provider_closed, cc.external_id AS recipient, ch.credentials_enc,
           ch.status = 'active' AND ch.deleted_at IS NULL AS active
         FROM messages m JOIN channels ch ON ch.id = m.channel_id JOIN conversations cv ON cv.id = m.conversation_id
         LEFT JOIN contact_channels cc ON cc.channel_id = m.channel_id AND cc.contact_id = cv.contact_id
@@ -330,9 +361,20 @@ export class MessagingService {
       return;
     }
     if (!row.active || !row.recipient || !this.adapters[row.type] ||
-        (row.type === 'whatsapp' && (!row.last_inbound_at || Date.now() - row.last_inbound_at.getTime() > WHATSAPP_WINDOW_MS))) {
+        (row.type === 'whatsapp' && !row.content.template && (row.provider_closed || !row.last_inbound_at || Date.now() - row.last_inbound_at.getTime() >= WHATSAPP_WINDOW_MS))) {
       await settle('failed', null, 'Channel unavailable or messaging window expired');
       return;
+    }
+
+    if (row.content.template) {
+      const template = row.content.template;
+      try {
+        await this.db.withTenant(tenantId, (client) => assertApprovedTemplate(client, row.channel_id, template));
+      } catch (error) {
+        if (!(error instanceof BadRequestException)) throw error;
+        await settle('failed', null, 'TEMPLATE_NOT_APPROVED or TEMPLATE_PARAMETERS');
+        return;
+      }
     }
 
     let externalId: string | null;
@@ -340,6 +382,13 @@ export class MessagingService {
       const creds = this.channels.credentials({ credentials_enc: row.credentials_enc });
       ({ externalId } = await this.adapters[row.type].send(creds, row.recipient, row.content, row.idempotency_key));
     } catch (error) {
+      if (error instanceof GraphSendError && error.code && TERMINAL_META_CODES.has(error.code)) {
+        await settle('failed', null, error.code + ': ' + error.message);
+        if (error.code === 131047) {
+          this.events.emit('conversation.updated', { tenantId, conversationId: row.conversation_id, reason: 'whatsapp_window_closed' });
+        }
+        return;
+      }
       const rejected = providerRejectedBeforeDelivery(error);
       if (rejected && row.dispatch_attempts < 4) {
         await this.db.withTenant(tenantId, (client) => client.query(`

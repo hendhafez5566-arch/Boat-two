@@ -116,7 +116,7 @@ export default function AiPage() {
       {usage && (
         <section className="mb-6 space-y-3 rounded border p-4">
           <h2 className="font-semibold">الاستهلاك اليومي بتوقيت UTC</h2>
-          <p aria-live="polite">ردود اليوم: <strong>{usage.daily.replies}</strong> / {usage.daily.daily} · قيد التنفيذ: {usage.daily.pending}</p>
+          <p aria-live="polite">ردود اليوم: <strong>{usage.daily.replies}</strong> / {usage.daily.daily} · حتى {usage.daily.dailyMax} حسب الباقة · قيد التنفيذ: {usage.daily.pending}</p>
           <p>توكنز الشهر <strong>{usage.tokens.used.toLocaleString()}</strong> / {usage.tokens.monthly.toLocaleString()}</p>
           <p className="text-sm">سقف الرد الواحد {usage.tokens.perReply.toLocaleString()} توكن</p>
           {usage.tokens.blocked && <p role="status">توقفت الردود بسبب نفاد ميزانية التوكنز الشهرية.</p>}
@@ -126,7 +126,7 @@ export default function AiPage() {
               <li key={entry.day + ':' + entry.reason}><time dateTime={entry.day}>{entry.day}</time> · {rejectionLabels[entry.reason] ?? entry.reason}</li>
             ))}</ul>
           </details>}
-          <p className="text-sm">سقف المحادثة الواحدة: {usage.daily.conversation} رد يوميًا</p>
+          <p className="text-sm">ردود المحادثة الواحدة حتى {usage.daily.conversationMax} يوميًا · الحد الحالي {usage.daily.conversation}</p>
           {usage.canEditQuota && (
             <form onSubmit={saveQuota} className="space-y-2">
               <label className="block">سقف الشركة (أقصى حد {usage.daily.dailyMax})

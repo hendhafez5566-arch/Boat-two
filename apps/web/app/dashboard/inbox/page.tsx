@@ -1,6 +1,7 @@
 'use client';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import TemplateComposer from './template-composer';
 import MessageBubble from '../../../components/inbox/MessageBubble';
 import { api } from '../../../lib/api';
 import { useRealtime } from '../../../lib/realtime';
@@ -39,6 +40,8 @@ export default function Inbox() {
   const [deadLetters, setDeadLetters] = useState<{
     id: string; channel_type: string; external_id: string; content: { text?: string } | null; failed_at: string; error: string;
   }[]>([]);
+  const [contactBusy, setContactBusy] = useState(false);
+  const [contactFeedback, setContactFeedback] = useState<{ text: string; error: boolean }>();
   const [deadLetterError, setDeadLetterError] = useState(false);
   const [notifPerm, setNotifPerm] = useState<string>('granted');
 
@@ -197,12 +200,31 @@ export default function Inbox() {
     setBusy(false);
   }
 
-  const windowExpired = detail?.whatsapp_window_expires_at && new Date(detail.whatsapp_window_expires_at) < new Date();
+  const windowExpired = detail?.channel_type === 'whatsapp' && (!detail.whatsapp_window_expires_at || new Date(detail.whatsapp_window_expires_at) <= new Date());
   const suggestions = text.startsWith('/') && !internal
     ? canned.filter((c) => c.shortcut.startsWith(text.slice(1).toLowerCase()) || c.title.includes(text.slice(1))).slice(0, 6)
     : [];
   const fill = (c: any) => setText(c.content.replace(/\{\{\s*(contact\.)?name\s*\}\}/g, detail?.contact_name ?? ''));
   const title = (c: any) => c.contact_name || c.contact_phone || 'زائر';
+
+  async function createContact(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (contactBusy) return;
+    const form = event.currentTarget;
+    const data = new FormData(form);
+    const phone = String(data.get('phone') ?? '').trim();
+    setContactBusy(true);
+    setContactFeedback(undefined);
+    try {
+      await api('/contacts', { method: 'POST', body: JSON.stringify({ name: data.get('name'), phone: phone || undefined }) });
+      form.reset();
+      setContactFeedback({ text: 'تم حفظ جهة الاتصال.', error: false });
+    } catch (failure) {
+      setContactFeedback({ text: failure instanceof Error ? failure.message : 'تعذّر حفظ جهة الاتصال.', error: true });
+    } finally {
+      setContactBusy(false);
+    }
+  }
 
   return (
     <div dir="rtl" className="flex h-screen flex-col bg-gray-100 text-sm">
@@ -219,6 +241,15 @@ export default function Inbox() {
       <div className="flex min-h-0 flex-1">
         {/* ---------- القائمة ---------- */}
         <aside className={`${selId ? 'hidden md:flex' : 'flex'} w-full flex-col border-l bg-white md:w-80`}>
+          <details className="border-b p-3">
+            <summary className="cursor-pointer">إضافة جهة اتصال</summary>
+            <form className="mt-2 grid gap-2" onSubmit={(event) => void createContact(event)}>
+              <label>الاسم <input name="name" maxLength={120} required className="block w-full rounded border p-1" /></label>
+              <label>الهاتف <input name="phone" type="tel" maxLength={40} className="block w-full rounded border p-1" /></label>
+              <button disabled={contactBusy} className="w-fit rounded border px-2 py-1">حفظ جهة الاتصال</button>
+              {contactFeedback && <p role={contactFeedback.error ? 'alert' : 'status'}>{contactFeedback.text}</p>}
+            </form>
+          </details>
           {(deadLetters.length > 0 || deadLetterError) && <details className="border-b p-3 text-xs text-amber-900">
             <summary className="cursor-pointer font-semibold">رسائل واردة تعذّرت معالجتها ({deadLetters.length})</summary>
             {deadLetterError && <p role="alert">تعذّر تحميل قائمة الرسائل المتوقفة.</p>}
@@ -301,7 +332,7 @@ export default function Inbox() {
               <div className="border-t bg-white p-2">
                 {error && <p className="mb-1 text-xs text-red-600">{error}</p>}
                 {windowExpired && !internal && (
-                  <p className="mb-1 rounded bg-amber-50 p-2 text-xs text-amber-800">انتهت نافذة الـ 24 ساعة في واتساب، لا يمكن إرسال رد حر الآن (القوالب قادمة لاحقاً). يمكنك كتابة ملاحظة داخلية.</p>
+                  <TemplateComposer channelId={detail.channel_id} conversationId={selId} />
                 )}
                 {detail.handled_by === 'bot' && <p className="mb-1 text-xs text-gray-500">🤖 البوت يتولى هذه المحادثة. إرسالك لرد سيستلمها تلقائياً.</p>}
                 {suggestions.length > 0 && (
@@ -323,7 +354,7 @@ export default function Inbox() {
                   <div className="flex flex-col gap-1">
                     <label className="cursor-pointer rounded border px-2 py-1 text-center text-xs">📎<input type="file" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} disabled={internal} /></label>
                     <button onClick={() => setInternal(!internal)} className={`rounded border px-2 py-1 text-xs ${internal ? 'bg-yellow-200' : ''}`}>🔒</button>
-                    <button onClick={send} disabled={busy} className="rounded bg-blue-600 px-3 py-1 text-white">{busy ? '…' : 'إرسال'}</button>
+                    <button onClick={send} disabled={busy || (!internal && windowExpired)} className="rounded bg-blue-600 px-3 py-1 text-white">{busy ? '…' : 'إرسال'}</button>
                   </div>
                 </div>
               </div>

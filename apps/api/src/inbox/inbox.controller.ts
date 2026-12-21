@@ -12,7 +12,9 @@ import { DatabaseService } from '../database/database.service';
 import { GRAPH } from '../messaging/adapters/adapter';
 import { ChannelRow, ChannelsService } from '../messaging/channels.service';
 import { contentSchema } from '../messaging/message-content';
-import { MessagingService } from '../messaging/messaging.service';
+import { MessagingService, PROVIDER_CLOSED_WINDOW } from '../messaging/messaging.service';
+import { LIMIT } from '../plans/limits';
+import { PlansService } from '../plans/plans.service';
 import { AssignmentService } from './assignment.service';
 import { escapeLike } from './assignment';
 
@@ -50,6 +52,7 @@ export class InboxController {
     private readonly assignment: AssignmentService,
     private readonly channels: ChannelsService,
     private readonly events: EventEmitter2,
+    private readonly plans: PlansService,
   ) {}
 
   private changed(tenantId: string, conversationId: string, reason: string) {
@@ -79,6 +82,23 @@ export class InboxController {
   }
 
   // ---------------------------------------------------------------- list / counts / detail
+
+  @Roles('owner', 'admin', 'agent') @Post('contacts')
+  createContact(@Req() req: AuthedRequest, @Body() body: unknown) {
+    const contact = parse(z.object({
+      name: z.string().trim().min(1).max(120),
+      phone: z.string().trim().min(1).max(40).optional(),
+    }), body);
+    const tenant = req.user.tenantId;
+    return this.db.withTenant(tenant, async (client) => {
+      await this.plans.assertMessagingLimit(client, tenant, LIMIT.contacts);
+      const result = await client.query<{ id: string; name: string; phone: string | null }>(
+        'INSERT INTO contacts (tenant_id, name, phone) VALUES ($1, $2, $3) RETURNING id, name, phone',
+        [tenant, contact.name, contact.phone ?? null],
+      );
+      return result.rows[0];
+    });
+  }
 
   @Roles('owner', 'admin', 'agent') @Get('conversations')
   list(@Req() req: AuthedRequest, @Query() query: unknown) {
@@ -138,7 +158,7 @@ export class InboxController {
       const r = (
         await c.query(
           `SELECT cv.id, cv.status, cv.handled_by, cv.assigned_to, au.full_name AS assignee_name, cv.unread_count,
-                  cv.last_inbound_at, cv.created_at,
+                  cv.last_inbound_at, cv.created_at, ${PROVIDER_CLOSED_WINDOW} AS provider_closed,
                   ch.id AS channel_id, ch.type AS channel_type, ch.name AS channel_name,
                   ct.id AS contact_id, ct.name AS contact_name, ct.phone AS contact_phone, ct.email AS contact_email,
                   ct.attributes AS contact_attributes, ct.created_at AS contact_since,
@@ -154,7 +174,7 @@ export class InboxController {
       if (!r) throw new NotFoundException('Conversation not found');
       // نافذة الـ 24 ساعة في واتساب
       const windowExpiresAt =
-        r.channel_type === 'whatsapp' && r.last_inbound_at ? new Date(new Date(r.last_inbound_at).getTime() + 24 * 3600 * 1000).toISOString() : null;
+        r.channel_type === 'whatsapp' && r.last_inbound_at && !r.provider_closed ? new Date(new Date(r.last_inbound_at).getTime() + 24 * 3600 * 1000).toISOString() : null;
       return { ...r, whatsapp_window_expires_at: windowExpiresAt };
     });
   }
