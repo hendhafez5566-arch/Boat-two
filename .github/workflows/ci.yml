@@ -41,7 +41,7 @@ jobs:
           DATABASE_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432/chatbot
         run: |
           docker compose up -d --wait --wait-timeout 90 postgres redis
-          pnpm --filter api exec tsx src/database/migrate.ts
+          docker run --rm --network host -e DATABASE_ADMIN_URL boat-api node dist/database/migrate.js
       - name: Start both images and verify HTTP readiness
         run: |
           docker run -d --name boat-api-smoke --network host \
@@ -52,6 +52,7 @@ jobs:
             -e CORS_ORIGINS=http://127.0.0.1:3000 \
             -e WIDGET_TOKEN_SECRET=ci-only-fake-widget-signing-key-00000000 \
             -e AUTH_BRIDGE_SECRET=ci-only-fake-bridge-000000000000000000 \
+            -e META_VERIFY_TOKEN=ci-only-fake-meta-verification \
             -e META_APP_SECRET=ci-only-fake-meta-secret \
             -e JWT_SECRET=ci-only-fake-jwt-secret-000000000000 \
             -e ENCRYPTION_KEY=0000000000000000000000000000000000000000000000000000000000000000 \
@@ -66,6 +67,26 @@ jobs:
             jq -e '.status == "ok" and .db == "up"'
           curl --fail --silent --show-error --max-time 5 --retry 20 --retry-delay 1 --retry-connrefused \
             --output /dev/null http://127.0.0.1:3000/login
+          META_VERIFY_TOKEN=ci-only-fake-meta-verification bash scripts/verify-deployment.sh \
+            http://127.0.0.1:4000 http://127.0.0.1:3000
+          docker exec boat-api-smoke chmod a-w /app/uploads
+          status=$(curl -sS -o /tmp/boat-unwritable.json -w '%{http_code}' http://127.0.0.1:4000/health/ready)
+          docker exec boat-api-smoke chmod u+w /app/uploads
+          test "$status" = 503
+          jq -e '.reason == "uploads_unwritable"' /tmp/boat-unwritable.json
+          newest=$(basename "$(find apps/api/src/database/migrations -name '*.sql' | sort | tail -1)")
+          docker compose exec -T postgres psql -U postgres -d chatbot -v ON_ERROR_STOP=1 -c "DELETE FROM schema_migrations WHERE name='$newest'"
+          status=$(curl -sS -o /tmp/boat-stale.json -w '%{http_code}' http://127.0.0.1:4000/health/ready)
+          docker compose exec -T postgres psql -U postgres -d chatbot -v ON_ERROR_STOP=1 -c "INSERT INTO schema_migrations(name) VALUES ('$newest')"
+          test "$status" = 503
+          jq -e '.reason == "schema_mismatch"' /tmp/boat-stale.json
+          docker compose stop redis
+          for attempt in {1..10}; do
+            if curl -fsS http://127.0.0.1:4000/health/ready | jq -e '.redis == "down"'; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:4000/health/ready | jq -e '.redis == "down" and .warning == "redis_unavailable"'
+          docker compose up -d --wait --wait-timeout 90 redis
       - name: Verify soft deletion and tenant CSV exports
         env:
           META_APP_SECRET: ci-only-fake-meta-secret

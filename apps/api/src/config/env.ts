@@ -3,6 +3,8 @@ import { z } from 'zod';
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  BUILD_COMMIT: z.string().regex(/^(unknown|[0-9a-f]{40})$/).default('unknown'),
+  BUILD_IMAGE_TAG: z.string().regex(/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$/).default('local'),
   API_PORT: z.coerce.number().default(4000),
   APP_URL: z.string().url().default('http://localhost:3000'),
   DATABASE_URL: z.string().url(),

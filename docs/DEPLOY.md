@@ -169,3 +169,35 @@ Owners and admins create and submit text-body and authentication templates from 
 A decrease blocks additional creates while leaving existing records accessible. Paid plans keep their purchased limits through the current billing period. For paid subscriptions already active when migration 025 runs, the current catalogue supplies the initial snapshot. Trial and free plans use the live catalogue. Outbound messages use a UTC-calendar-month allowance. Inbound messages and internal notes do not consume it. At the cap, agents receive `PLAN_LIMIT` and suppressed bot output is recorded internally. Inbound messages can still create contacts above the cap. The cap applies when staff add contacts manually. The dashboard shows any overage in red with the current plan name.
 
 Migration 025 adds template storage and nullable subscription limit snapshots. Migration 026 removes retired flags from plan data and preserves additional Meta template states. A code rollback leaves the schema and template records available for a later roll forward.
+
+## Tagged Compose deployment
+
+### First install
+
+1. Copy `deploy/compose` and `deploy/proxy` to sibling directories under the operator's deployment directory. Replace `api.example.com` and `app.example.com` in the copied nginx config. Point both DNS names at the host and provide a certificate that covers both names. Mount its chain and private key as `fullchain.pem` and `privkey.pem`. The host publishes only ports 80 and 443.
+2. Create four separate mode-0600 files outside the checkout with `umask 077`. Export their absolute paths as `BOAT_POSTGRES_ENV`, `BOAT_MIGRATE_ENV`, `BOAT_API_ENV` and `BOAT_WEB_ENV`. Set `BOAT_TLS_DIR` to the directory containing the certificate. Keep these files on the operator host.
+
+   | File | Contents |
+   | --- | --- |
+   | Postgres | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `BOAT_APP_DATABASE_PASSWORD`. The first startup creates the restricted `app_user`. |
+   | Migrations | `DATABASE_ADMIN_URL` for the migration role at host `postgres:5432`. It must be a superuser or have BYPASSRLS and the permissions documented above, including extension creation. |
+   | API | `DATABASE_URL` for `app_user` at `postgres:5432`, `REDIS_URL=redis://redis:6379`, `TRUST_PROXY_ALLOWLIST=172.29.67.2/32`, `AUTH_BRIDGE_SECRET`, `WIDGET_TOKEN_SECRET`, `JWT_SECRET`, `ENCRYPTION_KEY`, `CORS_ORIGINS` set to the web HTTPS origin, `APP_URL`, `PUBLIC_API_URL`, and enabled provider variables. Keep `API_PORT=4000` and `UPLOAD_DIR=/app/uploads`. |
+   | Web | `PORT=3000`, `API_INTERNAL_URL=http://api:4000`, `WEB_TRUST_PROXY_ALLOWLIST=172.29.67.2/32`, and the same `AUTH_BRIDGE_SECRET`. |
+
+   The migration URL is used only by the one-shot service in this layout. Global AI usage administration, which requires its own privileged database connection in the current code, is unavailable in this deployment layout. The per-company AI paths use the normal application connection.
+3. Set `BOAT_API_IMAGE` and `BOAT_WEB_IMAGE` to explicit release tags. Run `docker compose -f deploy/compose/docker-compose.prod.yml config -q`, then `docker compose -f deploy/compose/docker-compose.prod.yml up -d`. The migration service exits 0 after applying migrations. Postgres, Redis, API and web should show healthy in `docker compose -f deploy/compose/docker-compose.prod.yml ps`.
+
+### Every release
+
+1. CI builds the API with `docker build -f apps/api/Dockerfile --build-arg BUILD_COMMIT="$commit" --build-arg BUILD_IMAGE_TAG="$tag" -t "$BOAT_API_IMAGE" .`. Build the web with `docker build -f apps/web/Dockerfile --build-arg NEXT_PUBLIC_API_URL="$public_api_url" -t "$BOAT_WEB_IMAGE" .`. Use a full Git SHA, unique image tags and the public HTTPS API origin. Record the tags in the release notes.
+2. Save the current tags and confirm a recent restorable backup. Update the two image variables and run `docker compose -f deploy/compose/docker-compose.prod.yml pull` then `docker compose -f deploy/compose/docker-compose.prod.yml up -d`. Check the migration logs for `Migrations up to date`.
+
+### Verification
+
+1. In the operator shell, set `META_VERIFY_TOKEN`, `EXPECTED_COMMIT` and `EXPECTED_MIGRATION`. Run `bash scripts/verify-deployment.sh https://api.example.com https://app.example.com`. Expect six PASS lines covering liveness, readiness with version, login, pricing, the inbox authorization boundary and the Meta handshake.
+2. Check `/health/ready` for the recorded build and migration. If Redis reports `down`, investigate immediately and keep at most one API replica. PostgreSQL keeps the message queue. Cross-replica SSE and conversation locks depend on Redis.
+
+### Rollback
+
+1. Check the compatibility of the prior image with the applied schema. A previous image that requires an exact older migration history will reject readiness. Use a forward fix when preserving writes on a newer schema. A database restore requires its own recovery procedure and loss assessment.
+2. For a schema-compatible release, restore the previous `BOAT_API_IMAGE` and `BOAT_WEB_IMAGE` tags, run `docker compose -f deploy/compose/docker-compose.prod.yml up -d` and rerun verification with the previous commit. A code rollback leaves applied migrations, delivered messages, submitted Meta templates and Stripe objects in place. Reconcile provider state separately through the operator account.

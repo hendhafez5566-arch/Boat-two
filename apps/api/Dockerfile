@@ -16,9 +16,12 @@ RUN corepack enable \
 
 FROM node:22-bookworm-slim AS runtime
 WORKDIR /app
-ENV NODE_ENV=production UPLOAD_DIR=/app/uploads
+ARG BUILD_COMMIT=unknown
+ARG BUILD_IMAGE_TAG=local
+ENV NODE_ENV=production UPLOAD_DIR=/app/uploads BUILD_COMMIT=$BUILD_COMMIT BUILD_IMAGE_TAG=$BUILD_IMAGE_TAG
 COPY --from=dependencies /workspace/node_modules ./node_modules
 COPY --from=build /workspace/apps/api/dist ./dist
+COPY --from=build /workspace/apps/api/src/database/migrations ./dist/database/migrations
 COPY --from=build /workspace/apps/api/assets ./assets
 RUN mkdir -p /app/uploads && chown node:node /app/uploads
 VOLUME ["/app/uploads"]

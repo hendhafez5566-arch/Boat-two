@@ -38,5 +38,6 @@ async function bootstrap() {
     app.get(Logger).warn('WIDGET_TOKEN_SECRET is unset. Configure a separate widget signing key.');
   }
   await app.listen(env.API_PORT);
+  app.get(Logger).log({ commit: env.BUILD_COMMIT, imageTag: env.BUILD_IMAGE_TAG }, 'API build');
 }
 bootstrap();
