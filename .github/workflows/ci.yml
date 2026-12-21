@@ -191,26 +191,26 @@ jobs:
           DATABASE_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432/chatbot
           DATABASE_URL: postgres://app_user:app_pass@127.0.0.1:5432/chatbot
         run: timeout 45s node scripts/phase6-team-smoke.mjs
-      - name: Rehearse previous API on a restored database with migration 024
+      - name: Rehearse previous and current APIs on a restored database with migration 025
         shell: bash
         run: |
-          previous=2984ddc7e46b478f156bd8384eaebd7891cbcab6
+          previous=3a6378a7a0f95e01af991171d1c116440b08f5d8
           baseline=$(mktemp -d)
           trap 'docker rm -f boat-team-rollback >/dev/null 2>&1 || true; rm -rf "$baseline"' EXIT
           git fetch --depth=1 origin "$previous"
           git archive "$previous" | tar -x -C "$baseline"
-          docker compose exec -T postgres createdb -U postgres team_before_024
-          docker compose exec -T postgres createdb -U postgres team_restored_024
+          docker compose exec -T postgres createdb -U postgres templates_before_025
+          docker compose exec -T postgres createdb -U postgres templates_restored_025
           for migration in "$baseline"/apps/api/src/database/migrations/*.sql; do
-            docker compose exec -T postgres psql -U postgres -d team_before_024 -v ON_ERROR_STOP=1 < "$migration"
+            docker compose exec -T postgres psql -U postgres -d templates_before_025 -v ON_ERROR_STOP=1 < "$migration"
           done
-          docker compose exec -T postgres pg_dump -U postgres -Fc team_before_024 > "$baseline/pre-024.dump"
-          docker compose exec -T postgres pg_restore -U postgres --exit-on-error -d team_restored_024 < "$baseline/pre-024.dump"
-          docker compose exec -T postgres psql -U postgres -d team_restored_024 -v ON_ERROR_STOP=1 --single-transaction -f - < apps/api/src/database/migrations/024_team_audit.sql
-          rm "$baseline/pre-024.dump"
+          docker compose exec -T postgres pg_dump -U postgres -Fc templates_before_025 > "$baseline/pre-025.dump"
+          docker compose exec -T postgres pg_restore -U postgres --exit-on-error -d templates_restored_025 < "$baseline/pre-025.dump"
+          docker compose exec -T postgres psql -U postgres -d templates_restored_025 -v ON_ERROR_STOP=1 --single-transaction -f - < apps/api/src/database/migrations/025_templates_pricing.sql
+          rm "$baseline/pre-025.dump"
           docker build -f "$baseline/apps/api/Dockerfile" -t boat-team-previous "$baseline"
           docker run -d --name boat-team-rollback --network host \
-            -e API_PORT=4019 -e DATABASE_URL=postgres://app_user:app_pass@127.0.0.1:5432/team_restored_024 \
+            -e API_PORT=4019 -e DATABASE_URL=postgres://app_user:app_pass@127.0.0.1:5432/templates_restored_025 \
             -e REDIS_URL=redis://127.0.0.1:6379 -e CORS_ORIGINS=http://127.0.0.1:3000 \
             -e AUTH_BRIDGE_SECRET=ci-only-fake-bridge-000000000000000000 \
             -e WIDGET_TOKEN_SECRET=ci-only-fake-widget-signing-key-00000000 \
@@ -220,6 +220,37 @@ jobs:
           token=$(curl -fsS http://127.0.0.1:4019/auth/register -H 'content-type: application/json' \
             -d '{"workspaceName":"Rollback fixture","fullName":"Rollback owner","email":"rollback-fixture@example.invalid","password":"synthetic-rollback-only"}' | jq -er '.accessToken')
           curl -fsS http://127.0.0.1:4019/team -H "authorization: Bearer $token" | jq -e '.members[0].role == "owner"'
+
+          docker rm -f boat-team-rollback
+          docker run -d --name boat-team-rollback --network host \
+            -e API_PORT=4019 -e DATABASE_URL=postgres://app_user:app_pass@127.0.0.1:5432/templates_restored_025 \
+            -e REDIS_URL=redis://127.0.0.1:6379 -e CORS_ORIGINS=http://127.0.0.1:3000 \
+            -e AUTH_BRIDGE_SECRET=ci-only-fake-bridge-000000000000000000 \
+            -e WIDGET_TOKEN_SECRET=ci-only-fake-widget-signing-key-00000000 \
+            -e JWT_SECRET=ci-only-fake-jwt-secret-000000000000 \
+            -e ENCRYPTION_KEY=0000000000000000000000000000000000000000000000000000000000000000 boat-api
+          curl -fsS --retry 20 --retry-connrefused --retry-delay 1 --max-time 5 http://127.0.0.1:4019/plans |
+            jq -e 'length > 0 and (.[0].catalogue | has("messages_per_month"))'
+      - name: Verify public pricing and live PostgreSQL quotas
+        env:
+          DATABASE_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432/chatbot
+          DATABASE_URL: postgres://app_user:app_pass@127.0.0.1:5432/chatbot
+          NODE_ENV: test
+          JWT_SECRET: ci-only-fake-jwt-secret-000000000000
+          WIDGET_TOKEN_SECRET: ci-only-fake-widget-signing-key-00000000
+          META_APP_SECRET: ci-only-fake-meta-secret
+          ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
+        run: timeout 45s node scripts/phase7-pricing-smoke.mjs
+      - name: Compare configured Stripe test prices
+        env:
+          DATABASE_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432/chatbot
+          STRIPE_SECRET_KEY: ${{ secrets.STRIPE_TEST_SECRET_KEY }}
+        run: |
+          if [[ -n "$STRIPE_SECRET_KEY" && "$STRIPE_SECRET_KEY" != sk_test_* && "$STRIPE_SECRET_KEY" != rk_test_* ]]; then
+            echo 'Stripe price CI requires a test-mode key' >&2
+            exit 1
+          fi
+          node scripts/check-plan-prices.mjs
       - name: Verify durable messaging recovery and Redis coordination
         env:
           DATABASE_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432/chatbot
@@ -233,6 +264,7 @@ jobs:
         run: |
           docker stop boat-api-smoke
           timeout 45s node scripts/phase5-messaging-smoke.mjs
+          timeout 45s node scripts/phase7-whatsapp-templates-smoke.mjs
       - name: Verify backup failure alert delivery
         run: |
           tls=$(mktemp -d)

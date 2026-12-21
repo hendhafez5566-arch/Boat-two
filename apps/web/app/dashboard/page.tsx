@@ -6,7 +6,8 @@ type Workspace = {
   tenant: { name: string };
   role: string;
   plan: { plan_name: string; status: string; trial_ends_at: string | null; limits: Record<string, number> };
-  usage: { agents: number };
+  catalogue: Record<string, { ar: string }>;
+  usage: Record<string, number>;
 };
 
 export default function Dashboard() {
@@ -33,9 +34,20 @@ export default function Dashboard() {
         الخطة: {ws.plan.plan_name} ({ws.plan.status})
         {ws.plan.trial_ends_at && ` — التجربة تنتهي ${new Date(ws.plan.trial_ends_at).toLocaleDateString('ar-EG')}`}
       </p>
-      <p>
-        الموظفين: {ws.usage.agents} / {ws.plan.limits.agents === -1 ? 'غير محدود' : ws.plan.limits.agents}
-      </p>
+      <dl className="my-3 grid gap-2 rounded border p-3">
+        {Object.entries(ws.catalogue).filter(([key]) => ws.usage[key] !== undefined && ws.plan.limits[key] !== undefined)
+          .map(([key, label]) => {
+            const maximum = ws.plan.limits[key];
+            const used = ws.usage[key];
+            const over = maximum !== -1 && used > maximum;
+            return <div className={`flex justify-between ${over ? 'text-red-700' : ''}`} key={key}>
+              <dt>{label.ar}</dt><dd>{used.toLocaleString('ar-EG')} / {maximum === -1 ? 'غير محدود' : maximum.toLocaleString('ar-EG')}
+                {over && <span> · {ws.plan.plan_name}</span>}</dd>
+            </div>;
+          })}
+      </dl>
+      <a href="/dashboard/templates" className="mt-2 block underline">قوالب واتساب</a>
+      <a href="/pricing" className="mt-2 block underline">الباقات والأسعار</a>
       <a href="/dashboard/inbox" className="mt-4 block font-semibold underline">صندوق الوارد</a>
       <a href="/dashboard/team" className="mt-2 block underline">الفريق</a>
       <a href="/dashboard/channels" className="mt-2 block underline">إدارة القنوات</a>

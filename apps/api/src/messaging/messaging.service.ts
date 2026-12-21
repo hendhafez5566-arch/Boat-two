@@ -1,5 +1,7 @@
+import { LIMIT } from '../plans/limits';
+import { PlansService } from '../plans/plans.service';
 import { assertApprovedTemplate } from './whatsapp-templates.service';
-import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PoolClient } from 'pg';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import { DatabaseService } from '../database/database.service';
@@ -63,6 +65,7 @@ export class MessagingService {
     private readonly events: EventEmitter2,
     whatsapp: WhatsAppAdapter,
     meta: MetaAdapter,
+    private readonly plans: PlansService = new PlansService(db),
   ) {
     this.adapters = { whatsapp, facebook: meta, instagram: meta };
   }
@@ -81,6 +84,7 @@ export class MessagingService {
         throw new NotFoundException('Channel not found');
       }
 
+      await c.query("SELECT pg_advisory_xact_lock(hashtext($1), hashtext($2))", [LIMIT.contacts, channel.tenant_id]);
       // 1) جهة الاتصال
       let contactId: string | undefined = (
         await c.query('SELECT contact_id FROM contact_channels WHERE channel_id = $1 AND external_id = $2', [
@@ -90,6 +94,7 @@ export class MessagingService {
       ).rows[0]?.contact_id;
 
       if (!contactId) {
+        await this.plans.assertMessagingLimit(c, channel.tenant_id, LIMIT.contacts);
         const created = await c.query(
           'INSERT INTO contacts (tenant_id, name, phone) VALUES ($1, $2, $3) RETURNING id',
           [channel.tenant_id, msg.contactName ?? null, channel.type === 'whatsapp' ? msg.contactExternalId : null],
@@ -196,7 +201,7 @@ export class MessagingService {
       `, [p.idempotencyKey, p.conversationId, JSON.stringify(p.content), p.senderType, p.senderUserId ?? null]);
       if (existing) {
         if (!existing.same) throw new ConflictException('Idempotency key already used for a different message');
-        return { id: existing.id, seq: Number(existing.seq), createdAt: existing.created_at, status: existing.status, error: null, created: false };
+        return { id: existing.id, seq: Number(existing.seq), createdAt: existing.created_at, status: existing.status, error: null, internal: false, created: false };
       }
     }
 
@@ -235,13 +240,23 @@ export class MessagingService {
         });
       }
 
-      const error = missingRoute ? 'Conversation not found' : disabled ? 'Channel is disabled'
+      let error = missingRoute ? 'Conversation not found' : disabled ? 'Channel is disabled'
         : expired ? 'WINDOW_EXPIRED: WhatsApp 24-hour window expired' : null;
+      let internal = false;
+      try {
+        await this.plans.assertMessagingLimit(c, p.tenantId, LIMIT.messages);
+      } catch (failure) {
+        if (!storeTerminalFailure || !(failure instanceof ForbiddenException)) throw failure;
+        const response = failure.getResponse();
+        if (typeof response !== 'object' || !('code' in response) || response.code !== 'PLAN_LIMIT') throw failure;
+        internal = true;
+        error = 'PLAN_LIMIT: Monthly outbound allowance reached. Upgrade to send more messages.';
+      }
       const status = error ? 'failed' : row.type === 'web' ? 'sent' : 'queued';
       const msg = (
         await c.query(
-          `INSERT INTO messages (tenant_id, conversation_id, channel_id, direction, sender_type, sender_user_id, type, content, status, idempotency_key, error)
-           VALUES ($1, $2, $3, 'out', $4, $5, $6, $7, $8, COALESCE($9::uuid, gen_random_uuid()), $10) RETURNING id, seq, created_at`,
+          `INSERT INTO messages (tenant_id, conversation_id, channel_id, direction, sender_type, sender_user_id, type, content, status, idempotency_key, error, is_internal)
+           VALUES ($1, $2, $3, 'out', $4, $5, $6, $7, $8, COALESCE($9::uuid, gen_random_uuid()), $10, $11) RETURNING id, seq, created_at`,
           [
             p.tenantId,
             p.conversationId,
@@ -253,13 +268,14 @@ export class MessagingService {
             status,
             p.idempotencyKey ?? null,
             error,
+            internal,
           ],
         )
       ).rows[0];
       await c.query('UPDATE conversations SET last_message_at = now() WHERE id = $1', [p.conversationId]);
       return {
         id: String(msg.id), seq: Number(msg.seq), createdAt: msg.created_at as Date,
-        status, error, created: true,
+        status, error, internal, created: true,
       };
   }
 
@@ -269,7 +285,7 @@ export class MessagingService {
       message: {
         id: queued.id, seq: queued.seq, direction: 'out', senderType: p.senderType,
         senderUserId: p.senderUserId ?? null, type: messageTypeOf(p.content), content: p.content,
-        status: queued.status, error: queued.error, resendOf, isInternal: false, createdAt: queued.createdAt.toISOString(),
+        status: queued.status, error: queued.error, resendOf, isInternal: queued.internal, createdAt: queued.createdAt.toISOString(),
       },
     });
   }

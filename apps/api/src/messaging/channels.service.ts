@@ -1,3 +1,4 @@
+import { LIMIT } from '../plans/limits';
 import { GRAPH } from './adapters/graph-version';
 import { recordAudit } from '../workspace/audit.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
@@ -128,7 +129,7 @@ export class ChannelsService {
     try {
       return await this.db.withTenant(tenantId, async (c) => {
         const count = (await c.query('SELECT count(*)::int AS n FROM channels WHERE deleted_at IS NULL')).rows[0].n;
-        await this.plans.assertWithinLimit(c, 'channels', count);
+        await this.plans.assertWithinLimit(c, LIMIT.channels, count);
         const r = await c.query(
           `INSERT INTO channels (tenant_id, type, name, external_id, credentials_enc, settings, created_by, updated_by)
            VALUES ($1, $2, $3, $4, $5, $6, $7, $7) RETURNING ${PUBLIC_COLS}`,

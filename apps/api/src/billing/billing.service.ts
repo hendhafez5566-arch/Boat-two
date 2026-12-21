@@ -1,3 +1,5 @@
+import { z } from 'zod';
+import { CataloguePrice, matchesStripePrice } from './plan-price';
 import {
   BadRequestException,
   Injectable,
@@ -34,13 +36,17 @@ export class BillingService {
   async createCheckout(tenantId: string, email: string, planCode: string) {
     const stripe = this.requireStripe();
     const plan = (
-      await this.db.query<{ code: string; stripe_price_id: string | null }>(
-        'SELECT code, stripe_price_id FROM plans WHERE code = $1 AND is_active AND price_cents > 0',
+      await this.db.query<{ code: string; stripe_price_id: string | null; limits: Record<string, number> } & CataloguePrice>(
+        'SELECT code, stripe_price_id, price_cents, currency, interval, limits FROM plans WHERE code = $1 AND is_active AND price_cents > 0',
         [planCode],
       )
     ).rows[0];
     if (!plan) throw new NotFoundException('Plan not found');
     if (!plan.stripe_price_id) throw new BadRequestException('Plan has no Stripe price configured');
+
+    if (!matchesStripePrice(plan, await stripe.prices.retrieve(plan.stripe_price_id))) {
+      throw new ServiceUnavailableException('The published plan price does not match Stripe');
+    }
 
     const existing = await this.db.withTenant(tenantId, async (c) =>
       (await c.query('SELECT stripe_customer_id FROM subscriptions')).rows[0],
@@ -53,7 +59,7 @@ export class BillingService {
       customer_email: existing?.stripe_customer_id ? undefined : email,
       client_reference_id: tenantId,
       metadata: { tenantId, planCode: plan.code },
-      subscription_data: { metadata: { tenantId, planCode: plan.code } },
+      subscription_data: { metadata: { tenantId, planCode: plan.code, limitsSnapshot: JSON.stringify(plan.limits) } },
       success_url: `${env.APP_URL}/dashboard?billing=success`,
       cancel_url: `${env.APP_URL}/dashboard?billing=cancelled`,
     });
@@ -91,12 +97,8 @@ export class BillingService {
         const tenantId = s.metadata?.tenantId;
         const planCode = s.metadata?.planCode;
         if (!tenantId || !planCode) break;
-        await this.applySubscription(tenantId, {
-          planCode,
-          status: 'active',
-          customerId: typeof s.customer === 'string' ? s.customer : (s.customer?.id ?? null),
-          subscriptionId: typeof s.subscription === 'string' ? s.subscription : (s.subscription?.id ?? null),
-        });
+        const subscription = typeof s.subscription === 'string' ? await stripe.subscriptions.retrieve(s.subscription) : s.subscription;
+        if (subscription) await this.applyStripeSubscription(tenantId, subscription, planCode);
         break;
       }
       case 'customer.subscription.updated':
@@ -104,17 +106,8 @@ export class BillingService {
         const sub = event.data.object as Stripe.Subscription;
         const tenantId = sub.metadata?.tenantId;
         if (!tenantId) break;
-        const deleted = event.type === 'customer.subscription.deleted';
-        const periodEnd =
-          (sub as unknown as { current_period_end?: number }).current_period_end ??
-          (sub.items.data[0] as unknown as { current_period_end?: number } | undefined)?.current_period_end;
-        await this.applySubscription(tenantId, {
-          planCode: deleted ? 'free' : (sub.metadata?.planCode ?? null),
-          status: deleted ? 'canceled' : (STATUS_MAP[sub.status] ?? 'past_due'),
-          customerId: typeof sub.customer === 'string' ? sub.customer : sub.customer.id,
-          subscriptionId: sub.id,
-          periodEnd: periodEnd ? new Date(periodEnd * 1000) : null,
-        });
+        await this.applyStripeSubscription(tenantId, sub, sub.metadata?.planCode ?? null,
+          event.type === 'customer.subscription.deleted');
         break;
       }
       case 'invoice.payment_failed': {
@@ -130,6 +123,20 @@ export class BillingService {
     return { received: true };
   }
 
+  private async applyStripeSubscription(tenantId: string, sub: Stripe.Subscription, planCode: string | null, deleted = false) {
+    const periodEnd = (sub as unknown as { current_period_end?: number }).current_period_end
+      ?? (sub.items.data[0] as unknown as { current_period_end?: number } | undefined)?.current_period_end;
+    let snapshot: Record<string, number> | undefined;
+    try {
+      snapshot = z.record(z.number().int()).parse(JSON.parse(sub.metadata?.limitsSnapshot ?? 'null'));
+    } catch { /* The subscription may have been created before checkout snapshots. */ }
+    await this.applySubscription(tenantId, {
+      planCode: deleted ? 'free' : planCode, status: deleted ? 'canceled' : (STATUS_MAP[sub.status] ?? 'past_due'),
+      customerId: typeof sub.customer === 'string' ? sub.customer : sub.customer.id,
+      subscriptionId: sub.id, periodEnd: periodEnd ? new Date(periodEnd * 1000) : null, snapshot,
+    });
+  }
+
   private async applySubscription(
     tenantId: string,
     p: {
@@ -138,6 +145,7 @@ export class BillingService {
       customerId: string | null;
       subscriptionId: string | null;
       periodEnd?: Date | null;
+      snapshot?: Record<string, number>;
     },
   ) {
     await this.db.withTenant(tenantId, async (c) => {
@@ -147,9 +155,19 @@ export class BillingService {
            status = $2,
            stripe_customer_id = COALESCE($3, stripe_customer_id),
            stripe_subscription_id = COALESCE($4, stripe_subscription_id),
+           limits_snapshot = CASE
+             WHEN $2 IN ('trialing', 'canceled') THEN NULL
+             WHEN $5::timestamptz IS NULL THEN limits_snapshot
+             WHEN stripe_subscription_id IS DISTINCT FROM $4 OR limits_snapshot IS NULL
+               THEN COALESCE($6::jsonb, (SELECT limits FROM plans WHERE id = COALESCE((SELECT id FROM plans WHERE code = $1), plan_id)))
+             WHEN $5::timestamptz > current_period_end
+               THEN (SELECT limits FROM plans WHERE id = COALESCE((SELECT id FROM plans WHERE code = $1), plan_id))
+             ELSE limits_snapshot END,
            current_period_end = COALESCE($5, current_period_end),
-           updated_at = now()`,
-        [p.planCode, p.status, p.customerId, p.subscriptionId, p.periodEnd ?? null],
+           updated_at = now()
+         WHERE $2 = 'canceled' OR $5::timestamptz IS NULL OR current_period_end IS NULL
+           OR stripe_subscription_id IS DISTINCT FROM $4 OR current_period_end <= $5::timestamptz`,
+        [p.planCode, p.status, p.customerId, p.subscriptionId, p.periodEnd ?? null, p.snapshot ? JSON.stringify(p.snapshot) : null],
       );
     });
   }
