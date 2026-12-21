@@ -101,7 +101,6 @@ export class MessagingService {
       ).rows[0]?.contact_id;
 
       if (!contactId) {
-        await this.plans.assertMessagingLimit(c, channel.tenant_id, LIMIT.contacts);
         const created = await c.query(
           'INSERT INTO contacts (tenant_id, name, phone) VALUES ($1, $2, $3) RETURNING id',
           [channel.tenant_id, msg.contactName ?? null, channel.type === 'whatsapp' ? msg.contactExternalId : null],

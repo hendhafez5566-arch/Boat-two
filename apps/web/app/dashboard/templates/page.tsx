@@ -3,11 +3,12 @@
 import { FormEvent, useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { api } from '../../../lib/api';
-import { templateBody, templateVariables, WhatsAppTemplate } from '../../../lib/whatsapp-templates';
+import { templateBody, templateSendBlockLabel, templateVariables, WhatsAppTemplate } from '../../../lib/whatsapp-templates';
 
 type Channel = { id: string; name: string; type: string; settings: { wabaId?: string } };
 
 const labels: Record<string, string> = {
+  in_appeal: 'قيد الاستئناف', limit_exceeded: 'تجاوز حد Meta', unknown: 'حالة غير معروفة من Meta',
   draft: 'مسودة', pending: 'قيد المراجعة', approved: 'معتمد', rejected: 'مرفوض', paused: 'موقوف مؤقتًا', disabled: 'معطّل',
 };
 
@@ -15,6 +16,7 @@ export default function Templates() {
   const [items, setItems] = useState<WhatsAppTemplate[]>([]);
   const [channels, setChannels] = useState<Channel[]>([]);
   const [manager, setManager] = useState(false);
+  const [category, setCategory] = useState('UTILITY');
   const [body, setBody] = useState('');
   const [examples, setExamples] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -54,16 +56,17 @@ export default function Templates() {
   return <main dir="rtl" className="mx-auto max-w-4xl space-y-5 p-4">
     <h1 className="text-xl font-semibold">قوالب واتساب</h1>
     {error && <p role="alert" className="text-red-700">{error}</p>}
-    {manager && !connected.length && <p>أضف معرّف حساب واتساب للأعمال عند ربط قناة واتساب. <Link href="/dashboard/channels" className="underline">القنوات</Link></p>}
+    {manager && !connected.length && <p>أضف معرّف حساب واتساب للأعمال لقناة واتساب موجودة أو عند إضافة قناة جديدة. <Link href="/dashboard/channels" className="underline">القنوات</Link></p>}
     {manager && !!connected.length && <form className="grid gap-3 rounded border p-3 sm:grid-cols-2" onSubmit={submit}>
       <label>القناة <select name="channelId" className="block w-full rounded border p-2">
         {connected.map((channel) => <option value={channel.id} key={channel.id}>{channel.name}</option>)}
       </select></label>
       <label>اسم القالب <input name="name" dir="ltr" pattern="[a-z0-9_]+" maxLength={512} required className="block w-full rounded border p-2" /></label>
       <label>رمز اللغة <input name="language" dir="ltr" defaultValue="ar" required className="block w-full rounded border p-2" /></label>
-      <label>الفئة <select name="category" className="block w-full rounded border p-2">
-        <option value="UTILITY">خدمي</option><option value="MARKETING">تسويقي</option>
+      <label>الفئة <select name="category" value={category} onChange={(event) => setCategory(event.target.value)} className="block w-full rounded border p-2">
+        <option value="UTILITY">خدمي</option><option value="MARKETING">تسويقي</option><option value="AUTHENTICATION">مصادقة</option>
       </select></label>
+      {category === 'AUTHENTICATION' ? <p>تستخدم Meta نص رمز التحقق وزر نسخ الرمز.</p> : <>
       <label className="sm:col-span-2">النص <textarea value={body} onChange={(event) => setBody(event.target.value)}
         placeholder="مرحبًا {{1}}" required maxLength={1024} className="block w-full rounded border p-2" /></label>
       {variables.map((key) => <label key={key}>مثال للمتغيّر {key}
@@ -73,6 +76,7 @@ export default function Templates() {
       {body && <p className="whitespace-pre-wrap rounded bg-slate-50 p-2 sm:col-span-2">
         {body.replace(/{{([a-z_0-9]+)}}/g, (literal, key: string) => examples[key] || literal)}
       </p>}
+      </>}
       <button disabled={busy} className="w-fit rounded bg-blue-700 px-3 py-2 text-white">إنشاء وإرسال للمراجعة</button>
     </form>}
     {!items.length && <p>لا توجد قوالب في مساحة العمل.</p>}
@@ -82,6 +86,8 @@ export default function Templates() {
         <span className="rounded bg-slate-100 px-2">{labels[item.status] ?? item.status}</span>
       </div>
       <p className="whitespace-pre-wrap">{templateBody(item)}</p>
+      {item.status === 'unknown' && item.provider_status && <p dir="ltr">{item.provider_status}</p>}
+      {item.send_block_reason && <p className="text-amber-800">{templateSendBlockLabel(item.send_block_reason)}</p>}
       {item.rejected_reason && <p className="break-words text-red-700">{item.rejected_reason}</p>}
       {manager && <div className="flex gap-3">
         {(item.status === 'draft' || item.status === 'rejected') && <button disabled={busy} className="underline"

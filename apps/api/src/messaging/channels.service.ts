@@ -54,6 +54,7 @@ export const updateChannelSchema = z.object({
   name: z.string().min(1).max(80).optional(),
   status: z.enum(['active', 'disabled']).optional(),
   settings: widgetSettingsSchema.partial().optional(),
+  wabaId: z.string().regex(/^\d{3,32}$/).optional(),
 });
 
 const PUBLIC_COLS = 'id, type, name, external_id, settings, status, created_at';
@@ -103,16 +104,8 @@ export class ChannelsService {
         externalId = input.credentials.phoneNumberId;
         if (input.credentials.wabaId) {
           const { wabaId, accessToken } = input.credentials;
-          try {
-            const response = await fetch(GRAPH + '/' + wabaId + '?fields=id', {
-              headers: { Authorization: 'Bearer ' + accessToken }, signal: AbortSignal.timeout(10000), redirect: 'error',
-            });
-            const result = z.object({ id: z.string() }).safeParse(await response.json());
-            if (!response.ok || !result.success || result.data.id !== wabaId) throw new Error('Verification failed');
-            settings = { wabaId };
-          } catch {
-            throw new BadRequestException('Unable to verify the WhatsApp Business Account ID and token with Meta');
-          }
+          await this.verifyWaba(wabaId, accessToken, externalId);
+          settings = { wabaId };
         }
         credentialsEnc = this.crypto.encrypt(input.credentials);
         break;
@@ -146,11 +139,49 @@ export class ChannelsService {
     }
   }
 
+  private async verifyWaba(wabaId: string, accessToken: string, phoneNumberId: string) {
+    const phones = z.object({
+      data: z.array(z.object({ id: z.string() })),
+      paging: z.object({
+        next: z.string().optional(), cursors: z.object({ after: z.string().optional() }).optional(),
+      }).optional(),
+    });
+    const url = new URL(GRAPH + '/' + wabaId + '/phone_numbers');
+    url.searchParams.set('fields', 'id');
+    const cursors = new Set<string>();
+    const signal = AbortSignal.timeout(10000);
+    try {
+      for (;;) {
+        const response = await fetch(url, {
+          headers: { Authorization: 'Bearer ' + accessToken }, signal, redirect: 'error',
+        });
+        if (!response.ok) break;
+        const page = phones.parse(await response.json());
+        if (page.data.some((phone) => phone.id === phoneNumberId)) return;
+        const cursor = page.paging?.cursors?.after;
+        if (!page.paging?.next || !cursor || cursors.has(cursor)) break;
+        cursors.add(cursor);
+        url.searchParams.set('after', cursor);
+      }
+    } catch {
+      throw new BadRequestException('Unable to verify the WhatsApp Business Account with Meta');
+    }
+    throw new BadRequestException('Meta did not verify this phone number under the WhatsApp Business Account');
+  }
+
   update(tenantId: string, id: string, input: z.infer<typeof updateChannelSchema>, actor: string | null = null) {
     return this.db.withTenant(tenantId, async (c) => {
-      const cur = (await c.query('SELECT settings FROM channels WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
+      const cur = (await c.query<Pick<ChannelRow, 'settings' | 'type' | 'credentials_enc'> & { external_id: string }>('SELECT settings, type, credentials_enc, external_id FROM channels WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
       if (!cur) throw new NotFoundException('Channel not found');
-      const settings = input.settings ? { ...cur.settings, ...input.settings } : cur.settings;
+      const settings: Record<string, unknown> = { ...cur.settings, ...input.settings };
+      if (input.wabaId) {
+        if (cur.type !== 'whatsapp') throw new BadRequestException('WABA IDs are only supported on WhatsApp channels');
+        if (cur.settings.wabaId && cur.settings.wabaId !== input.wabaId) {
+          throw new ConflictException('This channel already has a verified WhatsApp Business Account ID');
+        }
+        await this.verifyWaba(input.wabaId, this.credentials(cur).accessToken, cur.external_id);
+        settings.wabaId = input.wabaId;
+      }
       const r = await c.query(
         `UPDATE channels SET name = COALESCE($2, name), status = COALESCE($3, status), settings = $4, updated_by = $5
          WHERE id = $1 RETURNING ${PUBLIC_COLS}`,

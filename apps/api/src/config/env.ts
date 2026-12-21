@@ -18,6 +18,7 @@ const schema = z.object({
   TRIAL_DAYS: z.coerce.number().default(14),
   PUBLIC_API_URL: z.string().url().default('http://localhost:4000'),
   ENCRYPTION_KEY: z.string().regex(/^[0-9a-fA-F]{64}$/, 'ENCRYPTION_KEY must be 64 hex chars'),
+  META_GRAPH_VERSION: z.string().regex(/^v[0-9]+\.[0-9]+$/).default('v21.0'),
   META_APP_SECRET: z.string().optional(),
   META_VERIFY_TOKEN: z.string().optional(),
   UPLOAD_DIR: z.string().default('./uploads'),

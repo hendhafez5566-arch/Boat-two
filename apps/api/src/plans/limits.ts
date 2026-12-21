@@ -10,7 +10,7 @@ export const LIMIT_CATALOGUE = {
   [LIMIT.agents]: { ar: 'مقاعد الفريق', en: 'Team seats', unit: 'seats', measured: 'Members and active invitations', enforcedBy: 'workspace/workspace.controller.ts:invite' },
   [LIMIT.channels]: { ar: 'القنوات', en: 'Channels', unit: 'channels', measured: 'Active and disabled channels excluding deleted channels', enforcedBy: 'messaging/channels.service.ts:create' },
   [LIMIT.flows]: { ar: 'السيناريوهات', en: 'Flows', unit: 'flows', measured: 'Saved flows', enforcedBy: 'flows/flows.service.ts:create' },
-  [LIMIT.contacts]: { ar: 'جهات الاتصال', en: 'Contacts', unit: 'contacts', measured: 'Saved contacts', enforcedBy: 'messaging/messaging.service.ts:receive' },
+  [LIMIT.contacts]: { ar: 'جهات الاتصال', en: 'Contacts', unit: 'contacts', measured: 'Saved contacts. Cap applies to manual creation.', enforcedBy: 'inbox/inbox.controller.ts:createContact' },
   [LIMIT.messages]: { ar: 'الرسائل الصادرة شهريًا', en: 'Monthly outbound messages', unit: 'messages', measured: 'Outbound non-internal messages in the UTC calendar month', enforcedBy: 'messaging/messaging.service.ts:enqueueOutbound' },
   [LIMIT.knowledge]: { ar: 'مصادر المعرفة', en: 'Knowledge sources', unit: 'sources', measured: 'Saved knowledge sources', enforcedBy: 'ai/knowledge/knowledge.service.ts:insert' },
   [LIMIT.ai]: { ar: 'ردود الذكاء الاصطناعي شهريًا', en: 'Monthly AI replies', unit: 'replies', measured: 'Settled replies and active reservations', enforcedBy: 'ai/ai.service.ts:reserveReply' },

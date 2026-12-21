@@ -191,7 +191,7 @@ jobs:
           DATABASE_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432/chatbot
           DATABASE_URL: postgres://app_user:app_pass@127.0.0.1:5432/chatbot
         run: timeout 45s node scripts/phase6-team-smoke.mjs
-      - name: Rehearse previous and current APIs on a restored database with migration 025
+      - name: Rehearse previous and current APIs on a restored database with migrations 025 and 026
         shell: bash
         run: |
           previous=3a6378a7a0f95e01af991171d1c116440b08f5d8
@@ -214,6 +214,7 @@ jobs:
           docker compose exec -T postgres psql -U postgres -d templates_restored_025 -v ON_ERROR_STOP=1 --single-transaction -f - < apps/api/src/database/migrations/025_templates_pricing.sql
           docker compose exec -T postgres psql -U postgres -d templates_restored_025 -At -v ON_ERROR_STOP=1 \
             -c "SELECT limits_snapshot = plans.limits FROM subscriptions JOIN plans ON plans.id=plan_id WHERE tenant_id='0fa7351d-6ab1-4b13-84bd-f0eff27e9d17'" | grep -x t
+          docker compose exec -T postgres psql -U postgres -d templates_restored_025 -v ON_ERROR_STOP=1 --single-transaction -f - < apps/api/src/database/migrations/026_plan_features_template_status.sql
           rm "$baseline/pre-025.dump"
           docker build -f "$baseline/apps/api/Dockerfile" -t boat-team-previous "$baseline"
           docker run -d --name boat-team-rollback --network host \

@@ -13,6 +13,8 @@ import { GRAPH } from '../messaging/adapters/adapter';
 import { ChannelRow, ChannelsService } from '../messaging/channels.service';
 import { contentSchema } from '../messaging/message-content';
 import { MessagingService, PROVIDER_CLOSED_WINDOW } from '../messaging/messaging.service';
+import { LIMIT } from '../plans/limits';
+import { PlansService } from '../plans/plans.service';
 import { AssignmentService } from './assignment.service';
 import { escapeLike } from './assignment';
 
@@ -50,6 +52,7 @@ export class InboxController {
     private readonly assignment: AssignmentService,
     private readonly channels: ChannelsService,
     private readonly events: EventEmitter2,
+    private readonly plans: PlansService,
   ) {}
 
   private changed(tenantId: string, conversationId: string, reason: string) {
@@ -79,6 +82,23 @@ export class InboxController {
   }
 
   // ---------------------------------------------------------------- list / counts / detail
+
+  @Roles('owner', 'admin', 'agent') @Post('contacts')
+  createContact(@Req() req: AuthedRequest, @Body() body: unknown) {
+    const contact = parse(z.object({
+      name: z.string().trim().min(1).max(120),
+      phone: z.string().trim().min(1).max(40).optional(),
+    }), body);
+    const tenant = req.user.tenantId;
+    return this.db.withTenant(tenant, async (client) => {
+      await this.plans.assertMessagingLimit(client, tenant, LIMIT.contacts);
+      const result = await client.query<{ id: string; name: string; phone: string | null }>(
+        'INSERT INTO contacts (tenant_id, name, phone) VALUES ($1, $2, $3) RETURNING id, name, phone',
+        [tenant, contact.name, contact.phone ?? null],
+      );
+      return result.rows[0];
+    });
+  }
 
   @Roles('owner', 'admin', 'agent') @Get('conversations')
   list(@Req() req: AuthedRequest, @Query() query: unknown) {

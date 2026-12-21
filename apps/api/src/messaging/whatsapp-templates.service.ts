@@ -7,19 +7,35 @@ import { GRAPH, graphPost } from './adapters/adapter';
 import { ChannelsService } from './channels.service';
 import { templateContent } from './message-content';
 
-const status = z.enum(['draft', 'pending', 'approved', 'rejected', 'paused', 'disabled']);
+const status = z.enum(['draft', 'pending', 'approved', 'rejected', 'paused', 'disabled', 'in_appeal', 'limit_exceeded', 'unknown']);
 export const templateFilter = z.object({ channelId: z.string().uuid().optional(), status: status.optional() });
 export const draftSchema = z.object({
   channelId: z.string().uuid(), name: z.string().regex(/^[a-z0-9_]{1,512}$/),
   language: z.string().regex(/^[a-z]{2,3}(?:_[A-Z]{2})?$/),
-  category: z.enum(['UTILITY', 'MARKETING']), body: z.string().trim().min(1).max(1024),
+  category: z.enum(['UTILITY', 'MARKETING', 'AUTHENTICATION']), body: z.string().trim().max(1024).default(''),
   examples: z.record(z.string().trim().min(1).max(1024)).default({}),
 });
 type Draft = z.infer<typeof draftSchema>;
 type Status = z.infer<typeof status>;
 type Template = { id: string; tenant_id: string; channel_id: string; name: string; language: string;
-  category: string; components: { type: string; text?: string }[]; variable_examples: Record<string, string>;
+  category: string; components: TemplateComponent[]; variable_examples: Record<string, string>;
   status: Status; meta_template_id: string | null };
+type TemplateComponent = { type: string; text?: string; format?: string };
+const providerStatuses: Record<string, Status> = {
+  PENDING: 'pending', APPROVED: 'approved', REJECTED: 'rejected', PAUSED: 'paused', DISABLED: 'disabled',
+  IN_APPEAL: 'in_appeal', LIMIT_EXCEEDED: 'limit_exceeded',
+};
+function templateSendBlock(components: TemplateComponent[]) {
+  if (components.some((item) => item.type.toUpperCase() === 'BUTTONS')) return 'TEMPLATE_BUTTONS_UNSUPPORTED';
+  if (components.some((item) => item.type.toUpperCase() === 'HEADER' && item.format?.toUpperCase() !== 'TEXT')) {
+    return 'TEMPLATE_MEDIA_HEADER_UNSUPPORTED';
+  }
+  if (components.some((item) => !['BODY', 'HEADER', 'FOOTER'].includes(item.type.toUpperCase()))) {
+    return 'TEMPLATE_COMPONENT_UNSUPPORTED';
+  }
+  return null;
+}
+
 type Channel = { id: string; credentials_enc: string | null; waba: string | null };
 const providerRow = z.object({
   id: z.string(), name: z.string(), language: z.string(), status: z.string(), category: z.string().optional(),
@@ -35,16 +51,22 @@ export async function assertApprovedTemplate(client: PoolClient, channelId: stri
     "SELECT components FROM whatsapp_templates WHERE channel_id = $1 AND name = $2 AND language = $3 AND status = 'approved'",
     [channelId, template.name, template.language],
   );
-  if (!row || row.components.some((component) => component.type.toUpperCase() !== 'BODY')) {
-    throw new BadRequestException({ code: 'TEMPLATE_NOT_APPROVED', message: 'An approved text template is required for this channel' });
+  if (!row) {
+    throw new BadRequestException({ code: 'TEMPLATE_NOT_APPROVED', message: 'An approved template is required for this channel' });
   }
-  const variables = bodyVariables(row.components[0]?.text ?? '');
-  const parameters = template.parameters ?? template.components?.[0]?.parameters ?? [];
-  const names = parameters.map((item) => item.parameter_name);
-  if (parameters.length !== variables.length || (variables.some((key) => !/^\d+$/.test(key))
-    ? new Set(names).size !== variables.length || variables.some((key) => !names.includes(key))
-    : names.some(Boolean))) {
-    throw new BadRequestException({ code: 'TEMPLATE_PARAMETERS', message: 'Supply all template parameters in the required format' });
+  const block = templateSendBlock(row.components);
+  if (block) throw new BadRequestException({ code: block, message: 'This template contains a component that cannot be sent yet' });
+
+  for (const section of ['header', 'body'] as const) {
+    const variables = bodyVariables(row.components.find((item) => item.type.toLowerCase() === section)?.text ?? '');
+    const parameters = template.components?.find((item) => item.type === section)?.parameters
+      ?? (section === 'body' ? template.parameters : undefined) ?? [];
+    const names = parameters.map((item) => item.parameter_name);
+    if (parameters.length !== variables.length || (variables.some((key) => !/^\d+$/.test(key))
+      ? new Set(names).size !== variables.length || variables.some((key) => !names.includes(key))
+      : names.some(Boolean))) {
+      throw new BadRequestException({ code: 'TEMPLATE_PARAMETERS', message: 'Supply all template parameters in the required format' });
+    }
   }
 }
 
@@ -62,12 +84,12 @@ export class WhatsAppTemplatesService {
 
   list(tenant: string, filter: z.infer<typeof templateFilter>) {
     return this.db.withTenant(tenant, async (client) => {
-      const rows = await client.query(`
+      const rows = await client.query<Template & { channel_name: string }>(`
         SELECT t.*, c.name AS channel_name FROM whatsapp_templates t JOIN channels c ON c.id = t.channel_id
         WHERE c.deleted_at IS NULL AND ($1::uuid IS NULL OR channel_id = $1) AND ($2::text IS NULL OR t.status = $2)
         ORDER BY t.updated_at DESC
       `, [filter.channelId ?? null, filter.status ?? null]);
-      return rows.rows;
+      return rows.rows.map((row) => ({ ...row, send_block_reason: templateSendBlock(row.components) }));
     });
   }
 
@@ -80,13 +102,15 @@ export class WhatsAppTemplatesService {
   }
 
   async create(tenant: string, actor: string, value: Draft) {
-    const variables = bodyVariables(value.body);
+    const authentication = value.category === 'AUTHENTICATION';
+    if (!authentication && !value.body) throw new BadRequestException('Template body is required');
+    const variables = authentication ? [] : bodyVariables(value.body);
     const named = variables.some((key) => !/^\d+$/.test(key));
     if (named ? variables.some((key) => /^\d+$/.test(key)) : variables.some((key, i) => Number(key) !== i + 1)) {
       throw new BadRequestException('Use named variables or consecutively numbered variables starting with 1');
     }
-    if (value.body.replace(/{{([a-z_][a-z_0-9]*|[1-9][0-9]*)}}/g, '').includes('{{')
-        || variables.some((key) => !value.examples[key])) {
+    if (!authentication && (value.body.replace(/{{([a-z_][a-z_0-9]*|[1-9][0-9]*)}}/g, '').includes('{{')
+        || variables.some((key) => !value.examples[key]))) {
       throw new BadRequestException('Provide an example for every valid placeholder');
     }
     const example = named
@@ -98,7 +122,9 @@ export class WhatsAppTemplatesService {
         INSERT INTO whatsapp_templates(tenant_id, channel_id, name, language, category, components, variable_examples, created_by)
         VALUES ($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT DO NOTHING RETURNING *
       `, [tenant, value.channelId, value.name, value.language, value.category,
-        JSON.stringify([{ type: 'BODY', text: value.body, ...(variables.length ? { example } : {}) }]), value.examples, actor]);
+        JSON.stringify(authentication
+          ? [{ type: 'BODY', add_security_recommendation: true }, { type: 'BUTTONS', buttons: [{ type: 'OTP', otp_type: 'COPY_CODE' }] }]
+          : [{ type: 'BODY', text: value.body, ...(variables.length ? { example } : {}) }]), value.examples, actor]);
       if (!row) throw new ConflictException('A template already exists with this name and language');
       await event(client, row, actor, 'draft', null, 'created');
       return row;
@@ -162,14 +188,13 @@ export class WhatsAppTemplatesService {
         url.searchParams.set('after', next);
       } while (!match);
       if (!match) throw new NotFoundException('Template not found at Meta');
-      const known = status.safeParse(match.status.toLowerCase());
-      const next = known.success ? known.data : 'disabled';
+      const next = Object.hasOwn(providerStatuses, match.status) ? providerStatuses[match.status] : 'unknown';
       const reason = match.rejected_reason ?? null;
       const result = await client.query(`
-        UPDATE whatsapp_templates SET status=$2, meta_template_id=$3, rejected_reason=$4, last_synced_at=now(),
+        UPDATE whatsapp_templates SET status=$2, meta_template_id=$3, provider_status=$7, rejected_reason=$4, last_synced_at=now(),
           decided_at=CASE WHEN status <> $2 AND $2 IN ('approved','rejected','paused','disabled') THEN now() ELSE decided_at END,
           components=COALESCE($5,components), category=COALESCE($6,category), updated_at=now() WHERE id=$1 RETURNING *
-      `, [id, next, match.id, reason, match.components ? JSON.stringify(match.components) : null, match.category ?? null]);
+      `, [id, next, match.id, reason, match.components ? JSON.stringify(match.components) : null, match.category ?? null, match.status]);
       await event(client, row, actor, next, reason, 'synced');
       return result.rows[0];
     });

@@ -63,7 +63,7 @@ export default function MessageBubble({ m, conversationId, name }: { m: any; con
         {mine && who && <div className="mb-0.5 text-xs opacity-80">{who}</div>}
         {c.template && <div className="space-y-1">
           <p dir="ltr">{c.template.name} · {c.template.language}</p>
-          <ul>{(c.template.parameters ?? c.template.components?.[0]?.parameters ?? []).map(
+          <ul>{(c.template.parameters ?? c.template.components?.flatMap((component: { parameters: { text: string }[] }) => component.parameters) ?? []).map(
             (parameter: { text: string; parameter_name?: string }, index: number) =>
               <li key={parameter.parameter_name ?? index}>{parameter.parameter_name ?? index + 1} · {parameter.text}</li>,
           )}</ul>

@@ -63,7 +63,8 @@ try {
   }
 
   const channel = await call('/channels', 201, { type: 'web', name: 'Pricing fixture' }, headers);
-  const contact = (await admin.query('INSERT INTO contacts(tenant_id,name) VALUES ($1,$2) RETURNING id', [account.tenantId, 'Existing'])).rows[0].id;
+  assert.equal((await admin.query("SELECT count(*)::int AS count FROM plans WHERE features ?| ARRAY['white_label','api_access','broadcasts']")).rows[0].count, 0);
+  const { id: contact } = await call('/contacts', 201, { name: 'Existing' }, headers);
   await admin.query("INSERT INTO contact_channels(tenant_id,contact_id,channel_id,external_id) VALUES ($1,$2,$3,'visitor-fixture')",
     [account.tenantId, contact, channel.id]);
   const { rows: [conversation] } = await admin.query('INSERT INTO conversations(tenant_id,channel_id,contact_id) VALUES ($1,$2,$3) RETURNING id',
@@ -74,9 +75,15 @@ try {
   assert.equal(blocked.code, 'PLAN_LIMIT');
   assert.equal(blocked.max, initial.limits.messages_per_month);
   const visitor = await call('/widget/' + channel.external_id + '/session', 201, {}, { origin: 'http://127.0.0.1:3000' });
-  const contactBlocked = await call('/widget/' + channel.external_id + '/messages?visitorId=' + visitor.visitorId, 403,
+  await call('/widget/' + channel.external_id + '/messages?visitorId=' + visitor.visitorId, 201,
     { text: 'New contact', clientMsgId: randomUUID() }, { origin: 'http://127.0.0.1:3000', 'x-visitor-token': visitor.token });
+  const contactBlocked = await call('/contacts', 403, { name: 'Over quota' }, headers);
+  assert.equal(contactBlocked.code, 'PLAN_LIMIT');
   assert.equal(contactBlocked.max, initial.limits.contacts);
+  const dashboard = await call('/workspace', 200, undefined, headers);
+  assert.equal(dashboard.usage.contacts, 2);
+  assert.equal(dashboard.plan.limits.contacts, 1);
+  assert.equal(dashboard.plan.plan_name, 'Pricing fixture');
   await admin.query("UPDATE plans SET limits = limits || '{\"messages_per_month\":2}' WHERE code=$1", [planCode]);
   assert.equal((await advertised()).limits.messages_per_month, 2);
   await call(path, 201, { text: 'Raised quota' }, headers);

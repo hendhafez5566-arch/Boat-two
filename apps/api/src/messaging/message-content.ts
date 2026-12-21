@@ -8,9 +8,11 @@ export const templateParameter = z.object({
 const parameters = z.array(templateParameter).max(50);
 export const templateContent = z.object({
   name: z.string().regex(/^[a-z0-9_]{1,512}$/), language: z.string().regex(/^[a-z]{2,3}(?:_[A-Z]{2})?$/),
-  components: z.array(z.object({ type: z.literal('body'), parameters })).max(1).optional(),
+  components: z.array(z.object({ type: z.enum(['header', 'body']), parameters })).max(2).optional(),
   parameters: parameters.optional(),
-}).refine((value) => !(value.parameters && value.components), 'Use either parameters or components');
+}).refine((value) => !(value.parameters && value.components), 'Use either parameters or components')
+  .refine((value) => !value.components || new Set(value.components.map((item) => item.type)).size === value.components.length,
+    'Provide each component only once');
 
 const row = z.object({
   id: z.string().min(1).max(200),

@@ -21,7 +21,7 @@ test('catalogue covers seeded limits with localized labels and real enforcement 
     const code = readFileSync(join(__dirname, '..', file), 'utf8');
     assert.ok(code.includes(fn + '('), description.enforcedBy);
     const constant = Object.entries(LIMIT).find(([, key]) => key === name)?.[0];
-    assert.ok(code.includes('LIMIT.' + constant), name);
+    assert.ok(new RegExp('\\bLIMIT\\.' + constant + '\\b').test(code), name);
   }
 });
 

@@ -8,6 +8,7 @@ type Channel = {
   name: string;
   external_id: string;
   status: string;
+  settings: { wabaId?: string };
   widgetSnippet?: string;
 };
 
@@ -31,13 +32,33 @@ const FIELDS: Record<string, { key: string; label: string; optional?: boolean }[
 export default function Channels() {
   const [items, setItems] = useState<Channel[]>([]);
   const [type, setType] = useState('web');
+  const [manager, setManager] = useState(false);
+  const [updatingWaba, setUpdatingWaba] = useState<string>();
   const [error, setError] = useState('');
 
   const load = () => api<Channel[]>('/channels').then(setItems).catch((e) => setError(e.message));
 
   useEffect(() => {
     load();
+    void api<{ role: string }>('/workspace').then(({ role }) => setManager(role === 'owner' || role === 'admin'))
+      .catch((failure: Error) => setError(failure.message));
   }, []);
+
+  async function saveWaba(event: React.FormEvent<HTMLFormElement>, id: string) {
+    event.preventDefault();
+    if (updatingWaba) return;
+    const wabaId = new FormData(event.currentTarget).get('wabaId');
+    setUpdatingWaba(id);
+    setError('');
+    try {
+      const updated = await api<Channel>('/channels/' + id, { method: 'PATCH', body: JSON.stringify({ wabaId }) });
+      setItems((current) => current.map((item) => item.id === id ? updated : item));
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'تعذّر تحديث معرّف حساب واتساب.');
+    } finally {
+      setUpdatingWaba(undefined);
+    }
+  }
 
   async function create(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -76,6 +97,19 @@ export default function Channels() {
               <strong>{c.name} <span className="text-sm text-gray-500">({c.type})</span></strong>
               <button onClick={() => remove(c.id)} className="text-sm text-red-600">حذف</button>
             </div>
+            {manager && c.type === 'whatsapp' && !c.settings.wabaId && <form className="mt-2 flex flex-wrap items-end gap-2"
+              onSubmit={(event) => void saveWaba(event, c.id)}>
+              <label className="text-sm">معرّف حساب واتساب للأعمال
+                <input key={c.settings.wabaId} name="wabaId" defaultValue={c.settings.wabaId} required
+                  inputMode="numeric" pattern="[0-9]{3,32}" dir="ltr" className="block rounded border p-1" />
+              </label>
+              <button disabled={!!updatingWaba} className="rounded border px-2 py-1">
+                {updatingWaba === c.id ? 'جارٍ التحقق…' : 'تحقّق واحفظ'}
+              </button>
+            </form>}
+            {c.type === 'whatsapp' && c.settings.wabaId && <p className="mt-2 text-sm">
+              حساب واتساب للأعمال <bdi>{c.settings.wabaId}</bdi>
+            </p>}
             {c.widgetSnippet && (
               <>
                 <p className="mt-2 text-sm">الصق الكود في موقعك قبل &lt;/body&gt;:</p>

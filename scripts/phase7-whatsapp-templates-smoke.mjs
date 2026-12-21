@@ -37,21 +37,27 @@ const wabaId = '1123456';
 const phoneNumberId = '1123457';
 const sends = [];
 let remoteStatus = 'PENDING';
+let remoteComponents = [{ type: 'BODY', text: 'أهلًا {{1}}' }];
+let submission;
 let refusal;
 let sendError;
 const realFetch = globalThis.fetch;
 globalThis.fetch = async (input, init) => {
   const url = new globalThis.URL(input);
   assert.equal(url.hostname, 'graph.facebook.com');
-  if (url.pathname.endsWith('/' + wabaId)) return globalThis.Response.json({ id: wabaId });
+  if (url.pathname.endsWith('/phone_numbers')) {
+    assert.equal(init.headers.Authorization, 'Bearer synthetic-provider-token');
+    return globalThis.Response.json({ data: [{ id: url.pathname.endsWith('/' + wabaId + '/phone_numbers') ? phoneNumberId : '123' }] });
+  }
   if (url.pathname.endsWith('/message_templates')) {
     if (init?.method === 'POST') {
+      submission = JSON.parse(init.body);
       if (refusal) return globalThis.Response.json({ error: { message: refusal, code: 100 } }, { status: 400 });
-      return globalThis.Response.json({ id: '9000', status: 'APPROVED' });
+      return globalThis.Response.json({ id: submission.category === 'AUTHENTICATION' ? '9010' : '9000', status: 'APPROVED' });
     }
     return globalThis.Response.json({ data: [{ id: '9000', name: 'fixture_notice', language: 'ar', status: remoteStatus,
       category: 'UTILITY', rejected_reason: remoteStatus === 'REJECTED' ? 'Fixture rejection' : null,
-      components: [{ type: 'BODY', text: 'أهلًا {{1}}' }] }] });
+      components: remoteComponents }] });
   }
   if (url.pathname.endsWith('/messages')) {
     sends.push(JSON.parse(init.body));
@@ -67,7 +73,11 @@ try {
   await admin.query('INSERT INTO users (id,email,full_name) VALUES ($1,$2,$3)', [actor, actor + '@example.invalid', 'Fixture agent']);
   await admin.query("INSERT INTO subscriptions (tenant_id,plan_id,status) SELECT $1,id,'active' FROM plans WHERE code='free'", [tenant]);
   const channel = await channels.create(tenant, { type: 'whatsapp', name: 'Fixture',
-    credentials: { accessToken: 'synthetic-provider-token', phoneNumberId, wabaId } }, actor);
+    credentials: { accessToken: 'synthetic-provider-token', phoneNumberId } }, actor);
+  assert.equal(channel.settings.wabaId, undefined);
+  await assert.rejects(channels.update(tenant, channel.id, { wabaId: '9999999' }, actor), /did not verify/);
+  assert.equal((await channels.list(tenant))[0].settings.wabaId, undefined);
+  assert.equal((await channels.update(tenant, channel.id, { wabaId }, actor)).settings.wabaId, wabaId);
   const makeDraft = (name) => ({ channelId: channel.id, name, language: 'ar', category: 'UTILITY',
     body: 'أهلًا {{1}}', examples: { '1': 'عميل' } });
   const template = await templates.create(tenant, actor, makeDraft('fixture_notice'));
@@ -76,6 +86,13 @@ try {
   const draft = await templates.create(tenant, actor, makeDraft('failed_fixture'));
   assert.equal(draft.status, 'draft');
   assert.equal(draft.rejected_reason, refusal);
+  refusal = undefined;
+  const auth = await templates.create(tenant, actor, {
+    channelId: channel.id, name: 'otp_fixture', category: 'AUTHENTICATION', language: 'ar', body: '', examples: {},
+  });
+  assert.equal(submission.category, 'AUTHENTICATION');
+  assert.equal(submission.components[1].buttons[0].otp_type, 'COPY_CODE');
+  assert.equal(auth.status, 'pending');
   assert.deepEqual(await templates.list(other, {}), []);
   await assert.rejects(templates.submit(other, actor, template.id), /not found/);
   await assert.rejects(templates.remove(other, actor, draft.id), /not found/);
@@ -105,7 +122,7 @@ try {
   };
   await hook('99999999');
   await hook(wabaId);
-  assert.equal((await templates.list(tenant, { status: 'pending' })).length, 1);
+  assert.equal((await templates.list(tenant, { status: 'pending' })).some((row) => row.id === template.id), true);
   remoteStatus = 'APPROVED';
   await hook(wabaId);
   const approved = await send(withTemplate('fixture_notice'));
@@ -115,11 +132,40 @@ try {
   assert.deepEqual(sends[0].template, { name: 'fixture_notice', language: { code: 'ar' },
     components: [{ type: 'body', parameters: [{ type: 'text', text: 'عميل' }] }] });
   assert.ok(sends[0].biz_opaque_callback_data);
+  remoteComponents = [
+    { type: 'HEADER', format: 'TEXT', text: 'طلب {{1}}' },
+    { type: 'BODY', text: 'أهلًا {{1}}' },
+    { type: 'FOOTER', text: 'خدمة العملاء' },
+  ];
+  await templates.sync(tenant, actor, template.id);
+  await assert.rejects(send(withTemplate('fixture_notice')), errorCode('TEMPLATE_PARAMETERS'));
+  const sections = [
+    { type: 'header', parameters: [{ type: 'text', text: '456' }] },
+    { type: 'body', parameters: [{ type: 'text', text: 'عميل' }] },
+  ];
+  const rich = { template: { name: 'fixture_notice', language: 'ar', components: sections } };
+  await messages.dispatchOutbound(tenant, (await send(rich)).id);
+  assert.deepEqual(sends[1].template.components, sections);
+  remoteComponents = [...remoteComponents, { type: 'BUTTONS' }];
+  await templates.sync(tenant, actor, template.id);
+  const [unsupported] = await templates.list(tenant, { status: 'approved' });
+  assert.equal(unsupported.send_block_reason, 'TEMPLATE_BUTTONS_UNSUPPORTED');
+  await assert.rejects(send(rich), errorCode('TEMPLATE_BUTTONS_UNSUPPORTED'));
+  remoteComponents = [remoteComponents[1]];
+  for (const [remote, local] of [['IN_APPEAL', 'in_appeal'], ['LIMIT_EXCEEDED', 'limit_exceeded'], ['NEW_STATUS', 'unknown']]) {
+    remoteStatus = remote;
+    const updated = await templates.sync(tenant, actor, template.id);
+    assert.equal(updated.status, local);
+    assert.equal(updated.provider_status, remote);
+    await assert.rejects(send(rich), errorCode('TEMPLATE_NOT_APPROVED'));
+  }
+  remoteStatus = 'APPROVED';
+  await templates.sync(tenant, actor, template.id);
   const queued = await send(withTemplate('fixture_notice'));
   remoteStatus = 'REJECTED';
   await templates.sync(tenant, actor, template.id);
   await messages.dispatchOutbound(tenant, queued.id);
-  assert.equal(sends.length, 1);
+  assert.equal(sends.length, 2);
   assert.equal((await admin.query('SELECT status FROM messages WHERE id=$1', [queued.id])).rows[0].status, 'failed');
   await assert.rejects(send(withTemplate('fixture_notice')), errorCode('TEMPLATE_NOT_APPROVED'));
   for (const code of [131047, 132000, 132001]) {

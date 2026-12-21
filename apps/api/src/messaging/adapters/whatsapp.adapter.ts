@@ -11,7 +11,7 @@ export class WhatsAppAdapter implements ChannelAdapter {
     if (c.template) {
       const { name, language, parameters, components } = c.template;
       const body = components ?? (parameters?.length ? [{ type: 'body', parameters }] : undefined);
-      payload = { ...base, type: 'template', template: { name, language: { code: language }, ...(body ? { components: body } : {}) } };
+      payload = { ...base, type: 'template', template: { name, language: { code: language }, ...(body?.length ? { components: body } : {}) } };
     } else if (c.list) {
       payload = {
         ...base,
