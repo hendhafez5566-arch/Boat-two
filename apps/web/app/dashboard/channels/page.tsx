@@ -42,14 +42,15 @@ export default function Channels() {
   async function create(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setError('');
-    const f = new FormData(e.currentTarget);
+    const form = e.currentTarget;
+    const f = new FormData(form);
     const body: Record<string, unknown> = { type, name: f.get('name') };
     if (type !== 'web') {
       body.credentials = Object.fromEntries(FIELDS[type].filter((x) => !x.optional || f.get(x.key)).map((x) => [x.key, f.get(x.key)]));
     }
     try {
       await api('/channels', { method: 'POST', body: JSON.stringify(body) });
-      e.currentTarget.reset();
+      form.reset();
       load();
     } catch (err) {
       setError((err as Error).message);

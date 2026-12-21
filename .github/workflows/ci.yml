@@ -204,9 +204,16 @@ jobs:
           for migration in "$baseline"/apps/api/src/database/migrations/*.sql; do
             docker compose exec -T postgres psql -U postgres -d templates_before_025 -v ON_ERROR_STOP=1 < "$migration"
           done
+          docker compose exec -T postgres psql -U postgres -d templates_before_025 -v ON_ERROR_STOP=1 <<'SQL'
+          INSERT INTO tenants(id,name,slug) VALUES ('0fa7351d-6ab1-4b13-84bd-f0eff27e9d17','Paid restore fixture','paid-restore-fixture');
+          INSERT INTO subscriptions(tenant_id,plan_id,status,current_period_end)
+            SELECT '0fa7351d-6ab1-4b13-84bd-f0eff27e9d17', id, 'active', now()+interval '5 days' FROM plans WHERE code='starter';
+          SQL
           docker compose exec -T postgres pg_dump -U postgres -Fc templates_before_025 > "$baseline/pre-025.dump"
           docker compose exec -T postgres pg_restore -U postgres --exit-on-error -d templates_restored_025 < "$baseline/pre-025.dump"
           docker compose exec -T postgres psql -U postgres -d templates_restored_025 -v ON_ERROR_STOP=1 --single-transaction -f - < apps/api/src/database/migrations/025_templates_pricing.sql
+          docker compose exec -T postgres psql -U postgres -d templates_restored_025 -At -v ON_ERROR_STOP=1 \
+            -c "SELECT limits_snapshot = plans.limits FROM subscriptions JOIN plans ON plans.id=plan_id WHERE tenant_id='0fa7351d-6ab1-4b13-84bd-f0eff27e9d17'" | grep -x t
           rm "$baseline/pre-025.dump"
           docker build -f "$baseline/apps/api/Dockerfile" -t boat-team-previous "$baseline"
           docker run -d --name boat-team-rollback --network host \

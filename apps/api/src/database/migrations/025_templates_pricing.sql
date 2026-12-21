@@ -31,6 +31,10 @@ GRANT SELECT, INSERT ON whatsapp_template_events TO app_user;
 CREATE INDEX whatsapp_templates_tenant ON whatsapp_templates(tenant_id, updated_at DESC);
 CREATE INDEX whatsapp_template_events_tenant ON whatsapp_template_events(tenant_id, template_id, created_at DESC);
 ALTER TABLE subscriptions ADD COLUMN limits_snapshot jsonb;
+UPDATE subscriptions AS subscription SET limits_snapshot = plan.limits
+FROM plans AS plan
+WHERE subscription.plan_id = plan.id AND plan.price_cents > 0
+  AND subscription.status IN ('active', 'past_due') AND subscription.current_period_end > now();
 CREATE FUNCTION public.channel_lookup_waba(p_waba_id text)
 RETURNS TABLE(id uuid, tenant_id uuid, status text)
 LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog AS $$
