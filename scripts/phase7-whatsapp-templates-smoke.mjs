@@ -62,8 +62,8 @@ globalThis.fetch = async (input, init) => {
 };
 
 try {
-  await admin.query('INSERT INTO tenants (id,name,slug) VALUES ($1,$2,$1::text),($3,$4,$3::text)',
-    [tenant, 'WhatsApp fixture', other, 'Other fixture']);
+  await admin.query('INSERT INTO tenants (id,name,slug) VALUES ($1,$2,$5),($3,$4,$6)',
+    [tenant, 'WhatsApp fixture', other, 'Other fixture', tenant, other]);
   await admin.query('INSERT INTO users (id,email,full_name) VALUES ($1,$2,$3)', [actor, actor + '@example.invalid', 'Fixture agent']);
   await admin.query("INSERT INTO subscriptions (tenant_id,plan_id,status) SELECT $1,id,'active' FROM plans WHERE code='free'", [tenant]);
   const channel = await channels.create(tenant, { type: 'whatsapp', name: 'Fixture',
