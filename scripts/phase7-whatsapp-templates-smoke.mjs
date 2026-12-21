@@ -127,6 +127,7 @@ try {
   }
   assert.equal(providerRejectedBeforeDelivery(new GraphSendError('Rate limit fixture', 429)), true);
   await messages.receive(connected, { contactExternalId: '100001', externalMessageId: randomUUID(), content: { text: 'Window reopened' } });
+  const inboundStamp = (await admin.query('SELECT last_inbound_at::text AS stamp FROM conversations WHERE id=$1', [received.conversationId])).rows[0].stamp;
   const staleWindow = await send({ text: 'Provider rejects the open window' });
   sendError = 131047;
   await messages.dispatchOutbound(tenant, staleWindow.id);
@@ -135,6 +136,7 @@ try {
   assert.match(terminal.error, /^131047/);
   assert.equal(terminal.dispatch_attempts, 1);
   await assert.rejects(send({ text: 'Now closed locally' }), errorCode('WINDOW_EXPIRED'));
+  assert.equal((await admin.query('SELECT last_inbound_at::text AS stamp FROM conversations WHERE id=$1', [received.conversationId])).rows[0].stamp, inboundStamp);
   console.log('PASS signed template events, Graph-confirmed approval, tenant isolation and out-of-window delivery');
 } finally {
   globalThis.fetch = realFetch;

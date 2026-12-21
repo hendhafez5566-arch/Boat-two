@@ -38,6 +38,13 @@ export interface MessageReceivedEvent {
   content: MessageContent;
 }
 
+export const PROVIDER_CLOSED_WINDOW = `EXISTS (
+  SELECT 1 FROM messages refusal
+  WHERE refusal.conversation_id = cv.id AND refusal.direction = 'out' AND refusal.status = 'failed'
+    AND refusal.error LIKE '131047:%'
+    AND refusal.dispatch_started_at >= COALESCE(cv.last_inbound_at, '-infinity'::timestamptz)
+)`;
+
 const WHATSAPP_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 const TERMINAL_META_CODES = new Set([131047, 132000, 132001]);
@@ -209,7 +216,7 @@ export class MessagingService {
       const row = (
         await c.query(
           `SELECT cv.id, cv.last_inbound_at, ch.id AS channel_id, ch.type, ch.status, ch.credentials_enc,
-                  cc.external_id AS recipient, ch.deleted_at
+                  ${PROVIDER_CLOSED_WINDOW} AS provider_closed, cc.external_id AS recipient, ch.deleted_at
            FROM conversations cv
            JOIN channels ch ON ch.id = cv.channel_id
            LEFT JOIN contact_channels cc ON cc.contact_id = cv.contact_id AND cc.channel_id = cv.channel_id
@@ -232,7 +239,7 @@ export class MessagingService {
       const expired = !p.content.template &&
 
         row.type === 'whatsapp' &&
-        (!row.last_inbound_at || Date.now() - new Date(row.last_inbound_at).getTime() > WHATSAPP_WINDOW_MS);
+        (row.provider_closed || !row.last_inbound_at || Date.now() - new Date(row.last_inbound_at).getTime() >= WHATSAPP_WINDOW_MS);
       if (expired && !storeTerminalFailure) {
         throw new BadRequestException({
           code: 'WINDOW_EXPIRED',
@@ -321,11 +328,11 @@ export class MessagingService {
     const row = await this.db.withTenant(tenantId, async (client) => {
       const { rows: [job] } = await client.query<{
         conversation_id: string; channel_id: string; idempotency_key: string; content: MessageContent; dispatch_started_at: Date | null;
-        dispatch_attempts: number; type: string; last_inbound_at: Date | null; last_inbound_stamp: string | null; recipient: string | null;
+        dispatch_attempts: number; type: string; last_inbound_at: Date | null; provider_closed: boolean; recipient: string | null;
         credentials_enc: string | null; active: boolean;
       }>(`
         SELECT m.conversation_id, m.channel_id, COALESCE(m.idempotency_key, m.id) AS idempotency_key, m.content, m.dispatch_started_at, m.dispatch_attempts, ch.type,
-          cv.last_inbound_at, cv.last_inbound_at::text AS last_inbound_stamp, cc.external_id AS recipient, ch.credentials_enc,
+          cv.last_inbound_at, ${PROVIDER_CLOSED_WINDOW} AS provider_closed, cc.external_id AS recipient, ch.credentials_enc,
           ch.status = 'active' AND ch.deleted_at IS NULL AS active
         FROM messages m JOIN channels ch ON ch.id = m.channel_id JOIN conversations cv ON cv.id = m.conversation_id
         LEFT JOIN contact_channels cc ON cc.channel_id = m.channel_id AND cc.contact_id = cv.contact_id
@@ -355,7 +362,7 @@ export class MessagingService {
       return;
     }
     if (!row.active || !row.recipient || !this.adapters[row.type] ||
-        (row.type === 'whatsapp' && !row.content.template && (!row.last_inbound_at || Date.now() - row.last_inbound_at.getTime() > WHATSAPP_WINDOW_MS))) {
+        (row.type === 'whatsapp' && !row.content.template && (row.provider_closed || !row.last_inbound_at || Date.now() - row.last_inbound_at.getTime() >= WHATSAPP_WINDOW_MS))) {
       await settle('failed', null, 'Channel unavailable or messaging window expired');
       return;
     }
@@ -377,13 +384,10 @@ export class MessagingService {
       ({ externalId } = await this.adapters[row.type].send(creds, row.recipient, row.content, row.idempotency_key));
     } catch (error) {
       if (error instanceof GraphSendError && error.code && TERMINAL_META_CODES.has(error.code)) {
+        await settle('failed', null, error.code + ': ' + error.message);
         if (error.code === 131047) {
-          await this.db.withTenant(tenantId, (client) => client.query(
-            "UPDATE conversations SET last_inbound_at = LEAST(last_inbound_at, now() - interval '24 hours 1 second') WHERE id = $1 AND last_inbound_at IS NOT DISTINCT FROM $2::timestamptz",
-            [row.conversation_id, row.last_inbound_stamp]));
           this.events.emit('conversation.updated', { tenantId, conversationId: row.conversation_id, reason: 'whatsapp_window_closed' });
         }
-        await settle('failed', null, error.code + ': ' + error.message);
         return;
       }
       const rejected = providerRejectedBeforeDelivery(error);
