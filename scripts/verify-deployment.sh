@@ -12,6 +12,7 @@ check='operator configuration'
 trap 'printf "FAIL %s\n" "$check" >&2' ERR
 [[ -n "${META_VERIFY_TOKEN:-}" ]]
 request=(curl --silent --show-error --max-time 10)
+if [[ -n "${VERIFY_SOURCE_IP:-}" ]]; then request+=(--interface "$VERIFY_SOURCE_IP"); fi
 
 check='API liveness'
 "${request[@]}" --fail "$api/health/live" | jq -e '.status == "ok"' >/dev/null
