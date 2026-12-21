@@ -1,6 +1,6 @@
 import { MessageContent } from '../message-content';
 
-export const GRAPH = 'https://graph.facebook.com/v21.0';
+export { GRAPH } from './graph-version';
 
 export interface ChannelAdapter {
   /** يرسل الرسالة ويرجع معرّفها عند المزوّد */
@@ -8,7 +8,7 @@ export interface ChannelAdapter {
 }
 
 export class GraphSendError extends Error {
-  constructor(message: string, readonly status: number, readonly explicitRejection = false) { super(message); }
+  constructor(message: string, readonly status: number, readonly explicitRejection = false, readonly code?: number) { super(message); }
 }
 
 export async function graphPost(url: string, token: string, body: unknown) {
@@ -20,6 +20,6 @@ export async function graphPost(url: string, token: string, body: unknown) {
     redirect: 'error',
   });
   const data = (await res.json().catch(() => ({}))) as { error?: { message?: string; code?: number } } & Record<string, unknown>;
-  if (!res.ok) throw new GraphSendError(data.error?.message ?? `Graph API error ${res.status}`, res.status, typeof data.error?.code === 'number');
+  if (!res.ok) throw new GraphSendError(data.error?.message ?? `Graph API error ${res.status}`, res.status, typeof data.error?.code === 'number', data.error?.code);
   return data;
 }

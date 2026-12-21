@@ -1,5 +1,6 @@
+import { WhatsAppTemplatesService } from './whatsapp-templates.service';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { DatabaseService } from '../database/database.service';
 import { ChannelsService } from './channels.service';
 import { MessagingService } from './messaging.service';
@@ -13,7 +14,7 @@ export class MessagingWorker implements OnModuleInit, OnModuleDestroy {
   private running?: Promise<void>;
 
   constructor(private readonly db: DatabaseService, private readonly channels: ChannelsService,
-    private readonly messaging: MessagingService) {}
+    private readonly messaging: MessagingService, private readonly templates: WhatsAppTemplatesService) {}
 
   async accept(provider: 'meta' | 'whatsapp', events: InboundEvent[]) {
     await this.db.transaction(async (client) => {
@@ -22,7 +23,7 @@ export class MessagingWorker implements OnModuleInit, OnModuleDestroy {
           provider, event.channelType, event.externalChannelId, event.kind, event.externalMessageId,
           event.kind === 'status' ? event.status : null,
         ])).digest('hex');
-        await client.query('SELECT public.messaging_accept_webhook($1, $2, $3)', [provider, event, key]);
+        await client.query('SELECT public.messaging_accept_webhook($1, $2, $3)', [provider, event, event.kind === 'template_status' ? randomUUID() : key]);
       }
     });
   }
@@ -57,6 +58,11 @@ export class MessagingWorker implements OnModuleInit, OnModuleDestroy {
     );
     for (const { id, event, attempts } of rows) {
       try {
+        if (event.kind === 'template_status') {
+          await this.templates.hook(event.externalChannelId, event.externalMessageId, event.name, event.language);
+          await this.db.query('SELECT public.messaging_finish_webhook($1, $2, NULL, NULL)', [id, attempts]);
+          continue;
+        }
         const channel = await this.channels.lookup(event.channelType, event.externalChannelId);
         if (channel?.status === 'active' && (!event.acceptedTenantId || event.acceptedTenantId === channel.tenant_id)) {
           if (event.kind === 'message') {

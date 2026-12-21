@@ -1,6 +1,7 @@
 'use client';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import TemplateComposer from './template-composer';
 import MessageBubble from '../../../components/inbox/MessageBubble';
 import { api } from '../../../lib/api';
 import { useRealtime } from '../../../lib/realtime';
@@ -197,7 +198,7 @@ export default function Inbox() {
     setBusy(false);
   }
 
-  const windowExpired = detail?.whatsapp_window_expires_at && new Date(detail.whatsapp_window_expires_at) < new Date();
+  const windowExpired = detail?.channel_type === 'whatsapp' && (!detail.whatsapp_window_expires_at || new Date(detail.whatsapp_window_expires_at) <= new Date());
   const suggestions = text.startsWith('/') && !internal
     ? canned.filter((c) => c.shortcut.startsWith(text.slice(1).toLowerCase()) || c.title.includes(text.slice(1))).slice(0, 6)
     : [];
@@ -301,7 +302,7 @@ export default function Inbox() {
               <div className="border-t bg-white p-2">
                 {error && <p className="mb-1 text-xs text-red-600">{error}</p>}
                 {windowExpired && !internal && (
-                  <p className="mb-1 rounded bg-amber-50 p-2 text-xs text-amber-800">انتهت نافذة الـ 24 ساعة في واتساب، لا يمكن إرسال رد حر الآن (القوالب قادمة لاحقاً). يمكنك كتابة ملاحظة داخلية.</p>
+                  <TemplateComposer channelId={detail.channel_id} conversationId={selId} />
                 )}
                 {detail.handled_by === 'bot' && <p className="mb-1 text-xs text-gray-500">🤖 البوت يتولى هذه المحادثة. إرسالك لرد سيستلمها تلقائياً.</p>}
                 {suggestions.length > 0 && (
@@ -323,7 +324,7 @@ export default function Inbox() {
                   <div className="flex flex-col gap-1">
                     <label className="cursor-pointer rounded border px-2 py-1 text-center text-xs">📎<input type="file" hidden onChange={(e) => e.target.files?.[0] && upload(e.target.files[0])} disabled={internal} /></label>
                     <button onClick={() => setInternal(!internal)} className={`rounded border px-2 py-1 text-xs ${internal ? 'bg-yellow-200' : ''}`}>🔒</button>
-                    <button onClick={send} disabled={busy} className="rounded bg-blue-600 px-3 py-1 text-white">{busy ? '…' : 'إرسال'}</button>
+                    <button onClick={send} disabled={busy || (!internal && windowExpired)} className="rounded bg-blue-600 px-3 py-1 text-white">{busy ? '…' : 'إرسال'}</button>
                   </div>
                 </div>
               </div>

@@ -8,7 +8,11 @@ export class WhatsAppAdapter implements ChannelAdapter {
     const base = { messaging_product: 'whatsapp', recipient_type: 'individual', to, biz_opaque_callback_data: deliveryKey };
     let payload: Record<string, unknown>;
 
-    if (c.list) {
+    if (c.template) {
+      const { name, language, parameters, components } = c.template;
+      const body = components ?? (parameters?.length ? [{ type: 'body', parameters }] : undefined);
+      payload = { ...base, type: 'template', template: { name, language: { code: language }, ...(body ? { components: body } : {}) } };
+    } else if (c.list) {
       payload = {
         ...base,
         type: 'interactive',

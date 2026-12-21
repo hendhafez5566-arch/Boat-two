@@ -11,10 +11,11 @@ type Channel = {
   widgetSnippet?: string;
 };
 
-const FIELDS: Record<string, { key: string; label: string }[]> = {
+const FIELDS: Record<string, { key: string; label: string; optional?: boolean }[]> = {
   web: [],
   whatsapp: [
     { key: 'phoneNumberId', label: 'Phone Number ID' },
+    { key: 'wabaId', label: 'WhatsApp Business Account ID (اختياري للقوالب)', optional: true },
     { key: 'accessToken', label: 'Access Token' },
   ],
   facebook: [
@@ -44,7 +45,7 @@ export default function Channels() {
     const f = new FormData(e.currentTarget);
     const body: Record<string, unknown> = { type, name: f.get('name') };
     if (type !== 'web') {
-      body.credentials = Object.fromEntries(FIELDS[type].map((x) => [x.key, f.get(x.key)]));
+      body.credentials = Object.fromEntries(FIELDS[type].filter((x) => !x.optional || f.get(x.key)).map((x) => [x.key, f.get(x.key)]));
     }
     try {
       await api('/channels', { method: 'POST', body: JSON.stringify(body) });
@@ -64,6 +65,7 @@ export default function Channels() {
   return (
     <main className="mx-auto max-w-2xl p-6">
       <h1 className="mb-4 text-2xl font-bold">القنوات</h1>
+      <a href="/dashboard/templates" className="mb-3 block underline">قوالب واتساب</a>
       {error && <p className="mb-3 text-red-600">{error}</p>}
 
       <ul className="mb-8 flex flex-col gap-3">
@@ -95,7 +97,7 @@ export default function Channels() {
         </select>
         <input name="name" placeholder="اسم القناة" required className="rounded border p-2" />
         {FIELDS[type].map((x) => (
-          <input key={x.key + type} name={x.key} placeholder={x.label} required dir="ltr" className="rounded border p-2" />
+          <input key={x.key + type} name={x.key} placeholder={x.label} required={!x.optional} dir="ltr" className="rounded border p-2" />
         ))}
         <button className="rounded bg-black p-2 text-white">إضافة</button>
       </form>

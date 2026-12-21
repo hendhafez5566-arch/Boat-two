@@ -37,7 +37,7 @@ const provider = {
   },
 };
 const messaging = new MessagingService(db, channels, new EventEmitter2(), provider, provider);
-const worker = new MessagingWorker(db, channels, messaging);
+const worker = new MessagingWorker(db, channels, messaging, { hook: async () => {} });
 
 if (process.argv[2] === 'webhook') {
   class FixtureModule {}
@@ -83,6 +83,7 @@ if (process.argv[2] === 'webhook') {
     const phone = 'fixture-' + channel;
     const externalId = 'inbound-' + randomUUID();
     await admin.query('INSERT INTO tenants(id, name, slug) VALUES ($1, $2, $3)', [tenantId, 'Messaging smoke', tenantId]);
+    await admin.query("INSERT INTO subscriptions (tenant_id, plan_id, status) SELECT $1, id, 'active' FROM plans WHERE code = 'free'", [tenantId]);
     await admin.query("INSERT INTO channels(id, tenant_id, type, name, external_id) VALUES ($1, $2, 'whatsapp', 'Fixture', $3)", [channel, tenantId, phone]);
     const accepting = launch('webhook');
     children.push(accepting);

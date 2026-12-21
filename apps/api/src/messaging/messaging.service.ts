@@ -1,3 +1,4 @@
+import { assertApprovedTemplate } from './whatsapp-templates.service';
 import { BadRequestException, ConflictException, Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PoolClient } from 'pg';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -37,8 +38,11 @@ export interface MessageReceivedEvent {
 
 const WHATSAPP_WINDOW_MS = 24 * 60 * 60 * 1000;
 
+const TERMINAL_META_CODES = new Set([131047, 132000, 132001]);
+
 export function providerRejectedBeforeDelivery(error: unknown): boolean {
   if (error instanceof GraphSendError) {
+    if (error.code && TERMINAL_META_CODES.has(error.code)) return false;
     return error.status === 429 || (error.explicitRejection && error.status >= 400 && error.status < 500
       && error.status !== 408 && error.status !== 409);
   }
@@ -216,7 +220,12 @@ export class MessagingService {
         if (disabled) throw new BadRequestException('Channel is disabled');
       }
 
-      const expired =
+      if (p.content.template) {
+        if (row.type !== 'whatsapp') throw new BadRequestException({ code: 'TEMPLATE_NOT_APPROVED', message: 'Templates require WhatsApp' });
+        await assertApprovedTemplate(c, row.channel_id, p.content.template);
+      }
+      const expired = !p.content.template &&
+
         row.type === 'whatsapp' &&
         (!row.last_inbound_at || Date.now() - new Date(row.last_inbound_at).getTime() > WHATSAPP_WINDOW_MS);
       if (expired && !storeTerminalFailure) {
@@ -295,11 +304,11 @@ export class MessagingService {
   async dispatchOutbound(tenantId: string, messageId: string) {
     const row = await this.db.withTenant(tenantId, async (client) => {
       const { rows: [job] } = await client.query<{
-        conversation_id: string; idempotency_key: string; content: MessageContent; dispatch_started_at: Date | null;
+        conversation_id: string; channel_id: string; idempotency_key: string; content: MessageContent; dispatch_started_at: Date | null;
         dispatch_attempts: number; type: string; last_inbound_at: Date | null; recipient: string | null;
         credentials_enc: string | null; active: boolean;
       }>(`
-        SELECT m.conversation_id, COALESCE(m.idempotency_key, m.id) AS idempotency_key, m.content, m.dispatch_started_at, m.dispatch_attempts, ch.type,
+        SELECT m.conversation_id, m.channel_id, COALESCE(m.idempotency_key, m.id) AS idempotency_key, m.content, m.dispatch_started_at, m.dispatch_attempts, ch.type,
           cv.last_inbound_at, cc.external_id AS recipient, ch.credentials_enc,
           ch.status = 'active' AND ch.deleted_at IS NULL AS active
         FROM messages m JOIN channels ch ON ch.id = m.channel_id JOIN conversations cv ON cv.id = m.conversation_id
@@ -330,9 +339,20 @@ export class MessagingService {
       return;
     }
     if (!row.active || !row.recipient || !this.adapters[row.type] ||
-        (row.type === 'whatsapp' && (!row.last_inbound_at || Date.now() - row.last_inbound_at.getTime() > WHATSAPP_WINDOW_MS))) {
+        (row.type === 'whatsapp' && !row.content.template && (!row.last_inbound_at || Date.now() - row.last_inbound_at.getTime() > WHATSAPP_WINDOW_MS))) {
       await settle('failed', null, 'Channel unavailable or messaging window expired');
       return;
+    }
+
+    if (row.content.template) {
+      const template = row.content.template;
+      try {
+        await this.db.withTenant(tenantId, (client) => assertApprovedTemplate(client, row.channel_id, template));
+      } catch (error) {
+        if (!(error instanceof BadRequestException)) throw error;
+        await settle('failed', null, 'TEMPLATE_NOT_APPROVED or TEMPLATE_PARAMETERS');
+        return;
+      }
     }
 
     let externalId: string | null;
@@ -340,6 +360,16 @@ export class MessagingService {
       const creds = this.channels.credentials({ credentials_enc: row.credentials_enc });
       ({ externalId } = await this.adapters[row.type].send(creds, row.recipient, row.content, row.idempotency_key));
     } catch (error) {
+      if (error instanceof GraphSendError && error.code && TERMINAL_META_CODES.has(error.code)) {
+        if (error.code === 131047) {
+          await this.db.withTenant(tenantId, (client) => client.query(
+            "UPDATE conversations SET last_inbound_at = LEAST(last_inbound_at, now() - interval '24 hours 1 second') WHERE id = $1 AND last_inbound_at IS NOT DISTINCT FROM $2",
+            [row.conversation_id, row.last_inbound_at]));
+          this.events.emit('conversation.updated', { tenantId, conversationId: row.conversation_id, reason: 'whatsapp_window_closed' });
+        }
+        await settle('failed', null, error.code + ': ' + error.message);
+        return;
+      }
       const rejected = providerRejectedBeforeDelivery(error);
       if (rejected && row.dispatch_attempts < 4) {
         await this.db.withTenant(tenantId, (client) => client.query(`

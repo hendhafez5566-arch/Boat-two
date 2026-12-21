@@ -1,6 +1,8 @@
 import { MessageContent } from './message-content';
 
 export type InboundEvent =
+  | { kind: 'template_status'; channelType: 'whatsapp'; externalChannelId: string; externalMessageId: string;
+      name: string; language: string; event: string }
   | {
       kind: 'message';
       channelType: 'whatsapp' | 'facebook' | 'instagram';
@@ -29,7 +31,8 @@ type WhatsAppMessage = {
   button?: { text: string; payload?: string };
   location?: { latitude: number; longitude: number; name?: string; address?: string };
 };
-type WhatsAppPayload = { entry?: { changes?: { value?: {
+type WhatsAppPayload = { entry?: { id?: string; changes?: { field?: string; value?: {
+  message_template_id?: number | string; message_template_name?: string; message_template_language?: string; event?: string;
   metadata?: { phone_number_id?: string }; contacts?: { wa_id: string; profile?: { name?: string } }[];
   messages?: WhatsAppMessage[]; statuses?: { id: string; status: string; biz_opaque_callback_data?: string;
     errors?: { title?: string; message?: string }[] }[];
@@ -49,6 +52,14 @@ export function parseWhatsApp(input: unknown): InboundEvent[] {
   for (const entry of body?.entry ?? []) {
     for (const change of entry.changes ?? []) {
       const v = change.value ?? {};
+      if (change.field === 'message_template_status_update') {
+        if (entry.id && v.message_template_id && v.message_template_name && v.message_template_language && v.event) {
+          out.push({ kind: 'template_status', channelType: 'whatsapp', externalChannelId: entry.id,
+            externalMessageId: String(v.message_template_id), name: v.message_template_name,
+            language: v.message_template_language, event: v.event });
+        }
+        continue;
+      }
       const phoneNumberId: string | undefined = v.metadata?.phone_number_id;
       if (!phoneNumberId) continue;
 

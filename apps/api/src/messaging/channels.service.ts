@@ -1,5 +1,6 @@
+import { GRAPH } from './adapters/graph-version';
 import { recordAudit } from '../workspace/audit.service';
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
 import { env } from '../config/env';
@@ -33,7 +34,7 @@ export const createChannelSchema = z.discriminatedUnion('type', [
   z.object({
     type: z.literal('whatsapp'),
     name: z.string().min(1).max(80),
-    credentials: z.object({ accessToken: z.string().min(10), phoneNumberId: z.string().min(3) }),
+    credentials: z.object({ accessToken: z.string().min(10), phoneNumberId: z.string().min(3), wabaId: z.string().regex(/^\d{3,32}$/).optional() }),
   }),
   z.object({
     type: z.literal('facebook'),
@@ -99,6 +100,19 @@ export class ChannelsService {
         break;
       case 'whatsapp':
         externalId = input.credentials.phoneNumberId;
+        if (input.credentials.wabaId) {
+          const { wabaId, accessToken } = input.credentials;
+          try {
+            const response = await fetch(GRAPH + '/' + wabaId + '?fields=id', {
+              headers: { Authorization: 'Bearer ' + accessToken }, signal: AbortSignal.timeout(10000), redirect: 'error',
+            });
+            const result = z.object({ id: z.string() }).safeParse(await response.json());
+            if (!response.ok || !result.success || result.data.id !== wabaId) throw new Error('Verification failed');
+            settings = { wabaId };
+          } catch {
+            throw new BadRequestException('Unable to verify the WhatsApp Business Account ID and token with Meta');
+          }
+        }
         credentialsEnc = this.crypto.encrypt(input.credentials);
         break;
       case 'facebook':
