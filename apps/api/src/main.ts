@@ -6,11 +6,49 @@ import { NestFactory } from '@nestjs/core';
 import { Logger } from 'nestjs-pino';
 import { AppModule } from './app.module';
 import { env } from './config/env';
+import { FlowRuntimeService } from './flows/flow-runtime.service';
+import { RealtimeService } from './inbox/realtime/realtime.service';
+import { MessagingWorker } from './messaging/messaging.worker';
 import { rateLimit } from './security/rate-limit';
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bufferLogs: true, rawBody: true });
   app.useLogger(app.get(Logger));
+  let stopping = false;
+  const activeRequests = new Set<Promise<void>>();
+  app.use(((_req, res, next) => {
+    if (stopping) {
+      res.setHeader('Connection', 'close');
+      res.status(503).json({ status: 'unavailable', reason: 'shutting_down' });
+      return;
+    }
+    const active = new Promise<void>((resolve) => res.once('close', resolve));
+    activeRequests.add(active);
+    void active.then(() => activeRequests.delete(active));
+    next();
+  }) satisfies RequestHandler);
+
+  // Nest's default handlers re-signal the process after cleanup. Systemd and
+  // Docker use SIGTERM, which we handle explicitly for a normal exit.
+  app.enableShutdownHooks(['SIGQUIT']);
+  const shutdown = async () => {
+    if (stopping) return;
+    stopping = true;
+    app.get(RealtimeService).stopStreams();
+    try {
+      await Promise.all([
+        app.get(MessagingWorker).stop(),
+        app.get(FlowRuntimeService).stop(),
+        ...activeRequests,
+      ]);
+      await app.close();
+    } catch (error) {
+      app.get(Logger).error(error, 'Graceful shutdown failed');
+      process.exitCode = 1;
+    }
+  };
+  process.on('SIGTERM', () => void shutdown());
+  process.on('SIGINT', () => void shutdown());
   const proxies = env.TRUST_PROXY_ALLOWLIST.split(',').map((item) => item.trim()).filter(Boolean);
   app.set('trust proxy', proxies.length ? proxies : false);
   const trustPeer: (address: string, hop: number) => boolean = app.getHttpAdapter().getInstance().get('trust proxy fn');

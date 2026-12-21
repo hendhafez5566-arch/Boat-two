@@ -1,7 +1,7 @@
 import { Roles } from '../../auth/decorators';
 import { Controller, HttpException, MessageEvent, Post, Query, Req, Sse, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { interval, map, merge, Observable } from 'rxjs';
+import { interval, map, merge, Observable, takeUntil } from 'rxjs';
 import { Public } from '../../auth/decorators';
 import { AuthedRequest } from '../../common/types';
 import { RealtimeService } from './realtime.service';
@@ -41,6 +41,6 @@ export class RealtimeController {
       this.rt.bus.subscribe(tenantId, (e) => sub.next({ type: e.type, data: e })),
     );
     const ping$ = interval(25000).pipe(map(() => ({ type: 'ping', data: {} }) as MessageEvent));
-    return merge(events$, ping$);
+    return merge(events$, ping$).pipe(takeUntil(this.rt.stopping$));
   }
 }

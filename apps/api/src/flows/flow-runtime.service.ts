@@ -69,7 +69,8 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
   private readonly log = new Logger(FlowRuntimeService.name);
   private readonly chains = new Map<string, Promise<void>>();
   private timer?: NodeJS.Timeout;
-  private ticking = false;
+  private stopping = false;
+  private running?: Promise<void>;
 
   constructor(
     private readonly db: DatabaseService,
@@ -81,12 +82,20 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
-    this.timer = setInterval(() => void this.tick(), 1000);
+    this.timer = setInterval(() => {
+      this.running ??= this.tick().finally(() => { this.running = undefined; });
+    }, 1000);
     this.timer.unref();
   }
 
   onModuleDestroy() {
-    if (this.timer) clearInterval(this.timer);
+    return this.stop();
+  }
+
+  async stop() {
+    this.stopping = true;
+    clearInterval(this.timer);
+    await this.running;
   }
 
   /** يضمن معالجة رسائل نفس المحادثة بالترتيب (نسخة واحدة من السيرفر؛ عند التوسّع نستبدله بقفل Redis) */
@@ -107,6 +116,7 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
   private async drainMessageJobs() {
     const jobs = await this.db.query<{ tenant_id: string; id: string }>('SELECT * FROM public.messaging_flow_jobs(20)');
     for (const job of jobs.rows) {
+      if (this.stopping) return;
       try {
         const { rows: [message] } = await this.db.withTenant(job.tenant_id, (client) => client.query<MessageReceivedEvent>(`
           SELECT m.tenant_id AS "tenantId", m.id AS "messageId", m.conversation_id AS "conversationId",
@@ -267,10 +277,9 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
   // ------------------------------------------------------------------ delays
 
   private async tick() {
-    if (this.ticking) return;
-    this.ticking = true;
     try {
       await this.drainMessageJobs();
+      if (this.stopping) return;
       const r = await this.db.query<{ id: string; tenant_id: string; conversation_id: string }>(
         'SELECT * FROM flow_claim_due_sessions($1)',
         [20],
@@ -284,8 +293,6 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
       );
     } catch (err) {
       this.log.error(`Scheduler tick failed: ${(err as Error).message}`);
-    } finally {
-      this.ticking = false;
     }
   }
 

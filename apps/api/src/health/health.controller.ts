@@ -28,11 +28,9 @@ export class HealthController {
     const expected = shipped.filter((file) => file.endsWith('.sql')).sort();
     if (!expected.length) throw this.notReady('migration_files_missing');
 
-    try {
-      await this.db.query('SELECT 1');
-    } catch {
-      throw this.notReady('database_unreachable');
-    }
+    const { rows: [connection] } = await this.db.query<{ role: string }>('SELECT current_user AS role')
+      .catch(() => { throw this.notReady('database_unreachable'); });
+    if (connection?.role !== 'app_user') throw this.notReady('unexpected_database_role');
     const { rows } = await this.db.query<{ name: string }>('SELECT name FROM public.schema_migrations')
       .catch(() => { throw this.notReady('migration_history_unavailable'); });
     const actual = new Set(rows.map(({ name }) => name));

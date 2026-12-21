@@ -1,6 +1,7 @@
 import { Injectable, Logger, OnApplicationBootstrap } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { RedisService } from '../../redis/redis.service';
+import { ReplaySubject } from 'rxjs';
 import { TenantBus } from './tenant-bus';
 
 export type RealtimeEvent =
@@ -10,12 +11,19 @@ export type RealtimeEvent =
 
 @Injectable()
 export class RealtimeService implements OnApplicationBootstrap {
+  private readonly stopping = new ReplaySubject<void>(1);
+  readonly stopping$ = this.stopping.asObservable();
   readonly bus = new TenantBus<RealtimeEvent>();
 
   private readonly log = new Logger(RealtimeService.name);
   private readonly topic = 'boat:inbox';
 
   constructor(private readonly redis: RedisService) {}
+
+  stopStreams() {
+    this.stopping.next();
+    this.stopping.complete();
+  }
 
   async onApplicationBootstrap() {
     await this.redis.subscribe(this.topic, (message) => {

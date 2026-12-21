@@ -12,7 +12,7 @@ export function rateLimit(now = Date.now, bridgeSecret?: string): RequestHandler
   let sweepAt = 0;
   return (req, res, next) => {
     const path = req.path.toLowerCase();
-    if (req.method === 'OPTIONS' || path === '/widget.js' || /^\/(?:webhooks(?:\/|$)|billing\/webhook\/?$)/.test(path)) {
+    if (req.method === 'OPTIONS' || path === '/widget.js' || /^\/(?:metrics|ops\/status)\/?$/.test(path) || /^\/(?:webhooks(?:\/|$)|billing\/webhook\/?$)/.test(path)) {
       next();
       return;
     }

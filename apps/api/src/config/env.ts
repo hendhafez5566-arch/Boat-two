@@ -8,6 +8,8 @@ const schema = z.object({
   API_PORT: z.coerce.number().default(4000),
   APP_URL: z.string().url().default('http://localhost:3000'),
   DATABASE_URL: z.string().url(),
+  METRICS_DATABASE_URL: z.string().url().optional(),
+  OPS_TOKEN: z.string().min(32).optional(),
   DATABASE_ADMIN_URL: z.string().url().optional(),
   REDIS_URL: z.preprocess((value) => value === '' ? undefined : value, z.string().url().optional()),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
@@ -41,6 +43,9 @@ const schema = z.object({
   if ((!value.WIDGET_TOKEN_SECRET && process.env.NODE_ENV !== 'development') ||
       (value.WIDGET_TOKEN_SECRET && value.WIDGET_TOKEN_SECRET === value.JWT_SECRET)) {
     issue('WIDGET_TOKEN_SECRET', 'Set a separate widget signing key. JWT fallback requires explicit NODE_ENV=development.');
+  }
+  if (value.METRICS_DATABASE_URL && !value.OPS_TOKEN) {
+    issue('OPS_TOKEN', 'Set an operator token when metrics are configured');
   }
   if (value.NODE_ENV === 'production' && !value.REDIS_URL) {
     issue('REDIS_URL', 'Redis is required in production');

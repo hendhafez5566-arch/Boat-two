@@ -187,10 +187,65 @@ Migration 025 adds template storage and nullable subscription limit snapshots. M
    The migration URL is used only by the one-shot service in this layout. Global AI usage administration, which requires its own privileged database connection in the current code, is unavailable in this deployment layout. The per-company AI paths use the normal application connection.
 3. Set `BOAT_API_IMAGE` and `BOAT_WEB_IMAGE` to explicit release tags. Run `docker compose -f deploy/compose/docker-compose.prod.yml config -q`, then `docker compose -f deploy/compose/docker-compose.prod.yml up -d`. The migration service exits 0 after applying migrations. Postgres, Redis, API and web should show healthy in `docker compose -f deploy/compose/docker-compose.prod.yml ps`.
 
+4. On the backup host, install the timer, freshness timer and alert service following [Encrypted database and attachment backups](#encrypted-database-and-attachment-backups). Run the first backup and the alert test before onboarding. Check that both timers are active and that the recipient confirms the test alert.
+
+### Environment reference
+
+Required settings are needed for the production layout. Feature settings are needed when their feature is enabled. Optional settings use the listed defaults.
+
+| Variable | Requirement | Effect when omitted |
+| --- | --- | --- |
+| `NODE_ENV` | Required | Runtime images set `production`. An unset value outside the image selects development defaults, with widget key fallback still disabled. |
+| `BUILD_COMMIT` | Required | The API reports `unknown`; the deployment verifier rejects the build identity. Set through the image build argument. |
+| `BUILD_IMAGE_TAG` | Required | The API reports `local`; use an explicit image build tag for a traceable release. |
+| `API_PORT` | Optional | Defaults to 4000, the port assumed by the Compose healthcheck and proxy. |
+| `APP_URL` | Required | URLs for invitations and Stripe redirects point to localhost:3000. Set the real web origin. |
+| `DATABASE_URL` | Required | API startup fails. Use the restricted `app_user` role. |
+| `DATABASE_ADMIN_URL` | Feature | Required on the migration job and for the existing global AI administration on deployments that enable it. Compose strips it from the running API. |
+| `REDIS_URL` | Required | Production startup fails. Development can use process-local locks and events. |
+| `JWT_SECRET` | Required | Startup fails. Provide at least 32 characters. |
+| `WIDGET_TOKEN_SECRET` | Required | Startup fails in production. The widget needs a separate signing key. |
+| `TRUST_PROXY_ALLOWLIST` | Required | The API rejects forwarded requests from the Compose proxy. Use `172.29.67.2/32` in this layout. |
+| `TRUST_PROXY` | Optional | Unset is correct. The legacy setting is checked only to reject hop-based configurations without an allowlist. |
+| `CORS_ORIGINS` | Required | Production startup fails. Provide a comma-separated list of dashboard origins. |
+| `AUTH_BRIDGE_SECRET` | Required | Production API and web startup fail. Use the same value in both services. |
+| `JWT_ACCESS_TTL_SECONDS` | Optional | Access JWT lifetime defaults to 900 seconds. |
+| `REFRESH_TTL_DAYS` | Optional | Session refresh lifetime defaults to 30 days. |
+| `TRIAL_DAYS` | Optional | Workspace trials default to 14 days. |
+| `PUBLIC_API_URL` | Required | Public URLs such as the widget snippet point to localhost:4000. |
+| `ENCRYPTION_KEY` | Required | Startup fails. Use the existing 64-hex-character key to retain access to encrypted provider credentials. |
+| `META_GRAPH_VERSION` | Optional | Uses v21.0. Applies to Graph messaging and templates. |
+| `META_APP_SECRET` | Feature | Signed Meta webhook events are rejected when this is absent. |
+| `META_VERIFY_TOKEN` | Feature | Meta's webhook setup challenge and the deployment verifier fail. |
+| `UPLOAD_DIR` | Required | The runtime image uses `/app/uploads`; standalone runs use `./uploads`. Readiness fails if the chosen path is unwritable. |
+| `PLATFORM_AI_ADMIN_IDS` | Feature | No operators are authorized to view platform-wide AI usage. |
+| `PLATFORM_AI_CORRECTOR_IDS` | Feature | No operators can correct platform AI usage or lift usage blocks. |
+| `ANTHROPIC_API_KEY` | Feature | AI generation is unavailable. |
+| `AI_MODEL` | Optional | Uses `claude-haiku-5-5`. |
+| `EMBEDDING_API_KEY` | Feature | Falls back to `OPENAI_API_KEY`; without either key, knowledge embeddings are unavailable. |
+| `OPENAI_API_KEY` | Feature | No fallback embedding credential when `EMBEDDING_API_KEY` is absent. |
+| `EMBEDDING_BASE_URL` | Optional | Uses `https://api.openai.com/v1`. |
+| `EMBEDDING_MODEL` | Optional | Uses `text-embedding-3-small`. |
+| `STRIPE_SECRET_KEY` | Feature | Stripe checkout and API operations are unavailable. |
+| `STRIPE_WEBHOOK_SECRET` | Feature | Stripe events cannot be verified and applied. |
+| `METRICS_DATABASE_URL` | Feature | Operator metrics return unavailable for a valid token. Use a dedicated `boat_metrics` login. |
+| `OPS_TOKEN` | Feature | Metrics reject requests. API startup fails if a metrics database is configured without a token. |
+| `WEB_TRUST_PROXY_ALLOWLIST` | Required | Production web startup fails. Use `172.29.67.2/32` for the proxy in this layout. |
+| `WEB_TRUST_PROXY` | Optional | Leave unset. If set, the web server also requires the allowlist in development. |
+| `PORT` | Optional | The web listener defaults to 3000. |
+| `API_INTERNAL_URL` | Required | The web auth bridge falls back to the public API address or localhost. Set `http://api:4000` for Compose. |
+| `NEXT_PUBLIC_API_URL` | Required | The browser bundle defaults to localhost:4000. Set the public HTTPS origin at build time. |
+
+#### Operator metrics access
+
+Provision a login named `boat_metrics` separately from `app_user`. Give it a unique password through the database operator, keep `NOBYPASSRLS`, and grant only `CONNECT` on the application database and `EXECUTE` on `public.ops_launch_counts()`. If `public` schema usage has been revoked, grant only `USAGE` there. The migration owns the aggregate-only function and disables silent RLS filtering for that function. It returns counts without identifiers. Do not grant this login membership in application or administrator roles or grant it access to tenant tables.
+
+Put its connection string in `METRICS_DATABASE_URL` and a separate secret of at least 32 characters in `OPS_TOKEN`. Send the secret as the `X-Ops-Token` header. Both `/metrics` and `/ops/status` use the dedicated connection. A role or query failure returns 503. This initial endpoint covers channel, contact, conversation and message counts. Queue, provider, and alert metrics are tracked in the remaining #62 work.
+
 ### Every release
 
 1. CI builds the API with `docker build -f apps/api/Dockerfile --build-arg BUILD_COMMIT="$commit" --build-arg BUILD_IMAGE_TAG="$tag" -t "$BOAT_API_IMAGE" .`. Build the web with `docker build -f apps/web/Dockerfile --build-arg NEXT_PUBLIC_API_URL="$public_api_url" -t "$BOAT_WEB_IMAGE" .`. Use a full Git SHA, unique image tags and the public HTTPS API origin. Record the tags in the release notes.
-2. Save the current tags and confirm a recent restorable backup. Update the two image variables and run `docker compose -f deploy/compose/docker-compose.prod.yml pull` then `docker compose -f deploy/compose/docker-compose.prod.yml up -d`. Check the migration logs for `Migrations up to date`.
+2. Save the current tags and confirm a recent restorable backup. For the first upgrade to migration 027, run `docker compose -f deploy/compose/docker-compose.prod.yml stop api` to drain all old workers. Update the two image variables and run `docker compose -f deploy/compose/docker-compose.prod.yml pull` then `docker compose -f deploy/compose/docker-compose.prod.yml up -d`. Check the migration logs for `Migrations up to date`.
 
 ### Verification
 
@@ -199,5 +254,5 @@ Migration 025 adds template storage and nullable subscription limit snapshots. M
 
 ### Rollback
 
-1. Check the compatibility of the prior image with the applied schema. A previous image that requires an exact older migration history will reject readiness. Use a forward fix when preserving writes on a newer schema. A database restore requires its own recovery procedure and loss assessment.
+1. Check the compatibility of the prior image with the applied schema. Stop all old API replicas before starting replicas that use migration 027 so an old worker cannot quarantine a send leased by a newer worker. The Compose API healthcheck uses the compatible `/health` endpoint. A previous Phase 8 image with a strict migration manifest may still reject `/health/ready` on a newer schema. Use `/health` and the baseline release checks for versions that lack `/health/ready`. Use a forward fix when preserving writes on a newer schema. A database restore requires its own recovery procedure and loss assessment.
 2. For a schema-compatible release, restore the previous `BOAT_API_IMAGE` and `BOAT_WEB_IMAGE` tags, run `docker compose -f deploy/compose/docker-compose.prod.yml up -d` and rerun verification with the previous commit. A code rollback leaves applied migrations, delivered messages, submitted Meta templates and Stripe objects in place. Reconcile provider state separately through the operator account.

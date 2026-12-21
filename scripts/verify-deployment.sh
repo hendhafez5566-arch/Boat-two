@@ -10,7 +10,13 @@ api=${1%/}
 app=${2%/}
 check='operator configuration'
 trap 'printf "FAIL %s\n" "$check" >&2' ERR
-[[ -n "${META_VERIFY_TOKEN:-}" ]]
+for variable in META_VERIFY_TOKEN EXPECTED_COMMIT EXPECTED_MIGRATION; do
+  if [[ -z "${!variable:-}" ]]; then
+    printf 'FAIL operator configuration: %s is required\n' "$variable" >&2
+    exit 2
+  fi
+done
+[[ $EXPECTED_COMMIT =~ ^[0-9a-f]{40}$ ]]
 request=(curl --silent --show-error --max-time 10)
 if [[ -n "${VERIFY_SOURCE_IP:-}" ]]; then request+=(--interface "$VERIFY_SOURCE_IP"); fi
 
@@ -23,8 +29,7 @@ ready=$("${request[@]}" --fail "$api/health/ready")
 jq -e --arg expected "${EXPECTED_MIGRATION:-}" --arg commit "${EXPECTED_COMMIT:-}" '
   .status == "ok" and .db == "up" and
   (.migration | type == "string" and endswith(".sql")) and
-  ($expected == "" or .migration == $expected) and
-  ($commit == "" or .commit == $commit)
+  .migration == $expected and .commit == $commit
 ' <<< "$ready" >/dev/null
 jq -r '"PASS API readiness migration=\(.migration) commit=\(.commit) image=\(.imageTag) redis=\(.redis)"' <<< "$ready"
 
