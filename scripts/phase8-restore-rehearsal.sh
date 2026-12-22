@@ -58,7 +58,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
-"${psql_target[@]}" -v restore_placeholder=1 -f "$root/deploy/sql/create-metrics-role.sql" >/dev/null
+"${psql_target[@]}" -v restore_placeholder=1 -f - < "$root/deploy/sql/create-metrics-role.sql" >/dev/null
 "$root/scripts/restore.sh" "$snapshot"
 DATABASE_ADMIN_URL="$REHEARSAL_NETWORK_ADMIN_URL" docker run --rm --pull never --network "$REHEARSAL_NETWORK" \
   -e DATABASE_ADMIN_URL --entrypoint node "$REHEARSAL_API_IMAGE" dist/database/migrate.js
