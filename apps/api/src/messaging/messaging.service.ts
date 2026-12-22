@@ -360,15 +360,17 @@ export class MessagingService {
       `, [messageId, status, externalId, error ?? null, uncertain, exhausted, row.dispatch_attempts, Boolean(row.dispatch_started_at)]));
       if (!result.rowCount) {
         let storedAttempt: number | null = null;
+        let storedStatus: string | null = null;
         try {
-          const lookup = await this.db.withTenant(tenantId, (client) => client.query<{ dispatch_attempts: number }>(
-            'SELECT dispatch_attempts FROM messages WHERE id = $1', [messageId],
+          const lookup = await this.db.withTenant(tenantId, (client) => client.query<{ dispatch_attempts: number; status: string }>(
+            'SELECT dispatch_attempts, status FROM messages WHERE id = $1', [messageId],
           ));
           storedAttempt = lookup.rows[0]?.dispatch_attempts ?? null;
+          storedStatus = lookup.rows[0]?.status ?? null;
         } catch {
           // The settlement already finished; log the missing diagnostic without changing its outcome.
         }
-        this.log.error({ messageId, tenantId, desiredStatus: status, heldAttempt: row.dispatch_attempts, storedAttempt },
+        this.log.error({ messageId, tenantId, desiredStatus: status, heldAttempt: row.dispatch_attempts, storedAttempt, storedStatus },
           'Outbound settlement changed no rows');
         return;
       }
