@@ -34,17 +34,33 @@ async function bootstrap() {
   const shutdown = async () => {
     if (stopping) return;
     stopping = true;
-    app.get(RealtimeService).stopStreams();
+    const logger = app.get(Logger);
+    const started = Date.now();
+    const pending = new Set(['worker', 'flow runtime', 'active requests']);
+    const track = async (step: string, action: () => Promise<unknown>) => {
+      await action();
+      pending.delete(step);
+    };
+    const deadline = setTimeout(() => {
+      logger.error({ pending: [...pending], elapsedMs: Date.now() - started }, 'Graceful shutdown deadline exceeded');
+      process.exit(1);
+    }, 28_000);
     try {
+      app.get(RealtimeService).stopStreams();
       await Promise.all([
-        app.get(MessagingWorker).stop(),
-        app.get(FlowRuntimeService).stop(),
-        ...activeRequests,
+        track('worker', () => app.get(MessagingWorker).stop()),
+        track('flow runtime', () => app.get(FlowRuntimeService).stop()),
+        track('active requests', () => Promise.all(activeRequests)),
       ]);
-      await app.close();
+      pending.add('app.close');
+      await track('app.close', () => app.close());
+      clearTimeout(deadline);
+      logger.log({ elapsedMs: Date.now() - started }, 'Graceful shutdown complete');
+      process.exit(0);
     } catch (error) {
-      app.get(Logger).error(error, 'Graceful shutdown failed');
-      process.exitCode = 1;
+      clearTimeout(deadline);
+      logger.error({ error, pending: [...pending] }, 'Graceful shutdown failed');
+      process.exit(1);
     }
   };
   process.on('SIGTERM', () => void shutdown());
