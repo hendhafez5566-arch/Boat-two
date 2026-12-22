@@ -244,7 +244,7 @@ jobs:
           docker compose exec -T postgres psql -U postgres -d templates_restored_025 -At -v ON_ERROR_STOP=1 \
             -c "SELECT limits_snapshot = plans.limits FROM subscriptions JOIN plans ON plans.id=plan_id WHERE tenant_id='0fa7351d-6ab1-4b13-84bd-f0eff27e9d17'" | grep -x t
           docker compose exec -T postgres psql -U postgres -d templates_restored_025 -v ON_ERROR_STOP=1 --single-transaction -f - < apps/api/src/database/migrations/026_plan_features_template_status.sql
-          for migration in apps/api/src/database/migrations/02[78]_*.sql; do
+          for migration in apps/api/src/database/migrations/02[789]_*.sql; do
             docker compose exec -T postgres psql -U postgres -d templates_restored_025 -v ON_ERROR_STOP=1 --single-transaction -f - < "$migration"
           done
           rm "$baseline/pre-025.dump"

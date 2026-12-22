@@ -2,6 +2,7 @@ import { Controller, Get, Header, Headers, Injectable, OnModuleDestroy, ServiceU
 import { timingSafeEqual } from 'node:crypto';
 import { Pool } from 'pg';
 import { Public } from '../auth/decorators';
+import { providerCounts } from './provider-metrics';
 import { env } from '../config/env';
 
 @Injectable()
@@ -23,16 +24,22 @@ export class OpsCounts implements OnModuleDestroy {
     if (!expected.length || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
       throw new UnauthorizedException();
     }
-    if (!this.pool) throw new ServiceUnavailableException({ reason: 'metrics_database_unconfigured' });
-    try {
-      const { rows: [counts] } = await this.pool.query<{
-        channels: string; contacts: string; conversations: string; messages: string;
-      }>('SELECT * FROM public.ops_launch_counts() WHERE current_user = $1', ['boat_metrics']);
-      if (!counts) throw new Error('Unexpected metrics database role');
-      return counts;
-    } catch {
-      throw new ServiceUnavailableException({ reason: 'metrics_database_failed' });
-    }
+    const pool = this.pool;
+    if (!pool) throw new ServiceUnavailableException({ reason: 'metrics_database_unconfigured' });
+    const groups = ['webhooks', 'messaging', 'ai', 'inventory'];
+    const values = await Promise.all(groups.map(async (group) => {
+      try {
+        const { rows: [row] } = await pool.query<{ counts: Record<string, number> }>(
+          'SELECT public.ops_launch_counts($1) AS counts WHERE current_user = $2', [group, 'boat_metrics'],
+        );
+        if (!row) throw new Error('Unexpected metrics database role');
+        return row.counts;
+      } catch {
+        throw new ServiceUnavailableException({ reason: 'metrics_database_failed', group });
+      }
+    }));
+    const counts: Record<string, number> = Object.assign({}, ...values, providerCounts(), { uptime_seconds: process.uptime() });
+    return { counts, build: { commit: env.BUILD_COMMIT, tag: env.BUILD_IMAGE_TAG } };
   }
 }
 
@@ -44,10 +51,10 @@ export class OpsController {
   @Get('metrics')
   @Header('Content-Type', 'text/plain; version=0.0.4; charset=utf-8')
   async metrics(@Headers('x-ops-token') token?: string) {
-    const counts = await this.counts.read(token);
+    const { counts, build } = await this.counts.read(token);
     return Object.entries(counts).map(([name, value]) =>
-      '# TYPE boat_' + name + ' gauge\nboat_' + name + ' ' + value + '\n',
-    ).join('');
+      '# TYPE boat_' + name + (name.endsWith('_total') ? ' counter' : ' gauge') + '\nboat_' + name + ' ' + value + '\n',
+    ).join('') + `# TYPE boat_build_info gauge\nboat_build_info{commit="${build.commit}",tag="${build.tag}"} 1\n`;
   }
 
   @Get('ops/status')

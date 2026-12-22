@@ -22,28 +22,34 @@ try {
   }
   const baseline = await get('/ops/status', headers);
   assert.equal(baseline.status, 200);
-  const before = await baseline.json();
+  const { counts: before } = await baseline.json();
   await admin.query('INSERT INTO tenants(id,name,slug) VALUES ($1,$3,$3),($2,$4,$4)', [...ids, ...channelKeys]);
   await admin.query("INSERT INTO channels(tenant_id,type,name,external_id) VALUES ($1,'web',$3,$3),($2,'web',$4,$4)", [...ids, ...channelKeys]);
   const status = await get('/ops/status', headers);
   assert.equal(status.status, 200);
-  assert.equal(Number((await status.json()).channels), Number(before.channels) + 2);
+  assert.equal(Number((await status.json()).counts.channels), Number(before.channels) + 2);
   const metrics = await get('/metrics', headers);
   assert.equal(metrics.status, 200);
   assert.match(metrics.headers.get('content-type'), /^text\/plain/);
   const body = await metrics.text();
   for (const id of [...ids, ...channelKeys, token]) assert.equal(body.includes(id), false);
+  for (const metric of ['webhook_pending', 'flow_pending', 'ai_monthly_tokens_cap', 'messages_sent_month',
+    'provider_anthropic_success_total', 'uptime_seconds', 'build_info']) {
+    assert.match(body, new RegExp('^boat_' + metric + '[ {]', 'm'));
+  }
   assert.ok(body.includes('boat_channels ' + (Number(before.channels) + 2) + '\n'));
   assert.equal((await tenantPool.query('SELECT count(*)::int AS n FROM channels')).rows[0].n, 0);
-  await assert.rejects(tenantPool.query('SELECT * FROM public.ops_launch_counts()'), { code: '42501' });
+  await assert.rejects(tenantPool.query('SELECT * FROM public.ops_launch_counts($1)', ['inventory']), { code: '42501' });
   await assert.rejects(opsPool.query('SELECT * FROM channels'), { code: '42501' });
-  await admin.query('REVOKE EXECUTE ON FUNCTION public.ops_launch_counts() FROM boat_metrics');
+  await admin.query('REVOKE EXECUTE ON FUNCTION public.ops_launch_counts(text) FROM boat_metrics');
   try {
     const failure = await get('/ops/status', headers);
     assert.equal(failure.status, 503);
-    assert.deepEqual(await failure.json(), { reason: 'metrics_database_failed' });
+    const details = await failure.json();
+    assert.equal(details.reason, 'metrics_database_failed');
+    assert.ok(['webhooks', 'messaging', 'ai', 'inventory'].includes(details.group));
   } finally {
-    await admin.query('GRANT EXECUTE ON FUNCTION public.ops_launch_counts() TO boat_metrics');
+    await admin.query('GRANT EXECUTE ON FUNCTION public.ops_launch_counts(text) TO boat_metrics');
   }
   console.log('PASS metrics auth, aggregate visibility, denied raw reads, redaction, and query failure');
 } finally {

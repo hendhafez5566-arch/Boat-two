@@ -26,6 +26,6 @@ REVOKE ALL PRIVILEGES ON ALL ROUTINES IN SCHEMA public FROM boat_metrics;
 REVOKE ALL PRIVILEGES ON DATABASE :"DBNAME" FROM boat_metrics;
 GRANT CONNECT ON DATABASE :"DBNAME" TO boat_metrics;
 GRANT USAGE ON SCHEMA public TO boat_metrics;
-GRANT EXECUTE ON FUNCTION public.ops_launch_counts() TO boat_metrics;
+GRANT EXECUTE ON FUNCTION public.ops_launch_counts(text) TO boat_metrics;
 \endif
 COMMIT;

@@ -1,3 +1,4 @@
+import { observedFetch } from '../../ops/provider-metrics';
 import { MessageContent } from '../message-content';
 
 export { GRAPH } from './graph-version';
@@ -12,7 +13,7 @@ export class GraphSendError extends Error {
 }
 
 export async function graphPost(url: string, token: string, body: unknown) {
-  const res = await fetch(url, {
+  const res = await observedFetch('graph', url, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
     body: JSON.stringify(body),
