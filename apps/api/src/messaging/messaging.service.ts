@@ -358,7 +358,21 @@ export class MessagingService {
         WHERE id = $1 AND status = 'queued' AND dispatch_attempts = $7
           AND (NOT $8::boolean OR COALESCE(dispatch_lease_until, dispatch_started_at + interval '2 minutes') <= now())
       `, [messageId, status, externalId, error ?? null, uncertain, exhausted, row.dispatch_attempts, Boolean(row.dispatch_started_at)]));
-      if (result.rowCount) this.events.emit('message.status', {
+      if (!result.rowCount) {
+        let storedAttempt: number | null = null;
+        try {
+          const lookup = await this.db.withTenant(tenantId, (client) => client.query<{ dispatch_attempts: number }>(
+            'SELECT dispatch_attempts FROM messages WHERE id = $1', [messageId],
+          ));
+          storedAttempt = lookup.rows[0]?.dispatch_attempts ?? null;
+        } catch {
+          // The settlement already finished; log the missing diagnostic without changing its outcome.
+        }
+        this.log.error({ messageId, tenantId, desiredStatus: status, heldAttempt: row.dispatch_attempts, storedAttempt },
+          'Outbound settlement changed no rows');
+        return;
+      }
+      this.events.emit('message.status', {
         tenantId, conversationId: row.conversation_id, messageId, status, error, deliveryUncertain: uncertain, dispatchExhausted: exhausted,
       });
     };
