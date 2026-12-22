@@ -229,7 +229,7 @@ Required settings are needed for the production layout. Feature settings are nee
 | `STRIPE_SECRET_KEY` | Feature | Stripe checkout and API operations are unavailable. |
 | `STRIPE_WEBHOOK_SECRET` | Feature | Stripe events cannot be verified and applied. |
 | `METRICS_DATABASE_URL` | Feature | Operator metrics return unavailable for a valid token. Use a dedicated `boat_metrics` login. |
-| `OPS_TOKEN` | Feature | Metrics reject requests. API startup fails if a metrics database is configured without a token. |
+| `OPS_TOKEN` | Required | Production startup fails. Provide at least 32 characters. |
 | `WEB_TRUST_PROXY_ALLOWLIST` | Required | Production web startup fails. Use `172.29.67.2/32` for the proxy in this layout. |
 | `WEB_TRUST_PROXY` | Optional | Leave unset. If set, the web server also requires the allowlist in development. |
 | `PORT` | Optional | The web listener defaults to 3000. |

@@ -47,6 +47,7 @@ jobs:
       - name: Start both images and verify HTTP readiness
         run: |
           docker run -d --name boat-api-smoke --network host \
+            -e OPS_TOKEN=ci-only-metrics-api-token-0000000000000 \
             -e DATABASE_URL=postgres://app_user:app_pass@127.0.0.1:5432/chatbot \
             -e REDIS_URL=redis://127.0.0.1:6379 \
             -e TRUST_PROXY_ALLOWLIST=127.0.0.20/32 \
@@ -143,10 +144,11 @@ jobs:
       - name: Reject unsafe production settings
         shell: bash
         run: |
-          for fixture in proxy:TRUST_PROXY:1 cors:CORS_ORIGINS: key:WIDGET_TOKEN_SECRET: bridge:AUTH_BRIDGE_SECRET: unset:NODE_ENV:; do
+          for fixture in proxy:TRUST_PROXY:1 cors:CORS_ORIGINS: key:WIDGET_TOKEN_SECRET: bridge:AUTH_BRIDGE_SECRET: ops:OPS_TOKEN: unset:NODE_ENV:; do
             IFS=: read -r label key value <<< "$fixture"
             base=(
               -e NODE_ENV=production
+              -e OPS_TOKEN=ci-only-metrics-api-token-0000000000000
               -e DATABASE_URL=postgres://fixture@localhost/fixture
               -e REDIS_URL=redis://localhost:6379
               -e JWT_SECRET=synthetic-fixture-jwt-secret-000000
@@ -245,6 +247,7 @@ jobs:
           rm "$baseline/pre-025.dump"
           docker build -f "$baseline/apps/api/Dockerfile" -t boat-team-previous "$baseline"
           docker run -d --name boat-team-rollback --network host \
+            -e OPS_TOKEN=ci-only-metrics-api-token-0000000000000 \
             -e API_PORT=4019 -e DATABASE_URL=postgres://app_user:app_pass@127.0.0.1:5432/templates_restored_025 \
             -e REDIS_URL=redis://127.0.0.1:6379 -e CORS_ORIGINS=http://127.0.0.1:3000 \
             -e AUTH_BRIDGE_SECRET=ci-only-fake-bridge-000000000000000000 \
@@ -258,6 +261,7 @@ jobs:
 
           docker rm -f boat-team-rollback
           docker run -d --name boat-team-rollback --network host \
+            -e OPS_TOKEN=ci-only-metrics-api-token-0000000000000 \
             -e API_PORT=4019 -e DATABASE_URL=postgres://app_user:app_pass@127.0.0.1:5432/templates_restored_025 \
             -e REDIS_URL=redis://127.0.0.1:6379 -e CORS_ORIGINS=http://127.0.0.1:3000 \
             -e AUTH_BRIDGE_SECRET=ci-only-fake-bridge-000000000000000000 \
