@@ -1,8 +1,8 @@
 ALTER TABLE public.webhook_inbox ADD COLUMN accepted_at timestamptz;
 ALTER TABLE public.webhook_inbox ALTER COLUMN accepted_at SET DEFAULT now();
 
-ALTER TABLE public.messages ADD COLUMN failed_at timestamptz;
-CREATE FUNCTION public.ops_record_message_failure() RETURNS trigger
+ALTER TABLE public.messages ADD COLUMN failed_at timestamptz, ADD COLUMN sent_at timestamptz;
+CREATE FUNCTION public.ops_record_message_outcome() RETURNS trigger
 LANGUAGE plpgsql SET search_path = pg_catalog AS $$
 BEGIN
   IF NEW.status = 'failed' THEN
@@ -10,12 +10,17 @@ BEGIN
       NEW.failed_at := clock_timestamp();
     END IF;
   END IF;
+  IF NEW.status IN ('sent', 'delivered', 'read') AND NEW.sent_at IS NULL THEN
+    IF TG_OP = 'INSERT' OR OLD.status NOT IN ('sent', 'delivered', 'read') THEN
+      NEW.sent_at := clock_timestamp();
+    END IF;
+  END IF;
   RETURN NEW;
 END
 $$;
-REVOKE ALL ON FUNCTION public.ops_record_message_failure() FROM PUBLIC;
-CREATE TRIGGER ops_record_message_failure BEFORE INSERT OR UPDATE OF status ON public.messages
-FOR EACH ROW WHEN (NEW.status = 'failed') EXECUTE FUNCTION public.ops_record_message_failure();
+REVOKE ALL ON FUNCTION public.ops_record_message_outcome() FROM PUBLIC;
+CREATE TRIGGER ops_record_message_outcome BEFORE INSERT OR UPDATE OF status ON public.messages
+FOR EACH ROW WHEN (NEW.status IN ('sent', 'delivered', 'read', 'failed')) EXECUTE FUNCTION public.ops_record_message_outcome();
 
 DROP FUNCTION public.ops_launch_counts();
 CREATE FUNCTION public.ops_launch_counts(metric_group text)
@@ -45,7 +50,7 @@ BEGIN
       'delivery_uncertain', count(*) FILTER (WHERE delivery_uncertain),
       'flow_pending', count(*) FILTER (WHERE flow_pending),
       'flow_oldest_available_seconds', greatest(0, extract(epoch FROM now() - min(flow_available_at) FILTER (WHERE flow_pending))),
-      'messages_sent_month', count(*) FILTER (WHERE direction = 'out' AND NOT is_internal AND status IN ('sent', 'delivered', 'read') AND created_at >= utc_month::timestamp AT TIME ZONE 'UTC')
+      'messages_sent_month', count(*) FILTER (WHERE direction = 'out' AND NOT is_internal AND status IN ('sent', 'delivered', 'read') AND coalesce(sent_at, created_at) >= utc_month::timestamp AT TIME ZONE 'UTC')
     ) INTO result FROM public.messages;
     WITH failures AS (
       SELECT CASE

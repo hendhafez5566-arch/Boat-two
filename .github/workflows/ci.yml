@@ -320,6 +320,7 @@ jobs:
           METRICS_DATABASE_URL: postgres://boat_metrics:ci-only-metrics@127.0.0.1:5432/chatbot
           OPS_TOKEN: ci-only-metrics-api-token-0000000000000
           NODE_ENV: test
+          RESTORE_REHEARSAL: '1'
           API_PORT: 4016
           JWT_SECRET: ci-only-fake-jwt-secret-000000000000
           WIDGET_TOKEN_SECRET: ci-only-fake-widget-signing-key-00000000

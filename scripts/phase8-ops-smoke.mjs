@@ -25,9 +25,23 @@ try {
   const { counts: before } = await baseline.json();
   await admin.query('INSERT INTO tenants(id,name,slug) VALUES ($1,$3,$3),($2,$4,$4)', [...ids, ...channelKeys]);
   await admin.query("INSERT INTO channels(tenant_id,type,name,external_id) VALUES ($1,'web',$3,$3),($2,'web',$4,$4)", [...ids, ...channelKeys]);
+  const { rows: [channel] } = await admin.query('SELECT id FROM channels WHERE tenant_id = $1', [ids[0]]);
+  const { rows: [contact] } = await admin.query('INSERT INTO contacts(tenant_id) VALUES ($1) RETURNING id', [ids[0]]);
+  const { rows: [conversation] } = await admin.query(
+    'INSERT INTO conversations(tenant_id,channel_id,contact_id) VALUES ($1,$2,$3) RETURNING id',
+    [ids[0], channel.id, contact.id],
+  );
+  const { rows: [message] } = await admin.query(`
+    INSERT INTO messages(tenant_id,channel_id,conversation_id,direction,sender_type,type,content,status,created_at)
+    VALUES ($1,$2,$3,'out','bot','text','{}','queued',
+      (date_trunc('month', now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC') - interval '1 minute')
+    RETURNING id`, [ids[0], channel.id, conversation.id]);
+  await admin.query("UPDATE messages SET status = 'sent' WHERE id = $1", [message.id]);
   const status = await get('/ops/status', headers);
   assert.equal(status.status, 200);
-  assert.equal(Number((await status.json()).counts.channels), Number(before.channels) + 2);
+  const { counts } = await status.json();
+  assert.equal(counts.channels, before.channels + 2);
+  assert.equal(counts.messages_sent_month, before.messages_sent_month + 1);
   const metrics = await get('/metrics', headers);
   assert.equal(metrics.status, 200);
   assert.match(metrics.headers.get('content-type'), /^text\/plain/);

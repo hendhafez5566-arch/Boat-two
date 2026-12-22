@@ -257,7 +257,7 @@ On an isolated restore target, run the same script with `-v restore_placeholder=
 
 Use a dedicated password from the operator's secret store. Rerun the script to rotate it or reconcile grants. The application login and the metrics login must remain separate.
 
-Put its connection string in `METRICS_DATABASE_URL` and a separate secret of at least 32 characters in `OPS_TOKEN`. Send the secret as the `X-Ops-Token` header. Both `/metrics` and `/ops/status` use the dedicated connection. A role or query failure returns 503. The catalogue exposes four database groups plus per-replica provider counters and build information. Each database statement has a three-second timeout. The 503 response identifies a failing group. Historical queue and failure records without event timestamps use the existing available or creation time.
+Put its connection string in `METRICS_DATABASE_URL` and a separate secret of at least 32 characters in `OPS_TOKEN`. Send the secret as the `X-Ops-Token` header. Both `/metrics` and `/ops/status` use the dedicated connection. A role or query failure returns 503. The catalogue exposes four database groups plus per-replica provider counters and build information. Each database statement has a three-second timeout. The 503 response identifies a failing group. Historical queue, send and failure records without event timestamps use the existing available or creation time.
 
 ### Every release
 
