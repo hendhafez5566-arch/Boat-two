@@ -5,6 +5,9 @@ SELECT 'CREATE ROLE boat_metrics'
 WHERE NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'boat_metrics')
 \gexec
 
+\if :{?restore_placeholder}
+-- The restore target needs the ACL grantee before restoring the function.
+\else
 ALTER ROLE boat_metrics LOGIN NOSUPERUSER NOBYPASSRLS NOCREATEDB NOCREATEROLE NOREPLICATION NOINHERIT
   PASSWORD :'metrics_password';
 
@@ -24,4 +27,5 @@ REVOKE ALL PRIVILEGES ON DATABASE :"DBNAME" FROM boat_metrics;
 GRANT CONNECT ON DATABASE :"DBNAME" TO boat_metrics;
 GRANT USAGE ON SCHEMA public TO boat_metrics;
 GRANT EXECUTE ON FUNCTION public.ops_launch_counts() TO boat_metrics;
+\endif
 COMMIT;

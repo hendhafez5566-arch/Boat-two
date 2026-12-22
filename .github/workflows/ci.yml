@@ -141,6 +141,7 @@ jobs:
           CREATE ROLE app_user LOGIN NOSUPERUSER NOBYPASSRLS;
           CREATE ROLE backup_user NOLOGIN;
           SQL
+          psql "$DRILL_TARGET_ADMIN_URL" -Xw -v restore_placeholder=1 -f - < deploy/sql/create-metrics-role.sql
           scripts/phase2-restore-drill.sh
           scripts/phase2-restore-drill.sh
       - name: Reject unsafe production settings
