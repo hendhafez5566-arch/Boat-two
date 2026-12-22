@@ -47,6 +47,7 @@ jobs:
       - name: Start both images and verify HTTP readiness
         run: |
           docker run -d --name boat-api-smoke --network host \
+            -e METRICS_DATABASE_URL=postgres://boat_metrics:ci-only-metrics@127.0.0.1:5432/chatbot \
             -e OPS_TOKEN=ci-only-metrics-api-token-0000000000000 \
             -e DATABASE_URL=postgres://app_user:app_pass@127.0.0.1:5432/chatbot \
             -e REDIS_URL=redis://127.0.0.1:6379 \
@@ -72,6 +73,7 @@ jobs:
             --output /dev/null http://127.0.0.1:3000/login
           newest=$(basename "$(find apps/api/src/database/migrations -name '*.sql' | sort | tail -1)")
           EXPECTED_COMMIT="$GITHUB_SHA" EXPECTED_MIGRATION="$newest" \
+            OPS_TOKEN=ci-only-metrics-api-token-0000000000000 \
             VERIFY_SOURCE_IP=127.0.0.49 META_VERIFY_TOKEN=ci-only-fake-meta-verification bash scripts/verify-deployment.sh \
             http://127.0.0.1:4000 http://127.0.0.1:3000
           docker exec boat-api-smoke chmod a-w /app/uploads

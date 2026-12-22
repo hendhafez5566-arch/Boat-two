@@ -10,7 +10,7 @@ api=${1%/}
 app=${2%/}
 check='operator configuration'
 trap 'printf "FAIL %s\n" "$check" >&2' ERR
-for variable in META_VERIFY_TOKEN EXPECTED_COMMIT EXPECTED_MIGRATION; do
+for variable in META_VERIFY_TOKEN EXPECTED_COMMIT EXPECTED_MIGRATION OPS_TOKEN; do
   if [[ -z "${!variable:-}" ]]; then
     printf 'FAIL operator configuration: %s is required\n' "$variable" >&2
     exit 2
@@ -51,4 +51,14 @@ reply=$(printf '%s' "$META_VERIFY_TOKEN" | "${request[@]}" --fail --get "$api/we
   --data-urlencode 'hub.mode=subscribe' --data-urlencode 'hub.verify_token@-' \
   --data-urlencode "hub.challenge=$challenge")
 [[ $reply == "$challenge" ]]
+printf 'PASS %s\n' "$check"
+
+check='operator metrics authorization and format'
+body=$(mktemp)
+trap 'rm -f "$body"' EXIT
+response=$(printf 'X-Ops-Token: %s\n' "$OPS_TOKEN" | "${request[@]}" --header @- \
+  --output "$body" --write-out '%{http_code} %{content_type}' "$api/metrics")
+[[ $response == '200 text/plain'* ]]
+grep -q '^boat_' "$body"
+[[ $("${request[@]}" --output /dev/null --write-out '%{http_code}' "$api/metrics") == 401 ]]
 printf 'PASS %s\n' "$check"

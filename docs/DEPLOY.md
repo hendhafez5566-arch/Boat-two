@@ -255,7 +255,7 @@ Put its connection string in `METRICS_DATABASE_URL` and a separate secret of at 
 
 ### Verification
 
-1. In the operator shell, set `META_VERIFY_TOKEN`, `EXPECTED_COMMIT` and `EXPECTED_MIGRATION`. Run `bash scripts/verify-deployment.sh https://api.example.com https://app.example.com`. Expect six PASS lines covering liveness, readiness with version, login, pricing, the inbox authorization boundary and the Meta handshake.
+1. In the operator shell, set `META_VERIFY_TOKEN`, `EXPECTED_COMMIT` `EXPECTED_MIGRATION` and `OPS_TOKEN`. Run `bash scripts/verify-deployment.sh https://api.example.com https://app.example.com`. Expect seven PASS lines covering liveness, readiness with version, login, pricing, the inbox authorization boundary, the Meta handshake and operator metrics.
 2. Check `/health/ready` for the recorded build and migration. If Redis reports `down`, investigate immediately and keep at most one API replica. PostgreSQL keeps the message queue. Cross-replica SSE and conversation locks depend on Redis.
 
 ### Rollback
