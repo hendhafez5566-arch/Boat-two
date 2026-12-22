@@ -5,6 +5,7 @@ const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
   BUILD_COMMIT: z.string().regex(/^(unknown|[0-9a-f]{40})$/).default('unknown'),
   BUILD_IMAGE_TAG: z.string().regex(/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$/).default('local'),
+  RESTORE_REHEARSAL: z.enum(['0', '1']).default('0'),
   API_PORT: z.coerce.number().default(4000),
   APP_URL: z.string().url().default('http://localhost:3000'),
   DATABASE_URL: z.string().url(),
@@ -40,6 +41,9 @@ const schema = z.object({
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
 }).superRefine((value, context) => {
   const issue = (path: string, message: string) => context.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+  if (value.RESTORE_REHEARSAL === '1' && value.NODE_ENV !== 'test') {
+    issue('RESTORE_REHEARSAL', 'Restore rehearsal mode requires NODE_ENV=test');
+  }
   if ((!value.WIDGET_TOKEN_SECRET && process.env.NODE_ENV !== 'development') ||
       (value.WIDGET_TOKEN_SECRET && value.WIDGET_TOKEN_SECRET === value.JWT_SECRET)) {
     issue('WIDGET_TOKEN_SECRET', 'Set a separate widget signing key. JWT fallback requires explicit NODE_ENV=development.');

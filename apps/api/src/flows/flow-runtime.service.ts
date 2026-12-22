@@ -1,3 +1,4 @@
+import { env } from '../config/env';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { RedisService } from '../redis/redis.service';
 import { EventEmitter2 } from '@nestjs/event-emitter';
@@ -82,6 +83,7 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
+    if (env.RESTORE_REHEARSAL === '1') return;
     this.timer = setInterval(() => {
       this.running ??= this.tick().finally(() => { this.running = undefined; });
     }, 1000);

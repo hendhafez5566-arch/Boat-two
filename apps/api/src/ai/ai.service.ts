@@ -73,6 +73,7 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
   private sweepTimer?: NodeJS.Timeout;
 
   onModuleInit() {
+    if (env.RESTORE_REHEARSAL === '1') return;
     const sweep = () => {
       void this.sweepReservations().catch(() => this.log.warn('AI reservation sweep failed'));
     };

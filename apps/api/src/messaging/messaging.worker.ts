@@ -1,3 +1,4 @@
+import { env } from '../config/env';
 import { WhatsAppTemplatesService } from './whatsapp-templates.service';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
@@ -30,6 +31,7 @@ export class MessagingWorker implements OnModuleInit, OnModuleDestroy {
   }
 
   onModuleInit() {
+    if (env.RESTORE_REHEARSAL === '1') return;
     this.timer = setInterval(() => {
       this.running ??= this.drain().catch((error: unknown) => {
         this.logger.error(error instanceof Error ? error.message : 'Messaging worker failed');

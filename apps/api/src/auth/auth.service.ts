@@ -43,6 +43,7 @@ export class AuthService implements OnModuleInit, OnModuleDestroy {
   ) {}
 
   onModuleInit() {
+    if (env.RESTORE_REHEARSAL === '1') return;
     this.cleanupTimer = setInterval(() => {
       void this.db.query("DELETE FROM login_attempts WHERE window_start < now() - interval '24 hours'")
         .catch(() => this.log.warn('Could not prune old login attempts'));

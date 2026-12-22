@@ -106,6 +106,12 @@ The job keeps the latest complete snapshot for each of the 14 newest UTC dates w
 
 CSV exports are available from Inbox Settings for workspace owners and admins. Exports include archived channel history. For the messages endpoint, `from` is inclusive and `to` is exclusive. Dates without times represent UTC midnight. CSV uses a UTF-8 BOM and quotes each cell. Spreadsheet formula-like strings receive an apostrophe prefix. Channel purge permanently removes related records and is available to the workspace owner only via explicit `DELETE /channels/<id>?purge=true` after soft deletion.
 
+### Timed Phase 8 rehearsal
+
+Run `scripts/phase8-restore-rehearsal.sh YYYY-MM-DD-HHMM` as a recovery operator. Prepare a fresh database on an isolated cluster, with the restricted `app_user` and the archived backup grantees. Supply `LIVE_CLUSTER_SYSTEM_ID` from the production DBA's inventory. The script rejects that system identifier and `LIVE_DATABASE_NAME` before restoring. Use an internal Docker network containing only the scratch cluster and rehearsal containers. Set `REHEARSAL_NETWORK`, `REHEARSAL_API_IMAGE` to the version under test, and `REHEARSAL_NETWORK_ADMIN_URL` and `REHEARSAL_API_DATABASE_URL` to the same isolated database as reached inside the network. The latter must use `app_user`. Rehearsal mode disables background workers and needs `NODE_ENV=test`; no provider credentials or host ports are passed.
+
+Keep the private report written under `docs/restore-drills/` in the restricted operator evidence store. Supply `REHEARSAL_BASELINE_FILE` to compare source row counts and the first three SHA-256 digests of files sorted by relative path, with counts in the order tenants, conversations, messages, users and audit events, using `name=value` lines followed by the digests. A rehearsal without a baseline records observed values only.
+
 ## Account, widget and callback settings
 
 Configure `CORS_ORIGINS` with the exact deployed dashboard origins. Public widget paths use their channel's `allowedOrigins` setting so customers can embed widgets independently. Production rejects an empty or absent CORS list. CORS is a browser policy. It does not authenticate requests or protect the API from direct callers. Configure `TRUST_PROXY_ALLOWLIST` as comma-separated proxy addresses or CIDR networks. The API rejects forwarded addresses from untrusted peers. Configure the trusted proxy to overwrite forwarding headers.
@@ -200,6 +206,7 @@ Required settings are needed for the production layout. Feature settings are nee
 | `NODE_ENV` | Required | Runtime images set `production`. An unset value outside the image selects development defaults, with widget key fallback still disabled. |
 | `BUILD_COMMIT` | Required | The API reports `unknown`; the deployment verifier rejects the build identity. Set through the image build argument. |
 | `BUILD_IMAGE_TAG` | Required | The API reports `local`; use an explicit image build tag for a traceable release. |
+| `RESTORE_REHEARSAL` | Optional | Defaults to 0. Value 1 requires test mode and disables background workers for the isolated restore probe. |
 | `API_PORT` | Optional | Defaults to 4000, the port assumed by the Compose healthcheck and proxy. |
 | `APP_URL` | Required | URLs for invitations and Stripe redirects point to localhost:3000. Set the real web origin. |
 | `DATABASE_URL` | Required | API startup fails. Use the restricted `app_user` role. |
