@@ -138,12 +138,17 @@ jobs:
           GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO backup_user;
           SQL
           psql "$DRILL_TARGET_ADMIN_URL" -Xw -v ON_ERROR_STOP=1 <<'SQL'
-          CREATE ROLE app_user LOGIN NOSUPERUSER NOBYPASSRLS;
+          CREATE ROLE app_user LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD 'ci-only-rehearsal-app';
           CREATE ROLE backup_user NOLOGIN;
           SQL
           psql "$DRILL_TARGET_ADMIN_URL" -Xw -v restore_placeholder=1 -f - < deploy/sql/create-metrics-role.sql
           scripts/phase2-restore-drill.sh
-          scripts/phase2-restore-drill.sh
+          docker network create --internal boat-restore-isolated
+          docker network connect boat-restore-isolated boat-restore-drill
+          docker tag boat-api boat-api:rehearsal
+          REHEARSAL_NETWORK=boat-restore-isolated REHEARSAL_API_IMAGE=boat-api:rehearsal \
+            DRILL_REHEARSAL_APP_PASSWORD=ci-only-rehearsal-app scripts/phase2-restore-drill.sh
+          cat "docs/restore-drills/$(date -u +%F).md" >> "$GITHUB_STEP_SUMMARY"
       - name: Reject unsafe production settings
         shell: bash
         run: |
@@ -345,4 +350,5 @@ jobs:
               docker rm -f "$container"
             fi
           done
+          docker network rm boat-restore-isolated 2>/dev/null || true
           docker compose down -v
