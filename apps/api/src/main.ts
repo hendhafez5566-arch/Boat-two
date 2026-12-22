@@ -44,7 +44,7 @@ async function bootstrap() {
     const deadline = setTimeout(() => {
       logger.error({ pending: [...pending], elapsedMs: Date.now() - started }, 'Graceful shutdown deadline exceeded');
       process.exit(1);
-    }, 28_000);
+    }, 50_000);
     try {
       app.get(RealtimeService).stopStreams();
       await Promise.all([

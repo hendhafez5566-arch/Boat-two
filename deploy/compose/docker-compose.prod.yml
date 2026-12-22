@@ -36,7 +36,7 @@ services:
     image: ${BOAT_API_IMAGE:?set a tagged API image}
     restart: unless-stopped
     networks: [default, edge]
-    stop_grace_period: 30s
+    stop_grace_period: 55s
     env_file: ${BOAT_API_ENV:?set the absolute path to api.env}
     command: [env, -u, DATABASE_ADMIN_URL, node, dist/main.js]
     volumes:
