@@ -42,6 +42,8 @@ jobs:
         run: |
           docker compose up -d --wait --wait-timeout 90 postgres redis
           docker run --rm --network host -e DATABASE_ADMIN_URL boat-api node dist/database/migrate.js
+          docker compose exec -T postgres psql -X -U postgres -d chatbot \
+            -v metrics_password=ci-only-metrics -f - < deploy/sql/create-metrics-role.sql
       - name: Start both images and verify HTTP readiness
         run: |
           docker run -d --name boat-api-smoke --network host \
@@ -311,10 +313,6 @@ jobs:
           WIDGET_TOKEN_SECRET: ci-only-fake-widget-signing-key-00000000
           ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
         run: |
-          docker compose exec -T postgres psql -U postgres -d chatbot -v ON_ERROR_STOP=1 <<'SQL'
-          CREATE ROLE boat_metrics LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD 'ci-only-metrics';
-          GRANT EXECUTE ON FUNCTION public.ops_launch_counts() TO boat_metrics;
-          SQL
           env -u DATABASE_ADMIN_URL node apps/api/dist/main.js >/tmp/boat-ops-smoke.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT

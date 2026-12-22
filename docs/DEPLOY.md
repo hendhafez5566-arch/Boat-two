@@ -238,7 +238,13 @@ Required settings are needed for the production layout. Feature settings are nee
 
 #### Operator metrics access
 
-Provision a login named `boat_metrics` separately from `app_user`. Give it a unique password through the database operator, keep `NOBYPASSRLS`, and grant only `CONNECT` on the application database and `EXECUTE` on `public.ops_launch_counts()`. If `public` schema usage has been revoked, grant only `USAGE` there. The migration owns the aggregate-only function and disables silent RLS filtering for that function. It returns counts without identifiers. Do not grant this login membership in application or administrator roles or grant it access to tenant tables.
+After migrations, run the provisioning script as the database administrator. It creates or updates the restricted login and grants execution of the aggregate function.
+
+```bash
+psql "$DATABASE_ADMIN_URL" -X -v metrics_password="$BOAT_METRICS_PASSWORD" -f deploy/sql/create-metrics-role.sql
+```
+
+Use a dedicated password from the operator's secret store. Rerun the script to rotate it or reconcile grants. The application login and the metrics login must remain separate.
 
 Put its connection string in `METRICS_DATABASE_URL` and a separate secret of at least 32 characters in `OPS_TOKEN`. Send the secret as the `X-Ops-Token` header. Both `/metrics` and `/ops/status` use the dedicated connection. A role or query failure returns 503. This initial endpoint covers channel, contact, conversation and message counts. Queue, provider, and alert metrics are tracked in the remaining #62 work.
 
