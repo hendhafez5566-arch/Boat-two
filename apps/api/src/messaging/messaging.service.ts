@@ -398,15 +398,27 @@ export class MessagingService {
     }
 
     let renewing: Promise<void> | undefined;
+    let renewalFailures = 0;
+    let leaseLossLogged = false;
     const heartbeat = setInterval(() => {
       renewing ??= this.db.withTenant(tenantId, async (client) => {
-        await client.query(`
+        return client.query(`
           UPDATE messages SET dispatch_lease_until = now() + interval '2 minutes'
           WHERE id = $1 AND status = 'queued' AND dispatch_attempts = $2
             AND dispatch_lease_until > now()
         `, [messageId, row.dispatch_attempts]);
+      }).then((result) => {
+        if (result.rowCount) {
+          renewalFailures = 0;
+        } else if (!leaseLossLogged) {
+          leaseLossLogged = true;
+          this.log.error({ messageId }, 'Outbound dispatch lease lost');
+        }
       }).catch((error: unknown) => {
-        this.log.warn(error instanceof Error ? error.message : 'Dispatch lease renewal failed');
+        renewalFailures++;
+        const details = { messageId, failures: renewalFailures, reason: error instanceof Error ? error.message : undefined };
+        if (renewalFailures === 1) this.log.warn(details, 'Dispatch lease renewal failed');
+        if (renewalFailures >= 3) this.log.error(details, 'Dispatch lease renewal failed');
       }).finally(() => { renewing = undefined; });
     }, 10_000);
     heartbeat.unref();
