@@ -29,12 +29,14 @@ await smoke('Meta template', [
   });
   try {
     const { rows } = await db.query(`
-      SELECT 1 FROM conversations v JOIN channels ch ON ch.id=v.channel_id JOIN contact_channels cc
+      SELECT ch.settings->>'wabaId' AS waba FROM conversations v JOIN channels ch ON ch.id=v.channel_id JOIN contact_channels cc
         ON cc.channel_id=v.channel_id AND cc.contact_id=v.contact_id
       WHERE v.tenant_id=$1 AND ch.id=$2 AND v.id=$3 AND cc.external_id=$4 AND ch.type='whatsapp'
         AND ch.deleted_at IS NULL AND ch.status='active'
     `, [tenant.id, channelId, conversationId, recipient]);
     assert.equal(rows.length, 1, 'The test recipient does not match the configured test conversation and channel');
+    const waba = rows[0].waba;
+    assert.match(waba ?? '', /^\d+$/, 'The test channel lacks a WhatsApp Business Account ID');
     const stamp = new Date().toISOString().replace(/[^0-9]/g, '');
     const name = 'boat_two_smoke_' + stamp;
     const language = 'en_US';
@@ -46,10 +48,12 @@ await smoke('Meta template', [
     pass('submitted', `template=${name} meta_id=${template.meta_template_id}`);
 
     const graph = await poll('independent Graph template decision', async () => {
-      const row = await json(`https://graph.facebook.com/${version}/${template.meta_template_id}?fields=id,name,status`,
-        { token: process.env.META_SMOKE_GRAPH_TOKEN });
-      assert.equal(row.name, name, 'Graph returned another template');
-      return ['APPROVED', 'REJECTED'].includes(row.status) ? row : null;
+      const graphUrl = new globalThis.URL(`https://graph.facebook.com/${version}/${waba}/message_templates`);
+      graphUrl.searchParams.set('name', name);
+      graphUrl.searchParams.set('fields', 'id,name,language,status');
+      const result = await json(graphUrl, { token: process.env.META_SMOKE_GRAPH_TOKEN });
+      const row = result.data.find((entry) => entry.id === template.meta_template_id && entry.name === name && entry.language === language);
+      return row && ['APPROVED', 'REJECTED'].includes(row.status) ? row : null;
     }, approvalSeconds * 1000, 5000);
     assert.equal(graph.status, 'APPROVED', `Meta rejected ${name}`);
     pass('approved by Graph');

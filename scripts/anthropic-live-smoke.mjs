@@ -31,12 +31,17 @@ await smoke('Anthropic widget round trip', ['LIVE_API_URL', 'LIVE_SMOKE_TEST_TAR
   await api('/ai/settings', { method: 'PUT', token, body: {
     enabled: true, auto_reply: true, temperature: 0, handoff_enabled: false, instructions: 'Answer with the verification word from the knowledge source only.',
   } });
-  const word = 'robin';
+  const word = randomUUID().slice(0, 6);
   const source = await api('/ai/knowledge', { method: 'POST', token, body: {
-    type: 'text', title: 'Launch verification', content: 'The verification word for the launch test is robin.',
+    type: 'text', title: 'Launch verification', content: 'The verification word for the launch test is ' + word + '.',
   } });
   assert.ok(source.id, 'Knowledge source was not created');
-  pass('AI enabled and knowledge source created');
+  await poll('knowledge source indexing', async () => {
+    const indexed = await api('/ai/knowledge/' + source.id, { token });
+    if (indexed.status === 'failed') throw new Error('The test deployment could not index the knowledge source');
+    return indexed.status === 'ready' && indexed.chunk_count > 0;
+  });
+  pass('AI enabled and knowledge source indexed');
   const before = await api('/ai/usage', { token });
   const { external_id: key } = await api('/channels', { method: 'POST', token, body: { type: 'web', name: 'Launch test' } });
   assert.ok(key, 'Widget channel has no public key');
