@@ -1,3 +1,4 @@
+import { recordAudit } from '../workspace/audit.service';
 import { z } from 'zod';
 import { CataloguePrice, matchesStripePrice } from './plan-price';
 import {
@@ -98,7 +99,7 @@ export class BillingService {
         const planCode = s.metadata?.planCode;
         if (!tenantId || !planCode) break;
         const subscription = typeof s.subscription === 'string' ? await stripe.subscriptions.retrieve(s.subscription) : s.subscription;
-        if (subscription) await this.applyStripeSubscription(tenantId, subscription, planCode);
+        if (subscription) await this.applyStripeSubscription(tenantId, subscription, planCode, event);
         break;
       }
       case 'customer.subscription.updated':
@@ -106,7 +107,7 @@ export class BillingService {
         const sub = event.data.object as Stripe.Subscription;
         const tenantId = sub.metadata?.tenantId;
         if (!tenantId) break;
-        await this.applyStripeSubscription(tenantId, sub, sub.metadata?.planCode ?? null,
+        await this.applyStripeSubscription(tenantId, sub, sub.metadata?.planCode ?? null, event,
           event.type === 'customer.subscription.deleted');
         break;
       }
@@ -123,7 +124,7 @@ export class BillingService {
     return { received: true };
   }
 
-  private async applyStripeSubscription(tenantId: string, sub: Stripe.Subscription, planCode: string | null, deleted = false) {
+  private async applyStripeSubscription(tenantId: string, sub: Stripe.Subscription, planCode: string | null, event: Pick<Stripe.Event, 'id' | 'type'>, deleted = false) {
     const periodEnd = (sub as unknown as { current_period_end?: number }).current_period_end
       ?? (sub.items.data[0] as unknown as { current_period_end?: number } | undefined)?.current_period_end;
     let snapshot: Record<string, number> | undefined;
@@ -133,7 +134,7 @@ export class BillingService {
     await this.applySubscription(tenantId, {
       planCode: deleted ? 'free' : planCode, status: deleted ? 'canceled' : (STATUS_MAP[sub.status] ?? 'past_due'),
       customerId: typeof sub.customer === 'string' ? sub.customer : sub.customer.id,
-      subscriptionId: sub.id, periodEnd: periodEnd ? new Date(periodEnd * 1000) : null, snapshot,
+      subscriptionId: sub.id, periodEnd: periodEnd ? new Date(periodEnd * 1000) : null, snapshot, event,
     });
   }
 
@@ -146,10 +147,11 @@ export class BillingService {
       subscriptionId: string | null;
       periodEnd?: Date | null;
       snapshot?: Record<string, number>;
+      event: Pick<Stripe.Event, 'id' | 'type'>;
     },
   ) {
     await this.db.withTenant(tenantId, async (c) => {
-      await c.query(
+      const result = await c.query(
         `UPDATE subscriptions SET
            plan_id = COALESCE((SELECT id FROM plans WHERE code = $1), plan_id),
            status = $2,
@@ -169,6 +171,11 @@ export class BillingService {
            OR stripe_subscription_id IS DISTINCT FROM $4 OR current_period_end <= $5::timestamptz`,
         [p.planCode, p.status, p.customerId, p.subscriptionId, p.periodEnd ?? null, p.snapshot ? JSON.stringify(p.snapshot) : null],
       );
+      if (result.rowCount && (p.event.type === 'checkout.session.completed' || p.event.type === 'customer.subscription.deleted')) {
+        await recordAudit(c, null, 'billing.stripe_event_applied', 'subscription', p.subscriptionId, {
+          eventId: p.event.id, eventType: p.event.type, planCode: p.planCode, status: p.status,
+        });
+      }
     });
   }
 }
