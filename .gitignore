@@ -7,3 +7,6 @@ uploads
 
 /apps/web/next-env.d.ts
 /backups
+
+# Private recovery evidence
+/docs/restore-drills/

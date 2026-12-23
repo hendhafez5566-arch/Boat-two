@@ -15,7 +15,10 @@ Scrape `/metrics` using the operator token. Use counter rates per replica and ag
 | Redis down | Reported down continuously for two minutes | P1 | Infrastructure on-call | `GET /health/ready` and check `redis == "down"` |
 | Backup stale | No complete snapshot for 26 hours | P1 | Recovery on-call | Check `boat-backup-freshness.timer` logs and the latest complete snapshot in the private store. The existing freshness unit can alert earlier. |
 | API server errors | 5xx rate over 1% during five minutes | P1 | App on-call | Ingress log 5xx count divided by total API requests in the same window |
-| Anthropic errors or exhausted AI budget | More than 10% errors over ten minutes, or an exhausted monthly budget | P1 | App on-call | Sum increases for non-success `boat_provider_anthropic_*_total`, divided by all outcomes over ten minutes when traffic exists; or `boat_ai_monthly_budgets_exhausted > 0` |
+| Anthropic errors | More than 10% errors over ten minutes | P1 | App on-call | Sum increases for non-success `boat_provider_anthropic_*_total`, divided by all outcomes over ten minutes when traffic exists |
+| Monthly AI budget reached | One or more exhausted tenant budgets | Ticket | Customer operations | `boat_ai_monthly_budgets_exhausted > 0`. Review the affected customer's plan and usage. |
+| Metrics scrape failed | `up{job="boat-api"} == 0` for two minutes, or absent for two minutes | P1 | Infrastructure on-call | Check the scraper and confirm authenticated `GET /metrics` over the same route. |
+| Partial metrics scrape | Any `boat_metrics_group_up_*` gauge is 0 for two minutes | Warning | App on-call | The zero gauge names the failing group. Other groups remain available. |
 | Stripe webhook failure | Any signature rejection or 5xx | P1 | Billing owner and app on-call | Stripe event delivery history plus response status for `POST /billing/webhook` |
 | Upload volume usage | Above 85%; page at 95% | Warning / P1 | Infrastructure on-call | `df -P "$UPLOAD_DIR"` on the mounted upload filesystem |
 
@@ -30,6 +33,8 @@ Queued deliveries and automation stall. The inbox remains readable while the API
 3. Check `docker compose ps` and `docker compose logs --since 15m api` for restart churn, a blocked shutdown step, lease renewal failures or settlement mismatches.
 
 Restore the failing dependency or roll back the faulty image using [DEPLOY.md](DEPLOY.md). Restart one replica at a time. Let leases expire naturally and confirm both queues drain. Never bulk-retry uncertain deliveries: a provider may have accepted them before the worker stopped.
+
+A shutdown exit code of 1 with only `pending: ["flow runtime"]` can be a slow AI job rather than a hung worker. Shutdown drains in-flight work without canceling provider requests. A single flow can run embeddings, then token counts, then chat, and exceed the **50-second** application deadline even when every provider call is healthy. Correlate with provider traces and queue progress before diagnosing a hang. Docker allows **55 seconds** via `stop_grace_period`, leaving a five-second buffer for the application to log the deadline and exit before Docker forces termination.
 
 ### Redis unavailable
 

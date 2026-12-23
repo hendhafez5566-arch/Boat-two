@@ -110,6 +110,8 @@ CSV exports are available from Inbox Settings for workspace owners and admins. E
 
 Run `scripts/phase8-restore-rehearsal.sh YYYY-MM-DD-HHMM` as a recovery operator. Prepare a fresh database on an isolated cluster, with the restricted `app_user` and the archived backup grantees. Supply `LIVE_CLUSTER_SYSTEM_ID` from the production DBA's inventory. The script rejects that system identifier and `LIVE_DATABASE_NAME` before restoring. Use an internal Docker network containing only the scratch cluster and rehearsal containers. Set `REHEARSAL_NETWORK`, `REHEARSAL_API_IMAGE` to the version under test, and `REHEARSAL_NETWORK_ADMIN_URL` and `REHEARSAL_API_DATABASE_URL` to the same isolated database as reached inside the network. The latter must use `app_user`. Rehearsal mode disables background workers and needs `NODE_ENV=test`; no provider credentials or host ports are passed.
 
+The isolated rehearsal stops at `/health/ready`. Full `verify-deployment.sh` requires `OPS_TOKEN` and is a separate deployment check. The rehearsal produces its evidence without enabling the metrics connection or provider credentials.
+
 Keep the private report written under `docs/restore-drills/` in the restricted operator evidence store. Supply `REHEARSAL_BASELINE_FILE` to compare source row counts and the first three SHA-256 digests of files sorted by relative path, with counts in the order tenants, conversations, messages, users and audit events, using `name=value` lines followed by the digests. A rehearsal without a baseline records observed values only.
 
 ## Account, widget and callback settings
@@ -257,7 +259,7 @@ On an isolated restore target, run the same script with `-v restore_placeholder=
 
 Use a dedicated password from the operator's secret store. Rerun the script to rotate it or reconcile grants. The application login and the metrics login must remain separate.
 
-Put its connection string in `METRICS_DATABASE_URL` and a separate secret of at least 32 characters in `OPS_TOKEN`. Send the secret as the `X-Ops-Token` header. Both `/metrics` and `/ops/status` use the dedicated connection. A role or query failure returns 503. The catalogue exposes four database groups plus per-replica provider counters and build information. Each database statement has a three-second timeout. The 503 response identifies a failing group. Historical queue, send and failure records without event timestamps use the existing available or creation time.
+Put its connection string in `METRICS_DATABASE_URL` and a separate secret of at least 32 characters in `OPS_TOKEN`. Send the secret as the `X-Ops-Token` header. Both `/metrics` and `/ops/status` use the dedicated connection. A role or query failure returns 503. The catalogue exposes four database groups plus per-replica provider counters and build information. Each database statement has a three-second timeout. Authenticated `/metrics` serves successful groups alongside `boat_metrics_group_up_*` gauges, with 0 for a failed group. It returns 503 if all groups fail. `/ops/status` returns 503 with the failing group. Historical queue, send and failure records without event timestamps use the existing available or creation time.
 
 ### Every release
 
@@ -268,6 +270,10 @@ Put its connection string in `METRICS_DATABASE_URL` and a separate secret of at 
 
 1. In the operator shell, set `META_VERIFY_TOKEN`, `EXPECTED_COMMIT` `EXPECTED_MIGRATION` and `OPS_TOKEN`. Run `bash scripts/verify-deployment.sh https://api.example.com https://app.example.com`. Expect seven PASS lines covering liveness, readiness with version, login, pricing, the inbox authorization boundary, the Meta handshake and operator metrics.
 2. Check `/health/ready` for the recorded build and migration. If Redis reports `down`, investigate immediately and keep at most one API replica. PostgreSQL keeps the message queue. Cross-replica SSE and conversation locks depend on Redis.
+
+### Shutdown
+
+The application drains in-flight work for up to **50 seconds**. Compose has a **55-second** `stop_grace_period` so the process can report a timeout before forced termination. Provider calls already in progress are allowed to finish. A flow can run embeddings, token counts and chat in sequence and exceed the application deadline. See [worker stalled or restart loop](RUNBOOK.md#worker-stalled-or-restart-loop).
 
 ### Rollback
 

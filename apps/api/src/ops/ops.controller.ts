@@ -18,7 +18,7 @@ export class OpsCounts implements OnModuleDestroy {
     await this.pool?.end();
   }
 
-  async read(token: string | undefined) {
+  async read(token: string | undefined, partial = false) {
     const supplied = Buffer.from(token ?? '');
     const expected = Buffer.from(env.OPS_TOKEN ?? '');
     if (!expected.length || supplied.length !== expected.length || !timingSafeEqual(supplied, expected)) {
@@ -35,10 +35,15 @@ export class OpsCounts implements OnModuleDestroy {
         if (!row) throw new Error('Unexpected metrics database role');
         return row.counts;
       } catch {
-        throw new ServiceUnavailableException({ reason: 'metrics_database_failed', group });
+        if (!partial) throw new ServiceUnavailableException({ reason: 'metrics_database_failed', group });
+        return null;
       }
     }));
-    const counts: Record<string, number> = Object.assign({}, ...values, providerCounts(), { uptime_seconds: process.uptime() });
+    if (values.every((value) => value === null)) {
+      throw new ServiceUnavailableException({ reason: 'metrics_all_groups_failed' });
+    }
+    const groupHealth = Object.fromEntries(groups.map((group, index) => ['metrics_group_up_' + group, Number(values[index] !== null)]));
+    const counts: Record<string, number> = Object.assign({}, ...values, groupHealth, providerCounts(), { uptime_seconds: process.uptime() });
     return { counts, build: { commit: env.BUILD_COMMIT, tag: env.BUILD_IMAGE_TAG } };
   }
 }
@@ -51,7 +56,7 @@ export class OpsController {
   @Get('metrics')
   @Header('Content-Type', 'text/plain; version=0.0.4; charset=utf-8')
   async metrics(@Headers('x-ops-token') token?: string) {
-    const { counts, build } = await this.counts.read(token);
+    const { counts, build } = await this.counts.read(token, true);
     return Object.entries(counts).map(([name, value]) =>
       '# TYPE boat_' + name + (name.endsWith('_total') ? ' counter' : ' gauge') + '\nboat_' + name + ' ' + value + '\n',
     ).join('') + `# TYPE boat_build_info gauge\nboat_build_info{commit="${build.commit}",tag="${build.tag}"} 1\n`;
