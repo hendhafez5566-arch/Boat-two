@@ -32,6 +32,7 @@ const schema = z.object({
   PLATFORM_AI_CORRECTOR_IDS: z.string().default('').transform((value) => value.split(',').map((id) => id.trim()).filter(Boolean))
     .pipe(z.array(z.string().uuid())),
   ANTHROPIC_API_KEY: z.string().optional(),
+  AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(8).max(600).default(600),
   AI_MODEL: z.string().default('claude-haiku-5-5'),
   EMBEDDING_API_KEY: z.string().optional(),
   OPENAI_API_KEY: z.string().optional(),
