@@ -55,6 +55,21 @@ try {
   assert.equal((await tenantPool.query('SELECT count(*)::int AS n FROM channels')).rows[0].n, 0);
   await assert.rejects(tenantPool.query('SELECT * FROM public.ops_launch_counts($1)', ['inventory']), { code: '42501' });
   await assert.rejects(opsPool.query('SELECT * FROM channels'), { code: '42501' });
+  const locked = await admin.connect();
+  try {
+    await locked.query('BEGIN');
+    await locked.query('LOCK TABLE webhook_inbox IN ACCESS EXCLUSIVE MODE');
+    const partial = await get('/metrics', headers);
+    assert.equal(partial.status, 200);
+    const samples = await partial.text();
+    assert.match(samples, /^boat_metrics_group_up_webhooks 0$/m);
+    assert.match(samples, /^boat_metrics_group_up_inventory 1$/m);
+    assert.match(samples, /^boat_channels [0-9]+$/m);
+    assert.doesNotMatch(samples, /^boat_webhook_pending /m);
+  } finally {
+    await locked.query('ROLLBACK');
+    locked.release();
+  }
   await admin.query('REVOKE EXECUTE ON FUNCTION public.ops_launch_counts(text) FROM boat_metrics');
   try {
     const failure = await get('/ops/status', headers);

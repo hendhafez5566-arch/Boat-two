@@ -232,6 +232,7 @@ Required settings are needed for the production layout. Feature settings are nee
 | `PLATFORM_AI_ADMIN_IDS` | Feature | No operators are authorized to view platform-wide AI usage. |
 | `PLATFORM_AI_CORRECTOR_IDS` | Feature | No operators can correct platform AI usage or lift usage blocks. |
 | `ANTHROPIC_API_KEY` | Feature | AI generation is unavailable. |
+| `AI_MAX_OUTPUT_TOKENS` | Optional | Defaults to 600. Set to 8 on the dedicated live-smoke target to bound the Anthropic round trip. |
 | `AI_MODEL` | Optional | Uses `claude-haiku-5-5`. |
 | `EMBEDDING_API_KEY` | Feature | Falls back to `OPENAI_API_KEY`; without either key, knowledge embeddings are unavailable. |
 | `OPENAI_API_KEY` | Feature | No fallback embedding credential when `EMBEDDING_API_KEY` is absent. |
