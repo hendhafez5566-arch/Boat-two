@@ -1,3 +1,4 @@
+import { observedFetch } from '../../ops/provider-metrics';
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import { AiProviderError } from './types';
 
@@ -13,7 +14,7 @@ export class EmbeddingProvider {
 
   async embed(texts: string[]): Promise<number[][]> {
     if (!texts.length) return [];
-    const res = await fetch(`${this.baseUrl.replace(/\/$/, '')}/embeddings`, {
+    const res = await observedFetch('embeddings', `${this.baseUrl.replace(/\/$/, '')}/embeddings`, {
       method: 'POST',
       headers: { Authorization: `Bearer ${this.apiKey}`, 'content-type': 'application/json' },
       body: JSON.stringify({

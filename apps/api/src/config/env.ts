@@ -3,9 +3,14 @@ import { z } from 'zod';
 
 const schema = z.object({
   NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  BUILD_COMMIT: z.string().regex(/^(unknown|[0-9a-f]{40})$/).default('unknown'),
+  BUILD_IMAGE_TAG: z.string().regex(/^[a-zA-Z0-9_][a-zA-Z0-9_.-]{0,127}$/).default('local'),
+  RESTORE_REHEARSAL: z.enum(['0', '1']).default('0'),
   API_PORT: z.coerce.number().default(4000),
   APP_URL: z.string().url().default('http://localhost:3000'),
   DATABASE_URL: z.string().url(),
+  METRICS_DATABASE_URL: z.preprocess((value) => value === '' ? undefined : value, z.string().url().optional()),
+  OPS_TOKEN: z.preprocess((value) => value === '' ? undefined : value, z.string().min(32).optional()),
   DATABASE_ADMIN_URL: z.string().url().optional(),
   REDIS_URL: z.preprocess((value) => value === '' ? undefined : value, z.string().url().optional()),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
@@ -27,6 +32,7 @@ const schema = z.object({
   PLATFORM_AI_CORRECTOR_IDS: z.string().default('').transform((value) => value.split(',').map((id) => id.trim()).filter(Boolean))
     .pipe(z.array(z.string().uuid())),
   ANTHROPIC_API_KEY: z.string().optional(),
+  AI_MAX_OUTPUT_TOKENS: z.coerce.number().int().min(8).max(600).default(600),
   AI_MODEL: z.string().default('claude-haiku-5-5'),
   EMBEDDING_API_KEY: z.string().optional(),
   OPENAI_API_KEY: z.string().optional(),
@@ -36,9 +42,15 @@ const schema = z.object({
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
 }).superRefine((value, context) => {
   const issue = (path: string, message: string) => context.addIssue({ code: z.ZodIssueCode.custom, path: [path], message });
+  if (value.RESTORE_REHEARSAL === '1' && value.NODE_ENV !== 'test') {
+    issue('RESTORE_REHEARSAL', 'Restore rehearsal mode requires NODE_ENV=test');
+  }
   if ((!value.WIDGET_TOKEN_SECRET && process.env.NODE_ENV !== 'development') ||
       (value.WIDGET_TOKEN_SECRET && value.WIDGET_TOKEN_SECRET === value.JWT_SECRET)) {
     issue('WIDGET_TOKEN_SECRET', 'Set a separate widget signing key. JWT fallback requires explicit NODE_ENV=development.');
+  }
+  if ((value.NODE_ENV === 'production' || value.METRICS_DATABASE_URL) && !value.OPS_TOKEN) {
+    issue('OPS_TOKEN', 'Set an operator token in production or when metrics are configured');
   }
   if (value.NODE_ENV === 'production' && !value.REDIS_URL) {
     issue('REDIS_URL', 'Redis is required in production');

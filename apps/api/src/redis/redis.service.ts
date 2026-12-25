@@ -12,6 +12,11 @@ export class RedisService implements OnModuleInit, OnModuleDestroy {
   private readonly client = env.REDIS_URL ? createClient({ url: env.REDIS_URL, disableOfflineQueue: true }) : null;
   private readonly subscriber = this.client?.duplicate();
 
+  get status() {
+    if (!this.client) return 'unconfigured';
+    return this.client.isReady && this.subscriber?.isReady ? 'up' : 'down';
+  }
+
   get configured() { return Boolean(this.client); }
 
   async onModuleInit() {

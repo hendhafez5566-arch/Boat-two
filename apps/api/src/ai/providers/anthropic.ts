@@ -1,3 +1,4 @@
+import { observedFetch } from '../../ops/provider-metrics';
 import { z } from 'zod';
 import { AiProviderError, LlmProvider, LlmRequest, LlmResponse } from './types';
 
@@ -42,7 +43,7 @@ export class AnthropicProvider implements LlmProvider {
   }
 
   async countInputTokens(req: LlmRequest): Promise<number> {
-    const response = await fetch(`${this.baseUrl}/v1/messages/count_tokens`, {
+    const response = await observedFetch('anthropic', `${this.baseUrl}/v1/messages/count_tokens`, {
       method: 'POST',
       headers: this.headers(),
       body: JSON.stringify(this.input(req)),
@@ -63,7 +64,7 @@ export class AnthropicProvider implements LlmProvider {
 
   async chat(req: LlmRequest): Promise<LlmResponse> {
     const body = JSON.stringify({ ...this.input(req), max_tokens: req.maxTokens, temperature: req.temperature });
-    const response = await fetch(`${this.baseUrl}/v1/messages`, {
+    const response = await observedFetch('anthropic', `${this.baseUrl}/v1/messages`, {
       method: 'POST',
       headers: this.headers(),
       body,

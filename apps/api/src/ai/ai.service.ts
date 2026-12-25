@@ -73,6 +73,7 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
   private sweepTimer?: NodeJS.Timeout;
 
   onModuleInit() {
+    if (env.RESTORE_REHEARSAL === '1') return;
     const sweep = () => {
       void this.sweepReservations().catch(() => this.log.warn('AI reservation sweep failed'));
     };
@@ -469,7 +470,7 @@ export class AiService implements OnModuleInit, OnModuleDestroy {
           contactName: p.contactName,
         }),
         messages,
-        maxTokens: 600,
+        maxTokens: env.AI_MAX_OUTPUT_TOKENS,
         temperature: settings.temperature,
         tools: settings.handoff_enabled ? [HANDOFF_TOOL] : undefined,
       });

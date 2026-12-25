@@ -336,12 +336,16 @@ export class MessagingService {
         FROM messages m JOIN channels ch ON ch.id = m.channel_id JOIN conversations cv ON cv.id = m.conversation_id
         LEFT JOIN contact_channels cc ON cc.channel_id = m.channel_id AND cc.contact_id = cv.contact_id
         WHERE m.id = $1 AND m.direction = 'out' AND m.status = 'queued' AND m.dispatch_available_at <= now()
-          AND (m.dispatch_started_at IS NULL OR m.dispatch_started_at <= now() - interval '2 minutes')
+          AND (m.dispatch_started_at IS NULL OR COALESCE(m.dispatch_lease_until, m.dispatch_started_at + interval '2 minutes') <= now())
         FOR UPDATE OF m
       `, [messageId]);
       if (!job) return;
       if (!job.dispatch_started_at) {
-        await client.query('UPDATE messages SET dispatch_started_at = now(), dispatch_attempts = dispatch_attempts + 1 WHERE id = $1', [messageId]);
+        await client.query(`
+          UPDATE messages SET dispatch_started_at = now(), dispatch_lease_until = now() + interval '2 minutes',
+            dispatch_attempts = dispatch_attempts + 1 WHERE id = $1
+        `, [messageId]);
+        job.dispatch_attempts++;
       }
       return job;
     });
@@ -349,10 +353,28 @@ export class MessagingService {
 
     const settle = async (status: 'sent' | 'failed', externalId: string | null, error?: string, uncertain = false, exhausted = false) => {
       const result = await this.db.withTenant(tenantId, (client) => client.query(`
-        UPDATE messages SET status = $2, external_id = COALESCE($3, external_id), error = $4, delivery_uncertain = $5, dispatch_exhausted = $6
-        WHERE id = $1 AND status = 'queued'
-      `, [messageId, status, externalId, error ?? null, uncertain, exhausted]));
-      if (result.rowCount) this.events.emit('message.status', {
+        UPDATE messages SET status = $2, external_id = COALESCE($3, external_id), error = $4, delivery_uncertain = $5, dispatch_exhausted = $6,
+          dispatch_lease_until = NULL
+        WHERE id = $1 AND status = 'queued' AND dispatch_attempts = $7
+          AND (NOT $8::boolean OR COALESCE(dispatch_lease_until, dispatch_started_at + interval '2 minutes') <= now())
+      `, [messageId, status, externalId, error ?? null, uncertain, exhausted, row.dispatch_attempts, Boolean(row.dispatch_started_at)]));
+      if (!result.rowCount) {
+        let storedAttempt: number | null = null;
+        let storedStatus: string | null = null;
+        try {
+          const lookup = await this.db.withTenant(tenantId, (client) => client.query<{ dispatch_attempts: number; status: string }>(
+            'SELECT dispatch_attempts, status FROM messages WHERE id = $1', [messageId],
+          ));
+          storedAttempt = lookup.rows[0]?.dispatch_attempts ?? null;
+          storedStatus = lookup.rows[0]?.status ?? null;
+        } catch {
+          // The settlement already finished; log the missing diagnostic without changing its outcome.
+        }
+        this.log.error({ messageId, tenantId, desiredStatus: status, heldAttempt: row.dispatch_attempts, storedAttempt, storedStatus },
+          'Outbound settlement changed no rows');
+        return;
+      }
+      this.events.emit('message.status', {
         tenantId, conversationId: row.conversation_id, messageId, status, error, deliveryUncertain: uncertain, dispatchExhausted: exhausted,
       });
     };
@@ -377,31 +399,61 @@ export class MessagingService {
       }
     }
 
-    let externalId: string | null;
+    let renewing: Promise<void> | undefined;
+    let renewalFailures = 0;
+    let leaseLossLogged = false;
+    const heartbeat = setInterval(() => {
+      renewing ??= this.db.withTenant(tenantId, async (client) => {
+        return client.query(`
+          UPDATE messages SET dispatch_lease_until = now() + interval '2 minutes'
+          WHERE id = $1 AND status = 'queued' AND dispatch_attempts = $2
+            AND dispatch_lease_until > now()
+        `, [messageId, row.dispatch_attempts]);
+      }).then((result) => {
+        if (result.rowCount) {
+          renewalFailures = 0;
+        } else if (!leaseLossLogged) {
+          leaseLossLogged = true;
+          this.log.error({ messageId }, 'Outbound dispatch lease lost');
+        }
+      }).catch((error: unknown) => {
+        renewalFailures++;
+        const details = { messageId, failures: renewalFailures, reason: error instanceof Error ? error.message : undefined };
+        if (renewalFailures === 1) this.log.warn(details, 'Dispatch lease renewal failed');
+        if (renewalFailures >= 3) this.log.error(details, 'Dispatch lease renewal failed');
+      }).finally(() => { renewing = undefined; });
+    }, 10_000);
+    heartbeat.unref();
     try {
-      const creds = this.channels.credentials({ credentials_enc: row.credentials_enc });
-      ({ externalId } = await this.adapters[row.type].send(creds, row.recipient, row.content, row.idempotency_key));
-    } catch (error) {
-      if (error instanceof GraphSendError && error.code && TERMINAL_META_CODES.has(error.code)) {
-        await settle('failed', null, error.code + ': ' + error.message);
-        if (error.code === 131047) {
-          this.events.emit('conversation.updated', { tenantId, conversationId: row.conversation_id, reason: 'whatsapp_window_closed' });
+      let externalId: string | null;
+      try {
+        const creds = this.channels.credentials({ credentials_enc: row.credentials_enc });
+        ({ externalId } = await this.adapters[row.type].send(creds, row.recipient, row.content, row.idempotency_key));
+      } catch (error) {
+        if (error instanceof GraphSendError && error.code && TERMINAL_META_CODES.has(error.code)) {
+          await settle('failed', null, error.code + ': ' + error.message);
+          if (error.code === 131047) {
+            this.events.emit('conversation.updated', { tenantId, conversationId: row.conversation_id, reason: 'whatsapp_window_closed' });
+          }
+          return;
+        }
+        const rejected = providerRejectedBeforeDelivery(error);
+        if (rejected && row.dispatch_attempts <= 4) {
+          await this.db.withTenant(tenantId, (client) => client.query(`
+            UPDATE messages SET dispatch_started_at = NULL, dispatch_lease_until = NULL, dispatch_available_at = now() + ($2 * interval '1 second')
+            WHERE id = $1 AND status = 'queued' AND dispatch_attempts = $3
+          `, [messageId, 5 * 2 ** (row.dispatch_attempts - 1), row.dispatch_attempts]));
+        } else {
+          await settle('failed', null, rejected
+            ? 'Provider rejected the message after retries' : 'Delivery uncertain; automatic resend suppressed', !rejected, rejected);
         }
         return;
       }
-      const rejected = providerRejectedBeforeDelivery(error);
-      if (rejected && row.dispatch_attempts < 4) {
-        await this.db.withTenant(tenantId, (client) => client.query(`
-          UPDATE messages SET dispatch_started_at = NULL, dispatch_available_at = now() + ($2 * interval '1 second')
-          WHERE id = $1 AND status = 'queued'
-        `, [messageId, 5 * 2 ** row.dispatch_attempts]));
-      } else {
-        await settle('failed', null, rejected
-          ? 'Provider rejected the message after retries' : 'Delivery uncertain; automatic resend suppressed', !rejected, rejected);
-      }
-      return;
+      await settle(externalId ? 'sent' : 'failed', externalId, externalId ? undefined : 'Provider acknowledgement missing', !externalId);
+    } finally {
+      clearInterval(heartbeat);
+      await renewing;
     }
-    await settle(externalId ? 'sent' : 'failed', externalId, externalId ? undefined : 'Provider acknowledgement missing', !externalId);
   }
 
   /** تحديث حالة التسليم/القراءة القادمة من المزوّد */

@@ -96,13 +96,23 @@ The job keeps the latest complete snapshot for each of the 14 newest UTC dates w
 
 ## Restore drill
 
-1. On a separate PostgreSQL instance, install the same extension packages including pgvector, use the same major version and create both `app_user` and `backup_user` before restoring. The dump preserves ACLs that reference these roles. Use `app_user` with its existing restricted settings and a `NOLOGIN` placeholder for `backup_user` if the target will not run backups, and create a fresh database from `template0`, for example `boat_restore_drill`. Use an administrative restore connection permitted to install the extensions and own the restored functions. Keep this connection in the recovery operator environment.
+1. On a separate PostgreSQL instance, install the same extension packages including pgvector, use the same major version and prepare `app_user`, `backup_user` and `boat_metrics` before restoring. The dump preserves ACLs that reference these roles. Use `app_user` with its existing restricted settings and a `NOLOGIN` placeholder for `backup_user` if the target will not run backups, and create a fresh database from `template0`, for example `boat_restore_drill`. Use an administrative restore connection permitted to install the extensions and own the restored functions. Keep this connection in the recovery operator environment.
 2. Mount the private backup store, set `BACKUP_DIR`, select a complete UTC snapshot directory, and set `BACKUP_AGE_IDENTITY_FILE` to the recovery key path. Set `LIVE_DATABASE_NAME` to the real production database name, `RESTORE_DATABASE_URL` to the fresh database and `RESTORE_UPLOAD_DIR` to a new directory with an existing parent.
-3. Run `scripts/restore.sh YYYY-MM-DD-HHMM`. It checks the database name and requires a fresh database and a new upload path. `--force` overrides the name check for an isolated server with a matching database name. The freshness check still applies.
-4. Compare `SELECT (SELECT count(*) FROM tenants), (SELECT count(*) FROM conversations), (SELECT count(*) FROM messages);` against counts captured at backup time. Compare recovered attachment bytes or checksums to known originals. Open the restored application only in the isolated environment, with external integrations disabled. Verify a sample of each tenant’s messages and attachments. Record the snapshot timestamp, counts, attachment checks and any differences.
-5. The 2026-12-18 Phase 2 restore drill runs `scripts/phase2-restore-drill.sh` in the [CI job](https://github.com/hendhafez5566-arch/Boat-two/pull/52/checks) after seeding two sample tenants and one conversation with one message. It tests a failed backup source, a refusal to target the live database name, an incomplete dump rejection, clock rollback retention, 24-hour freshness checks, and a real encrypted dump/restore to a separate PostgreSQL cluster. The drill runs twice and allocates a new scratch database per run. Connection URLs are supplied through the environment. The source and target PostgreSQL system identifiers must differ.
+3. Before `pg_restore`, run `psql "$RESTORE_DATABASE_URL" -X -v restore_placeholder=1 -f deploy/sql/create-metrics-role.sql` to create the `boat_metrics` ACL grantee as NOLOGIN.
+4. Run `scripts/restore.sh YYYY-MM-DD-HHMM`. It checks the database name and requires a fresh database and a new upload path. `--force` overrides the name check for an isolated server with a matching database name. The freshness check still applies.
+5. Before serving the restored database, provision the metrics login with the recovery password using `psql "$RESTORE_DATABASE_URL" -X -v metrics_password="$BOAT_METRICS_PASSWORD" -f deploy/sql/create-metrics-role.sql`. Update `METRICS_DATABASE_URL` with that password. Keep the placeholder as NOLOGIN on isolated drills that do not serve metrics.
+6. Compare `SELECT (SELECT count(*) FROM tenants), (SELECT count(*) FROM conversations), (SELECT count(*) FROM messages);` against counts captured at backup time. Compare recovered attachment bytes or checksums to known originals. Open the restored application only in the isolated environment, with external integrations disabled. Verify a sample of each tenant’s messages and attachments. Record the snapshot timestamp, counts, attachment checks and any differences.
+7. The 2026-12-18 Phase 2 restore drill runs `scripts/phase2-restore-drill.sh` in the [CI job](https://github.com/hendhafez5566-arch/Boat-two/pull/52/checks) after seeding two sample tenants and one conversation with one message. It tests a failed backup source, a refusal to target the live database name, an incomplete dump rejection, clock rollback retention, 24-hour freshness checks, and a real encrypted dump/restore to a separate PostgreSQL cluster. The drill runs twice and allocates a new scratch database per run. Connection URLs are supplied through the environment. The source and target PostgreSQL system identifiers must differ.
 
 CSV exports are available from Inbox Settings for workspace owners and admins. Exports include archived channel history. For the messages endpoint, `from` is inclusive and `to` is exclusive. Dates without times represent UTC midnight. CSV uses a UTF-8 BOM and quotes each cell. Spreadsheet formula-like strings receive an apostrophe prefix. Channel purge permanently removes related records and is available to the workspace owner only via explicit `DELETE /channels/<id>?purge=true` after soft deletion.
+
+### Timed Phase 8 rehearsal
+
+Run `scripts/phase8-restore-rehearsal.sh YYYY-MM-DD-HHMM` as a recovery operator. Prepare a fresh database on an isolated cluster, with the restricted `app_user` and the archived backup grantees. Supply `LIVE_CLUSTER_SYSTEM_ID` from the production DBA's inventory. The script rejects that system identifier and `LIVE_DATABASE_NAME` before restoring. Use an internal Docker network containing only the scratch cluster and rehearsal containers. Set `REHEARSAL_NETWORK`, `REHEARSAL_API_IMAGE` to the version under test, and `REHEARSAL_NETWORK_ADMIN_URL` and `REHEARSAL_API_DATABASE_URL` to the same isolated database as reached inside the network. The latter must use `app_user`. Rehearsal mode disables background workers and needs `NODE_ENV=test`; no provider credentials or host ports are passed.
+
+The isolated rehearsal stops at `/health/ready`. Full `verify-deployment.sh` requires `OPS_TOKEN` and is a separate deployment check. The rehearsal produces its evidence without enabling the metrics connection or provider credentials.
+
+Keep the private report written under `docs/restore-drills/` in the restricted operator evidence store. Supply `REHEARSAL_BASELINE_FILE` to compare source row counts and the first three SHA-256 digests of files sorted by relative path, with counts in the order tenants, conversations, messages, users and audit events, using `name=value` lines followed by the digests. A rehearsal without a baseline records observed values only.
 
 ## Account, widget and callback settings
 
@@ -169,3 +179,104 @@ Owners and admins create and submit text-body and authentication templates from 
 A decrease blocks additional creates while leaving existing records accessible. Paid plans keep their purchased limits through the current billing period. For paid subscriptions already active when migration 025 runs, the current catalogue supplies the initial snapshot. Trial and free plans use the live catalogue. Outbound messages use a UTC-calendar-month allowance. Inbound messages and internal notes do not consume it. At the cap, agents receive `PLAN_LIMIT` and suppressed bot output is recorded internally. Inbound messages can still create contacts above the cap. The cap applies when staff add contacts manually. The dashboard shows any overage in red with the current plan name.
 
 Migration 025 adds template storage and nullable subscription limit snapshots. Migration 026 removes retired flags from plan data and preserves additional Meta template states. A code rollback leaves the schema and template records available for a later roll forward.
+
+## Tagged Compose deployment
+
+### First install
+
+1. Copy `deploy/compose` and `deploy/proxy` to sibling directories under the operator's deployment directory. Replace `api.example.com` and `app.example.com` in the copied nginx config. Point both DNS names at the host and provide a certificate that covers both names. Mount its chain and private key as `fullchain.pem` and `privkey.pem`. The host publishes only ports 80 and 443.
+2. Create four separate mode-0600 files outside the checkout with `umask 077`. Export their absolute paths as `BOAT_POSTGRES_ENV`, `BOAT_MIGRATE_ENV`, `BOAT_API_ENV` and `BOAT_WEB_ENV`. Set `BOAT_TLS_DIR` to the directory containing the certificate. Keep these files on the operator host.
+
+   | File | Contents |
+   | --- | --- |
+   | Postgres | `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_DB`, `BOAT_APP_DATABASE_PASSWORD`. The first startup creates the restricted `app_user`. |
+   | Migrations | `DATABASE_ADMIN_URL` for the migration role at host `postgres:5432`. It must be a superuser or have BYPASSRLS and the permissions documented above, including extension creation. |
+   | API | `DATABASE_URL` for `app_user` at `postgres:5432`, `REDIS_URL=redis://redis:6379`, `TRUST_PROXY_ALLOWLIST=172.29.67.2/32`, `AUTH_BRIDGE_SECRET`, `WIDGET_TOKEN_SECRET`, `JWT_SECRET`, `ENCRYPTION_KEY`, `CORS_ORIGINS` set to the web HTTPS origin, `APP_URL`, `PUBLIC_API_URL`, and enabled provider variables. Keep `API_PORT=4000` and `UPLOAD_DIR=/app/uploads`. |
+   | Web | `PORT=3000`, `API_INTERNAL_URL=http://api:4000`, `WEB_TRUST_PROXY_ALLOWLIST=172.29.67.2/32`, and the same `AUTH_BRIDGE_SECRET`. |
+
+   The migration URL is used only by the one-shot service in this layout. Global AI usage administration, which requires its own privileged database connection in the current code, is unavailable in this deployment layout. The per-company AI paths use the normal application connection.
+3. Set `BOAT_API_IMAGE` and `BOAT_WEB_IMAGE` to explicit release tags. Run `docker compose -f deploy/compose/docker-compose.prod.yml config -q`, then `docker compose -f deploy/compose/docker-compose.prod.yml up -d`. The migration service exits 0 after applying migrations. Postgres, Redis, API and web should show healthy in `docker compose -f deploy/compose/docker-compose.prod.yml ps`.
+
+4. On the backup host, install the timer, freshness timer and alert service following [Encrypted database and attachment backups](#encrypted-database-and-attachment-backups). Run the first backup and the alert test before onboarding. Check that both timers are active and that the recipient confirms the test alert.
+
+### Environment reference
+
+Required settings are needed for the production layout. Feature settings are needed when their feature is enabled. Optional settings use the listed defaults.
+
+| Variable | Requirement | Effect when omitted |
+| --- | --- | --- |
+| `NODE_ENV` | Required | Runtime images set `production`. An unset value outside the image selects development defaults, with widget key fallback still disabled. |
+| `BUILD_COMMIT` | Required | The API reports `unknown`; the deployment verifier rejects the build identity. Set through the image build argument. |
+| `BUILD_IMAGE_TAG` | Required | The API reports `local`; use an explicit image build tag for a traceable release. |
+| `RESTORE_REHEARSAL` | Optional | Defaults to 0. Value 1 requires test mode and disables background workers for the isolated restore probe. |
+| `API_PORT` | Optional | Defaults to 4000, the port assumed by the Compose healthcheck and proxy. |
+| `APP_URL` | Required | URLs for invitations and Stripe redirects point to localhost:3000. Set the real web origin. |
+| `DATABASE_URL` | Required | API startup fails. Use the restricted `app_user` role. |
+| `DATABASE_ADMIN_URL` | Feature | Required on the migration job and for the existing global AI administration on deployments that enable it. Compose strips it from the running API. |
+| `REDIS_URL` | Required | Production startup fails. Development can use process-local locks and events. |
+| `JWT_SECRET` | Required | Startup fails. Provide at least 32 characters. |
+| `WIDGET_TOKEN_SECRET` | Required | Startup fails in production. The widget needs a separate signing key. |
+| `TRUST_PROXY_ALLOWLIST` | Required | The API rejects forwarded requests from the Compose proxy. Use `172.29.67.2/32` in this layout. |
+| `TRUST_PROXY` | Optional | Unset is correct. The legacy setting is checked only to reject hop-based configurations without an allowlist. |
+| `CORS_ORIGINS` | Required | Production startup fails. Provide a comma-separated list of dashboard origins. |
+| `AUTH_BRIDGE_SECRET` | Required | Production API and web startup fail. Use the same value in both services. |
+| `JWT_ACCESS_TTL_SECONDS` | Optional | Access JWT lifetime defaults to 900 seconds. |
+| `REFRESH_TTL_DAYS` | Optional | Session refresh lifetime defaults to 30 days. |
+| `TRIAL_DAYS` | Optional | Workspace trials default to 14 days. |
+| `PUBLIC_API_URL` | Required | Public URLs such as the widget snippet point to localhost:4000. |
+| `ENCRYPTION_KEY` | Required | Startup fails. Use the existing 64-hex-character key to retain access to encrypted provider credentials. |
+| `META_GRAPH_VERSION` | Optional | Uses v21.0. Applies to Graph messaging and templates. |
+| `META_APP_SECRET` | Feature | Signed Meta webhook events are rejected when this is absent. |
+| `META_VERIFY_TOKEN` | Feature | Meta's webhook setup challenge and the deployment verifier fail. |
+| `UPLOAD_DIR` | Required | The runtime image uses `/app/uploads`; standalone runs use `./uploads`. Readiness fails if the chosen path is unwritable. |
+| `PLATFORM_AI_ADMIN_IDS` | Feature | No operators are authorized to view platform-wide AI usage. |
+| `PLATFORM_AI_CORRECTOR_IDS` | Feature | No operators can correct platform AI usage or lift usage blocks. |
+| `ANTHROPIC_API_KEY` | Feature | AI generation is unavailable. |
+| `AI_MAX_OUTPUT_TOKENS` | Optional | Defaults to 600. Set to 8 on the dedicated live-smoke target to bound the Anthropic round trip. |
+| `AI_MODEL` | Optional | Uses `claude-haiku-5-5`. |
+| `EMBEDDING_API_KEY` | Feature | Falls back to `OPENAI_API_KEY`; without either key, knowledge embeddings are unavailable. |
+| `OPENAI_API_KEY` | Feature | No fallback embedding credential when `EMBEDDING_API_KEY` is absent. |
+| `EMBEDDING_BASE_URL` | Optional | Uses `https://api.openai.com/v1`. |
+| `EMBEDDING_MODEL` | Optional | Uses `text-embedding-3-small`. |
+| `STRIPE_SECRET_KEY` | Feature | Stripe checkout and API operations are unavailable. |
+| `STRIPE_WEBHOOK_SECRET` | Feature | Stripe events cannot be verified and applied. |
+| `METRICS_DATABASE_URL` | Feature | Operator metrics return unavailable for a valid token. Use a dedicated `boat_metrics` login. |
+| `OPS_TOKEN` | Required | Production startup fails. Provide at least 32 characters. |
+| `WEB_TRUST_PROXY_ALLOWLIST` | Required | Production web startup fails. Use `172.29.67.2/32` for the proxy in this layout. |
+| `WEB_TRUST_PROXY` | Optional | Leave unset. If set, the web server also requires the allowlist in development. |
+| `PORT` | Optional | The web listener defaults to 3000. |
+| `API_INTERNAL_URL` | Required | The web auth bridge falls back to the public API address or localhost. Set `http://api:4000` for Compose. |
+| `NEXT_PUBLIC_API_URL` | Required | The browser bundle defaults to localhost:4000. Set the public HTTPS origin at build time. |
+
+#### Operator metrics access
+
+After migrations, run the provisioning script as the database administrator. It creates or updates the restricted login and grants execution of the aggregate function.
+
+```bash
+psql "$DATABASE_ADMIN_URL" -X -v metrics_password="$BOAT_METRICS_PASSWORD" -f deploy/sql/create-metrics-role.sql
+```
+
+On an isolated restore target, run the same script with `-v restore_placeholder=1` and omit the password. This creates a NOLOGIN grantee for the archived ACL.
+
+Use a dedicated password from the operator's secret store. Rerun the script to rotate it or reconcile grants. The application login and the metrics login must remain separate.
+
+Put its connection string in `METRICS_DATABASE_URL` and a separate secret of at least 32 characters in `OPS_TOKEN`. Send the secret as the `X-Ops-Token` header. Both `/metrics` and `/ops/status` use the dedicated connection. A role or query failure returns 503. The catalogue exposes four database groups plus per-replica provider counters and build information. Each database statement has a three-second timeout. Authenticated `/metrics` serves successful groups alongside `boat_metrics_group_up_*` gauges, with 0 for a failed group. It returns 503 if all groups fail. `/ops/status` returns 503 with the failing group. Historical queue, send and failure records without event timestamps use the existing available or creation time.
+
+### Every release
+
+1. CI builds the API with `docker build -f apps/api/Dockerfile --build-arg BUILD_COMMIT="$commit" --build-arg BUILD_IMAGE_TAG="$tag" -t "$BOAT_API_IMAGE" .`. Build the web with `docker build -f apps/web/Dockerfile --build-arg NEXT_PUBLIC_API_URL="$public_api_url" -t "$BOAT_WEB_IMAGE" .`. Use a full Git SHA, unique image tags and the public HTTPS API origin. Record the tags in the release notes.
+2. Save the current tags and confirm a recent restorable backup. For the first upgrade to migration 027, run `docker compose -f deploy/compose/docker-compose.prod.yml stop api` to drain all old workers. Update the two image variables and run `docker compose -f deploy/compose/docker-compose.prod.yml pull` then `docker compose -f deploy/compose/docker-compose.prod.yml up -d`. Check the migration logs for `Migrations up to date`.
+
+### Verification
+
+1. In the operator shell, set `META_VERIFY_TOKEN`, `EXPECTED_COMMIT` `EXPECTED_MIGRATION` and `OPS_TOKEN`. Run `bash scripts/verify-deployment.sh https://api.example.com https://app.example.com`. Expect seven PASS lines covering liveness, readiness with version, login, pricing, the inbox authorization boundary, the Meta handshake and operator metrics.
+2. Check `/health/ready` for the recorded build and migration. If Redis reports `down`, investigate immediately and keep at most one API replica. PostgreSQL keeps the message queue. Cross-replica SSE and conversation locks depend on Redis.
+
+### Shutdown
+
+The application drains in-flight work for up to **50 seconds**. Compose has a **55-second** `stop_grace_period` so the process can report a timeout before forced termination. Provider calls already in progress are allowed to finish. A flow can run embeddings, token counts and chat in sequence and exceed the application deadline. See [worker stalled or restart loop](RUNBOOK.md#worker-stalled-or-restart-loop).
+
+### Rollback
+
+1. Check the compatibility of the prior image with the applied schema. Stop all old API replicas before starting replicas that use migration 027 so an old worker cannot quarantine a send leased by a newer worker. The Compose API healthcheck uses the compatible `/health` endpoint. A previous Phase 8 image with a strict migration manifest may still reject `/health/ready` on a newer schema. Use `/health` and the baseline release checks for versions that lack `/health/ready`. Use a forward fix when preserving writes on a newer schema. A database restore requires its own recovery procedure and loss assessment.
+2. For a schema-compatible release, restore the previous `BOAT_API_IMAGE` and `BOAT_WEB_IMAGE` tags, run `docker compose -f deploy/compose/docker-compose.prod.yml up -d` and rerun verification with the previous commit. A code rollback leaves applied migrations, delivered messages, submitted Meta templates and Stripe objects in place. Reconcile provider state separately through the operator account.

@@ -126,7 +126,7 @@ if (process.argv[2] === 'webhook') {
     await kill(sender);
     assert.deepEqual(keys, [outboundKey]);
     assert.equal((await admin.query('SELECT status FROM messages WHERE id = $1', [item.id])).rows[0].status, 'queued');
-    await admin.query("UPDATE messages SET dispatch_started_at = now() - interval '121 seconds' WHERE id = $1", [item.id]);
+    await admin.query("UPDATE messages SET dispatch_lease_until = now() - interval '1 second' WHERE id = $1", [item.id]);
     await worker.drain();
     assert.deepEqual(keys, [outboundKey]);
     const recovered = (await admin.query('SELECT status, error, delivery_uncertain FROM messages WHERE id = $1', [item.id])).rows[0];

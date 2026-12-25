@@ -83,7 +83,21 @@ if RESTORE_DATABASE_URL="$DRILL_SOURCE_ADMIN_URL" scripts/restore.sh "$snapshot"
   echo 'Restore unexpectedly accepted the live database name' >&2
   exit 1
 fi
-scripts/restore.sh "$snapshot"
+if [[ -n "${REHEARSAL_API_IMAGE:-}" ]]; then
+  export LIVE_CLUSTER_SYSTEM_ID
+  LIVE_CLUSTER_SYSTEM_ID=$(sql "$DRILL_SOURCE_ADMIN_URL" "$cluster_id")
+  export REHEARSAL_NETWORK_ADMIN_URL="$RESTORE_DATABASE_URL"
+  export REHEARSAL_API_DATABASE_URL
+  REHEARSAL_API_DATABASE_URL=$(node -e '
+    const url = new URL(process.env.RESTORE_DATABASE_URL);
+    url.username = "app_user";
+    url.password = process.env.DRILL_REHEARSAL_APP_PASSWORD;
+    console.log(url.href);
+  ')
+  scripts/phase8-restore-rehearsal.sh "$snapshot"
+else
+  scripts/restore.sh "$snapshot"
+fi
 cmp "$UPLOAD_DIR/proof.txt" "$RESTORE_UPLOAD_DIR/proof.txt"
 counts='SELECT (SELECT count(*) FROM tenants), (SELECT count(*) FROM conversations), (SELECT count(*) FROM messages)'
 source_counts=$(sql "$DRILL_SOURCE_ADMIN_URL" "$counts")

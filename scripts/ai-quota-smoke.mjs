@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import assert from 'node:assert/strict';
 import { fork } from 'node:child_process';
 import { once } from 'node:events';
-import { createServer } from 'node:http';
+import { createServer, request } from 'node:http';
 import { createRequire } from 'node:module';
 import process from 'node:process';
 import { setTimeout } from 'node:timers/promises';
@@ -27,13 +27,28 @@ const answer = (tenantId, conversationId) => service.answer({
 });
 
 async function api(path, status, token, body, method = body ? 'POST' : 'GET') {
-  const response = await globalThis.fetch('http://127.0.0.1:4000' + path, {
-    method,
-    headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) },
-    body: body ? JSON.stringify(body) : undefined,
+  return new Promise((resolve, reject) => {
+    const req = request({
+      hostname: '127.0.0.1', localAddress: '127.0.0.53', port: 4000, path, method, timeout: 5000,
+      headers: { 'content-type': 'application/json', ...(token ? { authorization: 'Bearer ' + token } : {}) },
+    }, (response) => {
+      response.setEncoding('utf8');
+      let json = '';
+      response.on('data', (chunk) => { json += chunk; });
+      response.on('error', reject);
+      response.on('end', () => {
+        try {
+          assert.equal(response.statusCode, status, path);
+          resolve(JSON.parse(json));
+        } catch (error) {
+          reject(error);
+        }
+      });
+    });
+    req.on('timeout', () => req.destroy(new Error('AI quota request timed out: ' + path)));
+    req.on('error', reject);
+    req.end(body ? JSON.stringify(body) : undefined);
   });
-  assert.equal(response.status, status, path);
-  return response.json();
 }
 
 async function setPlan(tenantId, credits) {

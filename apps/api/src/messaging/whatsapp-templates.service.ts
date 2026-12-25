@@ -72,9 +72,9 @@ export async function assertApprovedTemplate(client: PoolClient, channelId: stri
 
 async function event(client: PoolClient, template: Template, actor: string | null, next: Status, reason: string | null, action: string) {
   await client.query(`
-    INSERT INTO whatsapp_template_events (tenant_id, template_id, actor_user_id, actor_label, from_status, to_status, reason)
-    VALUES ($1,$2,$3,COALESCE((SELECT concat_ws(' · ', full_name, email) FROM users WHERE id = $3),'System'),$4,$5,$6)
-  `, [template.tenant_id, template.id, actor, template.status, next, reason]);
+    INSERT INTO whatsapp_template_events (tenant_id, template_id, actor_user_id, actor_label, from_status, to_status, reason, payload)
+    VALUES ($1,$2,$3,COALESCE((SELECT concat_ws(' · ', full_name, email) FROM users WHERE id = $3),'System'),$4,$5,$6,$7)
+  `, [template.tenant_id, template.id, actor, template.status, next, reason, JSON.stringify({ name: template.name })]);
   await recordAudit(client, actor, 'whatsapp_template.' + action, 'whatsapp_template', template.id, { status: next });
 }
 

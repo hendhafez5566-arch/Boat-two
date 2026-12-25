@@ -32,7 +32,7 @@ jobs:
       - run: pnpm --filter web build
       - run: pnpm --filter api test
       - run: pnpm test
-      - run: docker build -f apps/api/Dockerfile -t boat-api .
+      - run: docker build -f apps/api/Dockerfile --build-arg BUILD_COMMIT="$GITHUB_SHA" --build-arg BUILD_IMAGE_TAG=ci -t boat-api .
       - run: >-
           docker run --rm --entrypoint node boat-api -e "process.exit(require('fs').existsSync('/app/assets/widget.js') ? 0 : 1)"
       - run: docker build -f apps/web/Dockerfile --build-arg NEXT_PUBLIC_API_URL=https://api.invalid -t boat-web .
@@ -41,10 +41,14 @@ jobs:
           DATABASE_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432/chatbot
         run: |
           docker compose up -d --wait --wait-timeout 90 postgres redis
-          pnpm --filter api exec tsx src/database/migrate.ts
+          docker run --rm --network host -e DATABASE_ADMIN_URL boat-api node dist/database/migrate.js
+          docker compose exec -T postgres psql -X -U postgres -d chatbot \
+            -v metrics_password=ci-only-metrics -f - < deploy/sql/create-metrics-role.sql
       - name: Start both images and verify HTTP readiness
         run: |
           docker run -d --name boat-api-smoke --network host \
+            -e METRICS_DATABASE_URL=postgres://boat_metrics:ci-only-metrics@127.0.0.1:5432/chatbot \
+            -e OPS_TOKEN=ci-only-metrics-api-token-0000000000000 \
             -e DATABASE_URL=postgres://app_user:app_pass@127.0.0.1:5432/chatbot \
             -e REDIS_URL=redis://127.0.0.1:6379 \
             -e TRUST_PROXY_ALLOWLIST=127.0.0.20/32 \
@@ -52,6 +56,7 @@ jobs:
             -e CORS_ORIGINS=http://127.0.0.1:3000 \
             -e WIDGET_TOKEN_SECRET=ci-only-fake-widget-signing-key-00000000 \
             -e AUTH_BRIDGE_SECRET=ci-only-fake-bridge-000000000000000000 \
+            -e META_VERIFY_TOKEN=ci-only-fake-meta-verification \
             -e META_APP_SECRET=ci-only-fake-meta-secret \
             -e JWT_SECRET=ci-only-fake-jwt-secret-000000000000 \
             -e ENCRYPTION_KEY=0000000000000000000000000000000000000000000000000000000000000000 \
@@ -66,6 +71,28 @@ jobs:
             jq -e '.status == "ok" and .db == "up"'
           curl --fail --silent --show-error --max-time 5 --retry 20 --retry-delay 1 --retry-connrefused \
             --output /dev/null http://127.0.0.1:3000/login
+          newest=$(basename "$(find apps/api/src/database/migrations -name '*.sql' | sort | tail -1)")
+          EXPECTED_COMMIT="$GITHUB_SHA" EXPECTED_MIGRATION="$newest" \
+            OPS_TOKEN=ci-only-metrics-api-token-0000000000000 \
+            VERIFY_SOURCE_IP=127.0.0.49 META_VERIFY_TOKEN=ci-only-fake-meta-verification bash scripts/verify-deployment.sh \
+            http://127.0.0.1:4000 http://127.0.0.1:3000
+          docker exec boat-api-smoke chmod a-w /app/uploads
+          status=$(curl --interface 127.0.0.49 -sS -o /tmp/boat-unwritable.json -w '%{http_code}' http://127.0.0.1:4000/health/ready)
+          docker exec boat-api-smoke chmod u+w /app/uploads
+          test "$status" = 503
+          jq -e '.reason == "uploads_unwritable"' /tmp/boat-unwritable.json
+          docker compose exec -T postgres psql -U postgres -d chatbot -v ON_ERROR_STOP=1 -c "DELETE FROM schema_migrations WHERE name='$newest'"
+          status=$(curl --interface 127.0.0.49 -sS -o /tmp/boat-stale.json -w '%{http_code}' http://127.0.0.1:4000/health/ready)
+          docker compose exec -T postgres psql -U postgres -d chatbot -v ON_ERROR_STOP=1 -c "INSERT INTO schema_migrations(name) VALUES ('$newest')"
+          test "$status" = 503
+          jq -e '.reason == "schema_mismatch"' /tmp/boat-stale.json
+          docker compose stop redis
+          for attempt in {1..10}; do
+            if curl --interface 127.0.0.49 -fsS http://127.0.0.1:4000/health/ready | jq -e '.redis == "down"'; then break; fi
+            sleep 1
+          done
+          curl --interface 127.0.0.49 -fsS http://127.0.0.1:4000/health/ready | jq -e '.redis == "down" and .warning == "redis_unavailable"'
+          docker compose up -d --wait --wait-timeout 90 redis
       - name: Verify soft deletion and tenant CSV exports
         env:
           META_APP_SECRET: ci-only-fake-meta-secret
@@ -111,18 +138,25 @@ jobs:
           GRANT SELECT ON ALL SEQUENCES IN SCHEMA public TO backup_user;
           SQL
           psql "$DRILL_TARGET_ADMIN_URL" -Xw -v ON_ERROR_STOP=1 <<'SQL'
-          CREATE ROLE app_user LOGIN NOSUPERUSER NOBYPASSRLS;
+          CREATE ROLE app_user LOGIN NOSUPERUSER NOBYPASSRLS PASSWORD 'ci-only-rehearsal-app';
           CREATE ROLE backup_user NOLOGIN;
           SQL
+          psql "$DRILL_TARGET_ADMIN_URL" -Xw -v restore_placeholder=1 -f - < deploy/sql/create-metrics-role.sql
           scripts/phase2-restore-drill.sh
-          scripts/phase2-restore-drill.sh
+          docker network create --internal boat-restore-isolated
+          docker network connect boat-restore-isolated boat-restore-drill
+          docker tag boat-api boat-api:rehearsal
+          REHEARSAL_NETWORK=boat-restore-isolated REHEARSAL_API_IMAGE=boat-api:rehearsal \
+            DRILL_REHEARSAL_APP_PASSWORD=ci-only-rehearsal-app scripts/phase2-restore-drill.sh
+          cat "docs/restore-drills/$(date -u +%F).md" >> "$GITHUB_STEP_SUMMARY"
       - name: Reject unsafe production settings
         shell: bash
         run: |
-          for fixture in proxy:TRUST_PROXY:1 cors:CORS_ORIGINS: key:WIDGET_TOKEN_SECRET: bridge:AUTH_BRIDGE_SECRET: unset:NODE_ENV:; do
+          for fixture in proxy:TRUST_PROXY:1 cors:CORS_ORIGINS: key:WIDGET_TOKEN_SECRET: bridge:AUTH_BRIDGE_SECRET: ops:OPS_TOKEN: unset:NODE_ENV:; do
             IFS=: read -r label key value <<< "$fixture"
             base=(
               -e NODE_ENV=production
+              -e OPS_TOKEN=ci-only-metrics-api-token-0000000000000
               -e DATABASE_URL=postgres://fixture@localhost/fixture
               -e REDIS_URL=redis://localhost:6379
               -e JWT_SECRET=synthetic-fixture-jwt-secret-000000
@@ -191,7 +225,7 @@ jobs:
           DATABASE_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432/chatbot
           DATABASE_URL: postgres://app_user:app_pass@127.0.0.1:5432/chatbot
         run: timeout 45s node scripts/phase6-team-smoke.mjs
-      - name: Rehearse previous and current APIs on a restored database with migrations 025 and 026
+      - name: Rehearse previous and current APIs on a restored database with phase 7 and phase 8 migrations
         shell: bash
         run: |
           previous=3a6378a7a0f95e01af991171d1c116440b08f5d8
@@ -215,9 +249,13 @@ jobs:
           docker compose exec -T postgres psql -U postgres -d templates_restored_025 -At -v ON_ERROR_STOP=1 \
             -c "SELECT limits_snapshot = plans.limits FROM subscriptions JOIN plans ON plans.id=plan_id WHERE tenant_id='0fa7351d-6ab1-4b13-84bd-f0eff27e9d17'" | grep -x t
           docker compose exec -T postgres psql -U postgres -d templates_restored_025 -v ON_ERROR_STOP=1 --single-transaction -f - < apps/api/src/database/migrations/026_plan_features_template_status.sql
+          for migration in apps/api/src/database/migrations/02[789]_*.sql; do
+            docker compose exec -T postgres psql -U postgres -d templates_restored_025 -v ON_ERROR_STOP=1 --single-transaction -f - < "$migration"
+          done
           rm "$baseline/pre-025.dump"
           docker build -f "$baseline/apps/api/Dockerfile" -t boat-team-previous "$baseline"
           docker run -d --name boat-team-rollback --network host \
+            -e OPS_TOKEN=ci-only-metrics-api-token-0000000000000 \
             -e API_PORT=4019 -e DATABASE_URL=postgres://app_user:app_pass@127.0.0.1:5432/templates_restored_025 \
             -e REDIS_URL=redis://127.0.0.1:6379 -e CORS_ORIGINS=http://127.0.0.1:3000 \
             -e AUTH_BRIDGE_SECRET=ci-only-fake-bridge-000000000000000000 \
@@ -231,6 +269,7 @@ jobs:
 
           docker rm -f boat-team-rollback
           docker run -d --name boat-team-rollback --network host \
+            -e OPS_TOKEN=ci-only-metrics-api-token-0000000000000 \
             -e API_PORT=4019 -e DATABASE_URL=postgres://app_user:app_pass@127.0.0.1:5432/templates_restored_025 \
             -e REDIS_URL=redis://127.0.0.1:6379 -e CORS_ORIGINS=http://127.0.0.1:3000 \
             -e AUTH_BRIDGE_SECRET=ci-only-fake-bridge-000000000000000000 \
@@ -273,6 +312,25 @@ jobs:
           docker stop boat-api-smoke
           timeout 45s node scripts/phase5-messaging-smoke.mjs
           timeout 45s node scripts/phase7-whatsapp-templates-smoke.mjs
+          timeout 55s node scripts/phase8-multi-replica-smoke.mjs
+      - name: Verify operator metrics authentication and database isolation
+        env:
+          DATABASE_ADMIN_URL: postgres://postgres:postgres@127.0.0.1:5432/chatbot
+          DATABASE_URL: postgres://app_user:app_pass@127.0.0.1:5432/chatbot
+          METRICS_DATABASE_URL: postgres://boat_metrics:ci-only-metrics@127.0.0.1:5432/chatbot
+          OPS_TOKEN: ci-only-metrics-api-token-0000000000000
+          NODE_ENV: test
+          RESTORE_REHEARSAL: '1'
+          API_PORT: 4016
+          JWT_SECRET: ci-only-fake-jwt-secret-000000000000
+          WIDGET_TOKEN_SECRET: ci-only-fake-widget-signing-key-00000000
+          ENCRYPTION_KEY: '0000000000000000000000000000000000000000000000000000000000000000'
+        run: |
+          env -u DATABASE_ADMIN_URL node apps/api/dist/main.js >/tmp/boat-ops-smoke.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+          curl -fsS --retry 10 --retry-connrefused --retry-delay 1 --max-time 3 http://127.0.0.1:4016/health/live
+          timeout 20s node scripts/phase8-ops-smoke.mjs
       - name: Verify backup failure alert delivery
         run: |
           tls=$(mktemp -d)
@@ -293,4 +351,5 @@ jobs:
               docker rm -f "$container"
             fi
           done
+          docker network rm boat-restore-isolated 2>/dev/null || true
           docker compose down -v

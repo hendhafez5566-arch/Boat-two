@@ -47,6 +47,8 @@ async function main() {
       throw e;
     }
   }
+  await client.query('REVOKE ALL ON public.schema_migrations FROM PUBLIC');
+  await client.query('GRANT SELECT ON public.schema_migrations TO app_user');
   console.log('Migrations up to date');
   await client.end();
 }

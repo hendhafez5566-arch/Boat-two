@@ -8,6 +8,7 @@ import { DatabaseModule } from './database/database.module';
 import { ExportModule } from './export/export.module';
 import { FlowsModule } from './flows/flows.module';
 import { InboxModule } from './inbox/inbox.module';
+import { OpsController, OpsCounts } from './ops/ops.controller';
 import { HealthController } from './health/health.controller';
 import { MessagingModule } from './messaging/messaging.module';
 import { PlansModule } from './plans/plans.module';
@@ -24,6 +25,7 @@ import { WorkspaceModule } from './workspace/workspace.module';
         },
         redact: [
           'req.headers.authorization',
+          'req.headers["x-ops-token"]',
           'req.headers["x-visitor-token"]',
           'req.headers["x-boat-client-proof"]',
         ],
@@ -42,6 +44,7 @@ import { WorkspaceModule } from './workspace/workspace.module';
     FlowsModule,
     AiModule,
   ],
-  controllers: [HealthController],
+  controllers: [HealthController, OpsController],
+  providers: [OpsCounts],
 })
 export class AppModule {}

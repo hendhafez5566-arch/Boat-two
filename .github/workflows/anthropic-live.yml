@@ -1,6 +1,8 @@
 name: Anthropic live smoke
 on:
   workflow_dispatch:
+  schedule:
+    - cron: "23 4 * * 1"
 
 permissions:
   contents: read
@@ -18,7 +20,20 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm --filter api build
-      - run: node scripts/anthropic-live-smoke.mjs
+      - shell: bash
+        run: |
+          set -o pipefail
+          output=$(mktemp)
+          trap 'rm -f "$output"' EXIT
+          node scripts/anthropic-live-smoke.mjs | tee "$output"
+          if grep -q '^SKIP ' "$output"; then
+            echo 'Anthropic live checks require a configured provider and test deployment' >&2
+            exit 1
+          fi
+          grep -q '^PASS Anthropic provider ' "$output"
+          grep -q '^PASS Anthropic widget round trip ' "$output"
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          LIVE_API_URL: ${{ vars.LIVE_API_URL }}
+          LIVE_SMOKE_TEST_TARGET: ${{ vars.LIVE_SMOKE_TEST_TARGET }}
           AI_MODEL: ${{ vars.AI_MODEL }}

@@ -1,3 +1,4 @@
+import { env } from '../config/env';
 import { WhatsAppTemplatesService } from './whatsapp-templates.service';
 import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
 import { createHash, randomUUID } from 'node:crypto';
@@ -11,6 +12,7 @@ export class MessagingWorker implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(MessagingWorker.name);
   private timer?: NodeJS.Timeout;
   private nextMaintenanceAt = 0;
+  private stopping = false;
   private running?: Promise<void>;
 
   constructor(private readonly db: DatabaseService, private readonly channels: ChannelsService,
@@ -29,6 +31,7 @@ export class MessagingWorker implements OnModuleInit, OnModuleDestroy {
   }
 
   onModuleInit() {
+    if (env.RESTORE_REHEARSAL === '1') return;
     this.timer = setInterval(() => {
       this.running ??= this.drain().catch((error: unknown) => {
         this.logger.error(error instanceof Error ? error.message : 'Messaging worker failed');
@@ -37,7 +40,12 @@ export class MessagingWorker implements OnModuleInit, OnModuleDestroy {
     this.timer.unref();
   }
 
-  async onModuleDestroy() {
+  onModuleDestroy() {
+    return this.stop();
+  }
+
+  async stop() {
+    this.stopping = true;
     clearInterval(this.timer);
     await this.running;
   }
@@ -57,6 +65,7 @@ export class MessagingWorker implements OnModuleInit, OnModuleDestroy {
       'SELECT * FROM public.messaging_claim_webhooks()',
     );
     for (const { id, event, attempts } of rows) {
+      if (this.stopping) return;
       try {
         if (event.kind === 'template_status') {
           await this.templates.hook(event.externalChannelId, event.externalMessageId, event.name, event.language);
@@ -83,8 +92,10 @@ export class MessagingWorker implements OnModuleInit, OnModuleDestroy {
           [id, attempts, Math.min(300, 2 ** Math.min(attempts, 9)), error instanceof Error ? error.message.slice(0, 500) : 'Processing failed']);
       }
     }
+    if (this.stopping) return;
     const outbound = await this.db.query<{ tenant_id: string; id: string }>('SELECT * FROM public.messaging_outbound_jobs(20)');
     for (const job of outbound.rows) {
+      if (this.stopping) return;
       try {
         await this.messaging.dispatchOutbound(job.tenant_id, job.id);
       } catch (error) {

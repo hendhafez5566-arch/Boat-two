@@ -84,7 +84,7 @@ export class AiController {
 
   @Roles('owner', 'admin', 'agent') @Get('status')
   status(@Req() req: AuthedRequest) {
-    return { llmConfigured: this.ai.configured, embeddingsConfigured: this.knowledge.configured, platformUsageAdmin: env.PLATFORM_AI_ADMIN_IDS.includes(req.user.userId),
+    return { maxOutputTokens: env.AI_MAX_OUTPUT_TOKENS, llmConfigured: this.ai.configured, embeddingsConfigured: this.knowledge.configured, platformUsageAdmin: env.PLATFORM_AI_ADMIN_IDS.includes(req.user.userId),
       platformUsageCorrector: env.PLATFORM_AI_CORRECTOR_IDS.includes(req.user.userId) };
   }
 
