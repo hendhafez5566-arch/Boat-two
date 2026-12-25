@@ -51,6 +51,8 @@ try {
     'provider_anthropic_success_total', 'uptime_seconds', 'build_info']) {
     assert.match(body, new RegExp('^boat_' + metric + '[ {]', 'm'));
   }
+  assert.match(body, /^# TYPE boat_stripe_billing_audit_failures_total counter$/m);
+  assert.match(body, /^boat_stripe_billing_audit_failures_total 0$/m);
   assert.ok(body.includes('boat_channels ' + (Number(before.channels) + 2) + '\n'));
   assert.equal((await tenantPool.query('SELECT count(*)::int AS n FROM channels')).rows[0].n, 0);
   await assert.rejects(tenantPool.query('SELECT * FROM public.ops_launch_counts($1)', ['inventory']), { code: '42501' });

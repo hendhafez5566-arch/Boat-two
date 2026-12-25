@@ -1,3 +1,4 @@
+import { recordStripeBillingAuditFailure } from '../ops/provider-metrics';
 import { recordAudit } from '../workspace/audit.service';
 import { z } from 'zod';
 import { CataloguePrice, matchesStripePrice } from './plan-price';
@@ -180,7 +181,9 @@ export class BillingService {
         eventId: p.event.id, eventType: p.event.type, planCode: p.planCode, status: p.status,
       }));
     } catch {
-      this.log.error({ eventId: p.event.id, eventType: p.event.type }, 'Stripe subscription updated but audit write failed');
+      recordStripeBillingAuditFailure();
+      this.log.error({ tenantId, planCode: p.planCode, eventId: p.event.id, eventType: p.event.type },
+        'Stripe subscription updated but audit write failed');
     }
   }
 }

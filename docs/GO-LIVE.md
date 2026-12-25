@@ -20,7 +20,7 @@ Record one dated set of [all eight indicators](RUNBOOK.md#first-week-scorecard) 
 
 ## Live preflight evidence
 
-Run `node scripts/preflight-live.mjs` from a built checkout with Node.js and the deployment verifier's shell tools. The preflight reports PASS, FAIL or SKIP per check. A FAIL or a run with only SKIP results exits nonzero. A SKIP blocks go-live sign-off until the check has a dated PASS from the dedicated target.
+Run `node scripts/preflight-live.mjs` from a built checkout with Node.js and the deployment verifier's shell tools. The preflight reports PASS, FAIL or SKIP per check. Any FAIL or SKIP exits nonzero. Go-live sign-off requires a dated PASS for each check from the dedicated target.
 
 - Deployment needs `LIVE_API_URL`, `LIVE_APP_URL`, `META_VERIFY_TOKEN`, `OPS_TOKEN`, `EXPECTED_COMMIT` and `EXPECTED_MIGRATION`. It also checks the build and group gauges in `/ops/status`.
 - Live write checks need `LIVE_SMOKE_TEST_TARGET=yes` on a dedicated HTTPS test deployment. The Anthropic workflow runs on Mondays at 04:23 UTC once available on the default branch, and can also be dispatched manually. It takes `ANTHROPIC_API_KEY` from the `anthropic-live` environment for the direct provider check, while the API round trip needs the test deployment's Anthropic and embedding credentials and `AI_MAX_OUTPUT_TOKENS=8`. It creates a synthetic tenant and knowledge source for the run.

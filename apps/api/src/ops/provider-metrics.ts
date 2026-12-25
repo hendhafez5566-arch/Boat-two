@@ -27,3 +27,13 @@ export async function observedFetch(provider: Provider, ...args: Parameters<type
     throw error;
   }
 }
+
+let stripeBillingAuditFailures = 0;
+
+export function recordStripeBillingAuditFailure() {
+  stripeBillingAuditFailures++;
+}
+
+export function stripeBillingAuditFailureCount() {
+  return stripeBillingAuditFailures;
+}

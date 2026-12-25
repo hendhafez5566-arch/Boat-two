@@ -20,6 +20,7 @@ Scrape `/metrics` using the operator token. Use counter rates per replica and ag
 | Metrics scrape failed | `up{job="boat-api"} == 0` for two minutes. Enable absence alerting only after configuring and verifying that scrape job | P1 | Infrastructure on-call | Check the scraper and confirm authenticated `GET /metrics` over the same route. |
 | Partial metrics scrape | Any `boat_metrics_group_up_*` gauge is 0 for two minutes | Warning | App on-call | The zero gauge names the failing group. Other groups remain available. |
 | Stripe webhook failure | Any signature rejection or 5xx | P1 | Billing owner and app on-call | Stripe event delivery history plus response status for `POST /billing/webhook` |
+| Stripe billing audit write failed | Any increase over ten minutes | P1 | Billing owner and app on-call | `sum(increase(boat_stripe_billing_audit_failures_total[10m])) > 0`. Correlate the tenant, plan and Stripe event in API logs. A successful webhook response can coexist with a missing audit row. |
 | Upload volume usage | Above 85%; page at 95% | Warning / P1 | Infrastructure on-call | `df -P "$UPLOAD_DIR"` on the mounted upload filesystem |
 
 ## Failure procedures

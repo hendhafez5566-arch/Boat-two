@@ -2,7 +2,7 @@ import { Controller, Get, Header, Headers, Injectable, OnModuleDestroy, ServiceU
 import { timingSafeEqual } from 'node:crypto';
 import { Pool } from 'pg';
 import { Public } from '../auth/decorators';
-import { providerCounts } from './provider-metrics';
+import { providerCounts, stripeBillingAuditFailureCount } from './provider-metrics';
 import { env } from '../config/env';
 
 @Injectable()
@@ -43,7 +43,9 @@ export class OpsCounts implements OnModuleDestroy {
       throw new ServiceUnavailableException({ reason: 'metrics_all_groups_failed' });
     }
     const groupHealth = Object.fromEntries(groups.map((group, index) => ['metrics_group_up_' + group, Number(values[index] !== null)]));
-    const counts: Record<string, number> = Object.assign({}, ...values, groupHealth, providerCounts(), { uptime_seconds: process.uptime() });
+    const counts: Record<string, number> = Object.assign({}, ...values, groupHealth, providerCounts(), {
+      uptime_seconds: process.uptime(), stripe_billing_audit_failures_total: stripeBillingAuditFailureCount(),
+    });
     return { counts, build: { commit: env.BUILD_COMMIT, tag: env.BUILD_IMAGE_TAG } };
   }
 }
