@@ -150,7 +150,7 @@ export class BillingService {
       event: Pick<Stripe.Event, 'id' | 'type'>;
     },
   ) {
-    await this.db.withTenant(tenantId, async (c) => {
+    const applied = await this.db.withTenant(tenantId, async (c) => {
       const result = await c.query(
         `UPDATE subscriptions SET
            plan_id = COALESCE((SELECT id FROM plans WHERE code = $1), plan_id),
@@ -171,11 +171,16 @@ export class BillingService {
            OR stripe_subscription_id IS DISTINCT FROM $4 OR current_period_end <= $5::timestamptz`,
         [p.planCode, p.status, p.customerId, p.subscriptionId, p.periodEnd ?? null, p.snapshot ? JSON.stringify(p.snapshot) : null],
       );
-      if (result.rowCount && (p.event.type === 'checkout.session.completed' || p.event.type === 'customer.subscription.deleted')) {
-        await recordAudit(c, null, 'billing.stripe_event_applied', 'subscription', p.subscriptionId, {
-          eventId: p.event.id, eventType: p.event.type, planCode: p.planCode, status: p.status,
-        });
-      }
+      return Boolean(result.rowCount);
     });
+    if (!applied || (p.event.type !== 'checkout.session.completed' && p.event.type !== 'customer.subscription.deleted')) return;
+
+    try {
+      await this.db.withTenant(tenantId, (c) => recordAudit(c, null, 'billing.stripe_event_applied', 'subscription', p.subscriptionId, {
+        eventId: p.event.id, eventType: p.event.type, planCode: p.planCode, status: p.status,
+      }));
+    } catch {
+      this.log.error({ eventId: p.event.id, eventType: p.event.type }, 'Stripe subscription updated but audit write failed');
+    }
   }
 }

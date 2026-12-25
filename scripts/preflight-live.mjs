@@ -66,4 +66,4 @@ for (const row of rows) {
   const separator = row.indexOf(' ');
   console.log(`| ${row.slice(0, separator)} | ${row.slice(separator + 1).replaceAll('|', '\\|')} |`);
 }
-if (rows.some((row) => row.startsWith('FAIL '))) process.exitCode = 1;
+if (rows.some((row) => row.startsWith('FAIL ')) || rows.every((row) => row.startsWith('SKIP '))) process.exitCode = 1;

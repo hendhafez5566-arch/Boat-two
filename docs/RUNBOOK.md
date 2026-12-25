@@ -17,7 +17,7 @@ Scrape `/metrics` using the operator token. Use counter rates per replica and ag
 | API server errors | 5xx rate over 1% during five minutes | P1 | App on-call | Ingress log 5xx count divided by total API requests in the same window |
 | Anthropic errors | More than 10% errors over ten minutes | P1 | App on-call | Sum increases for non-success `boat_provider_anthropic_*_total`, divided by all outcomes over ten minutes when traffic exists |
 | Monthly AI budget reached | One or more exhausted tenant budgets | Ticket | Customer operations | `boat_ai_monthly_budgets_exhausted > 0`. Review the affected customer's plan and usage. |
-| Metrics scrape failed | `up{job="boat-api"} == 0` for two minutes, or absent for two minutes | P1 | Infrastructure on-call | Check the scraper and confirm authenticated `GET /metrics` over the same route. |
+| Metrics scrape failed | `up{job="boat-api"} == 0` for two minutes. Enable absence alerting only after configuring and verifying that scrape job | P1 | Infrastructure on-call | Check the scraper and confirm authenticated `GET /metrics` over the same route. |
 | Partial metrics scrape | Any `boat_metrics_group_up_*` gauge is 0 for two minutes | Warning | App on-call | The zero gauge names the failing group. Other groups remain available. |
 | Stripe webhook failure | Any signature rejection or 5xx | P1 | Billing owner and app on-call | Stripe event delivery history plus response status for `POST /billing/webhook` |
 | Upload volume usage | Above 85%; page at 95% | Warning / P1 | Infrastructure on-call | `df -P "$UPLOAD_DIR"` on the mounted upload filesystem |

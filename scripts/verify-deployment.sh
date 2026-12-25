@@ -60,5 +60,10 @@ response=$(printf 'X-Ops-Token: %s\n' "$OPS_TOKEN" | "${request[@]}" --header @-
   --output "$body" --write-out '%{http_code} %{content_type}' "$api/metrics")
 [[ $response == '200 text/plain'* ]]
 grep -q '^boat_' "$body"
+for group in webhooks messaging ai inventory; do
+  check="operator metrics group $group is healthy"
+  grep -qx "boat_metrics_group_up_$group 1" "$body"
+done
+check='operator metrics authorization and format'
 [[ $("${request[@]}" --output /dev/null --write-out '%{http_code}' "$api/metrics") == 401 ]]
 printf 'PASS %s\n' "$check"
