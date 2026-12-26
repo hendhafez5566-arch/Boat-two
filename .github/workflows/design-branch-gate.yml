@@ -60,3 +60,6 @@ jobs:
       - name: Web tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: pnpm --filter api exec node --import tsx --test ../web/lib/*.test.ts
+      - name: Storage snapshot tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: node --test scripts/storage/attachment-snapshot.test.mjs
