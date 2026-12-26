@@ -1,0 +1,62 @@
+name: Design branch gate
+
+on:
+  pull_request:
+    branches: [qa/commercial-upgrade-20261214]
+  push:
+    branches: [qa/commercial-upgrade-20261214]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      NEXT_PUBLIC_API_URL: https://api.invalid
+      DATABASE_URL: postgres://test:test@localhost/test
+      REDIS_URL: redis://localhost:6379
+      JWT_SECRET: ci-only-fake-jwt-secret-000000000000
+      ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - name: Install locked dependencies
+        id: install
+        run: pnpm install --frozen-lockfile
+      - name: Lint
+        run: pnpm exec eslint . --max-warnings=0
+      # Collect all results after installation while preserving failures.
+      - name: API typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm --filter api exec tsc -p tsconfig.json --noEmit
+      - name: Web typecheck
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm --filter web exec tsc --noEmit
+      - name: API build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm --filter api build
+      - name: Web build
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm --filter web build
+      - name: API tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm --filter api test
+      - name: Template starter test
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm --filter api exec tsx --test test/template-starters.test.ts
+      - name: Web tests
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        run: pnpm --filter api exec node --import tsx --test ../web/lib/*.test.ts
