@@ -22,7 +22,7 @@ const register = () => request('/auth/register', {
 for (const language of ['ar', 'en']) {
   const t = (ar, en) => language === 'ar' ? ar : en;
   const session = await register();
-  const channel = await request('/channels', { type: 'web', name: 'Synthetic chat' }, session.accessToken);
+  await request('/channels', { type: 'web', name: 'Synthetic chat' }, session.accessToken);
   const browser = await chromium.launch({
     executablePath: process.env.BOAT_CHROMIUM || '/usr/bin/google-chrome',
     args: ['--no-sandbox'],

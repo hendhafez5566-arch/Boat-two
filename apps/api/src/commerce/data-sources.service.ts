@@ -115,7 +115,7 @@ export class DataSourcesService implements OnModuleInit, OnModuleDestroy {
         const current = (await c.query('SELECT revision FROM catalog_sources WHERE id=$1 FOR UPDATE', [id])).rows[0];
         if (!current || current.revision !== s.revision) throw new ConflictException('Source changed; preview again');
         const stored = (await c.query('SELECT * FROM catalog_products WHERE source_id=$1', [id])).rows;
-        const summary = importSummary(normalized.items, stored as any, normalized.errors);
+        const summary = importSummary(normalized.items, stored, normalized.errors);
         if (normalized.errors.length) {
           await this.failure(tenant, id, summary);
           return {
@@ -174,11 +174,11 @@ export class DataSourcesService implements OnModuleInit, OnModuleDestroy {
       const items = p.items as CatalogItem[];
       if (!items.length) throw new BadRequestException('Empty update rejected');
       const stored = (await c.query('SELECT * FROM catalog_products WHERE source_id=$1', [id])).rows;
-      const summary = importSummary(items, stored as any);
+      const summary = importSummary(items, stored);
       const previous = new Map(stored.map(row => [row.external_key, row]));
       for (const item of items) {
         const old = previous.get(item.key);
-        if (old && sameImportedItem(item, old as any)) continue;
+        if (old && sameImportedItem(item, old)) continue;
         const productId = randomUUID();
         await c.query(
           `INSERT INTO catalog_products(id,tenant_id,sku,name,description,price_cents,currency,image_url,link_url,archived,source_id,external_key,category_path,sort_order,dynamic_fields,category_sort)

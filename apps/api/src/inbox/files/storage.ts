@@ -47,6 +47,7 @@ export function sniffMatches(mime: string, buf: Buffer): boolean {
     case 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': return starts(0x50,0x4b,0x03,0x04);
     case 'text/plain':
     case 'text/csv':
+      // eslint-disable-next-line no-control-regex -- Reject control characters in decoded text attachments.
       try { const text=new TextDecoder('utf-8',{fatal:true}).decode(buf);return !/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(text); } catch { return false; }
     default: return false;
   }

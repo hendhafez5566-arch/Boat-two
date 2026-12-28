@@ -115,12 +115,6 @@ check(
   await service.autoAssignIfEnabled(tenant, second.cv),
   null,
 );
-const waiting = (
-  await pg.query(
-    'SELECT count(*)::int n FROM crm_notifications WHERE tenant_id=$1 AND resource_id=$2',
-    [tenant, second.cv],
-  )
-).rows[0].n;
 // No manager fixture yet: the queue event itself must persist even without recipients.
 const marker = (
   await pg.query(

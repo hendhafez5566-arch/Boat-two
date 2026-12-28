@@ -209,6 +209,7 @@ export function validateTemplateParameters(
     throw new BadRequestException(
       'Template button parameters must match the approved button indices and types',
     );
+  // eslint-disable-next-line no-control-regex -- Reject control characters in catalog identifiers.
   if (inputs.some(b => b.type === 'catalog' && (b.value.length > 200 || /[\x00-\x1f\x7f]/.test(b.value))))
     throw new BadRequestException('Invalid catalog thumbnail product ID');
   if (inputs.some((b) => b.type === 'url' && /[\r\n]/.test(b.value)))
