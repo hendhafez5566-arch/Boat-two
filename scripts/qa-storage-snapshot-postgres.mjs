@@ -5,7 +5,7 @@ import * as fs from 'node:fs/promises';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
-import {readRecords,inventory,backup,restore} from './storage/attachment-snapshot.mjs';
+import {readRecords,inventory,backup} from './storage/attachment-snapshot.mjs';
 for(const name of ['DATABASE_ADMIN_URL','DATABASE_URL'])assert.ok(['localhost','127.0.0.1'].includes(new URL(process.env[name]).hostname));assert.equal(process.env.EXTERNAL_DELIVERY_ENABLED,'false');
 const {Pool}=createRequire(new URL('../apps/api/package.json',import.meta.url))('pg'),db=new Pool({connectionString:process.env.DATABASE_ADMIN_URL}),base=await fs.mkdtemp(join(tmpdir(),'boat-storage-pg-')),root=join(base,'live-synthetic'),key=randomBytes(32).toString('hex');await fs.mkdir(root);
 const digest=rows=>createHash('sha256').update(JSON.stringify(rows)).digest('hex');

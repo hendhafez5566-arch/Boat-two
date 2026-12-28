@@ -75,7 +75,7 @@ try {
   for (let i = 0; i < 100; i++) {
     try {
       if ((await fetch('http://localhost:3001/login')).ok) break;
-    } catch {}
+    } catch { /* Retry the readiness probe until the timeout. */ }
     await new Promise((r) => setTimeout(r, 200));
   }
   for (const locale of ['en', 'ar']) {

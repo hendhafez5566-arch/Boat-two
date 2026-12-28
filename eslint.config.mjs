@@ -38,6 +38,12 @@ export default tseslint.config(
       globals: { require: 'readonly', __dirname: 'readonly', global: 'readonly' },
     },
   },
+  // Standalone Node CommonJS scripts use require. Browser acceptance scripts
+  // keep their existing inline directives so they do not become redundant.
+  {
+    files: [['scripts/**/*.cjs', '!scripts/acceptance-*.cjs']],
+    rules: { '@typescript-eslint/no-require-imports': 'off' },
+  },
   {
     // Browser globals used by Playwright evaluation callbacks.
     files: ['scripts/**/*.mjs', 'scripts/**/*.cjs'],

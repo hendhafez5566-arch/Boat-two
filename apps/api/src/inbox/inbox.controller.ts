@@ -331,7 +331,11 @@ export class InboxController {
   @Get('crm/contacts/:id/conversation-options')
   @Roles('owner', 'admin')
   async conversationOptions(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
-    return (await this.crmConversationOptions(req.user.tenantId, id)).map(({ recipient, ...option }) => option);
+    return (await this.crmConversationOptions(req.user.tenantId, id)).map((option) => {
+      const copy = { ...option };
+      delete copy.recipient;
+      return copy;
+    });
   }
 
   private crmConversationOptions(tenantId: string, id: string) {

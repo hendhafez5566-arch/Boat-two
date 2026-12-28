@@ -1,6 +1,18 @@
 export const API = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:4000';
 
-export type Session = { accessToken: string; refreshToken: string; generation?: string };
+type SessionIdentity = { sub: string; tid: string };
+export type Session = { accessToken: string; refreshToken: string; generation?: string; identity?: SessionIdentity };
+
+export function decodeSessionIdentity(token: string): SessionIdentity | undefined {
+  try {
+    const payload = token.split('.')[1];
+    const claims = JSON.parse(atob(payload.replace(/-/g, '+').replace(/_/g, '/')));
+    if (typeof claims?.sub === 'string' && typeof claims?.tid === 'string') {
+      return { sub: claims.sub, tid: claims.tid };
+    }
+  } catch { /* A malformed token has no recovery identity. */ }
+}
+
 
 let memoryAccess:{marker:string;token:string}|null=null;
 export function getSession(): Session | null {
@@ -23,13 +35,15 @@ export function setSession(s:Session|null){
   if(!s){memoryAccess=null;localStorage.removeItem('session');return;}
   const existing=getSession();
   const generation=s.generation??(existing?.refreshToken===s.refreshToken?existing.generation:undefined)??crypto.randomUUID();
+  const sameLogin = existing?.generation === generation;
+  const identity = s.accessToken ? decodeSessionIdentity(s.accessToken) : (sameLogin ? existing?.identity : undefined);
   if(s.refreshToken.startsWith('cookie:')){
     const {accessToken,...safe}=s;
     if(accessToken)memoryAccess={marker:s.refreshToken,token:accessToken};
-    localStorage.setItem('session',JSON.stringify({...safe,generation}));
+    localStorage.setItem('session',JSON.stringify({...safe,generation,identity}));
   }else{
     memoryAccess=null;
-    localStorage.setItem('session',JSON.stringify({...s,generation}));
+    localStorage.setItem('session',JSON.stringify({...s,generation,identity}));
   }
 }
 let accessBootstrap:{marker:string;promise:Promise<void>}|null=null;

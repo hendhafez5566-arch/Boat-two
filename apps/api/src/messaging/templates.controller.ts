@@ -364,6 +364,7 @@ export class TemplatesController {
     const header = row.components.find((c: { type: string }) => c.type === 'HEADER');
     const footer = row.components.find((c: { type: string }) => c.type === 'FOOTER')?.text;
     const buttons = row.components.find((c: { type: string }) => c.type === 'BUTTONS')?.buttons;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- Exclude provider components from the portable draft.
     const { components: _components, ...draft } = portableDraft({
       name: row.name, language: row.language, category: row.category,
       body: row.body, examples: row.examples, header, footer, buttons,

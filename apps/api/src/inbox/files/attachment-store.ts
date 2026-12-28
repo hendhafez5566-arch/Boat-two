@@ -34,7 +34,7 @@ export class FilesystemAttachmentStore implements AttachmentStore {
       const stat = await file.stat();
       if (!stat.isFile() || stat.size > MAX) return unavailable();
       return await file.readFile();
-    } catch (error: any) { if (error.code === 'ENOENT') throw new AttachmentMissing(); return unavailable(); }
+    } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new AttachmentMissing(); return unavailable(); }
     finally { await file?.close(); }
   }
   async has(name: string) { try { await this.get(name); return true; } catch (e) { if (e instanceof AttachmentMissing) return false; throw e; } }
@@ -51,7 +51,10 @@ export class S3AttachmentStore implements AttachmentStore {
     this.client = new S3Client({ endpoint: u.origin, region: settings.region, forcePathStyle: true, credentials: { accessKeyId: settings.accessKey, secretAccessKey: settings.secretKey }, maxAttempts: 2, requestHandler: { connectionTimeout: 3000, requestTimeout: 15000 } });
   }
   private input(name: string) { valid(name); return { Bucket: this.settings.bucket, Key: (this.settings.prefix || '') + name }; }
-  private missing(e: any) { return e?.$metadata?.httpStatusCode === 404 || e?.name === 'NoSuchKey'; }
+  private missing(e: unknown) {
+    const error = e as { $metadata?: { httpStatusCode?: number }; name?: string } | null | undefined;
+    return error?.$metadata?.httpStatusCode === 404 || error?.name === 'NoSuchKey';
+  }
   async put(name: string, bytes: Buffer, mime: string) {
     if (bytes.length > MAX) throw new Error('Attachment too large');
     try { await this.client.send(new PutObjectCommand({ ...this.input(name), Body: bytes, ContentType: mime, IfNoneMatch: '*' })); } catch { unavailable(); }
@@ -59,11 +62,11 @@ export class S3AttachmentStore implements AttachmentStore {
   async get(name: string) {
     try {
       const result = await this.client.send(new GetObjectCommand(this.input(name)));
-      if (!result.Body || (result.ContentLength ?? MAX + 1) > MAX) { (result.Body as any)?.destroy?.(); return unavailable(); }
+      if (!result.Body || (result.ContentLength ?? MAX + 1) > MAX) { (result.Body as { destroy?: () => void })?.destroy?.(); return unavailable(); }
       let size = 0; const chunks: Buffer[] = [];
       for await (const chunk of result.Body as AsyncIterable<Uint8Array>) {
         size += chunk.length;
-        if (size > MAX) { (result.Body as any).destroy?.(); return unavailable(); }
+        if (size > MAX) { (result.Body as { destroy?: () => void }).destroy?.(); return unavailable(); }
         chunks.push(Buffer.from(chunk));
       }
       return Buffer.concat(chunks);

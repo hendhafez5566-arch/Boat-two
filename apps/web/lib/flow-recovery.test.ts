@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { getSession, setSession } from './api';
 import { readFlowRecovery, writeFlowRecovery, type FlowRecovery } from './flow-recovery';
 test('recovery is scoped by tenant and user, survives token rotation, and handles blocked storage', () => {
   const values = new Map<string, string>();
@@ -20,6 +21,7 @@ test('recovery is scoped by tenant and user, survives token rotation, and handle
     storage.setItem(
       'session',
       JSON.stringify({
+        refreshToken: 'fixture-refresh',
         accessToken:
           'header.' +
           btoa(JSON.stringify({ sub, tid, sid: rotated ? 'two' : 'one' })) +
@@ -56,6 +58,21 @@ test('recovery is scoped by tenant and user, survives token rotation, and handle
     assert.equal(readFlowRecovery('f2'), null);
     storage.setItem('boat:flow-recovery:v1:t1:u1:f2', 'broken');
     assert.equal(readFlowRecovery('f2'), null);
+    setSession({
+      accessToken: 'header.' + btoa(JSON.stringify({ sub: 'u1', tid: 't1' })) + '.signature',
+      refreshToken: 'cookie:fixture',
+    });
+    assert.equal(writeFlowRecovery('f1', record), true);
+    setSession({ accessToken: '', refreshToken: 'cookie:rotated', generation: getSession()?.generation });
+    const saved = values.get('session');
+    assert.ok(saved);
+    assert.equal(JSON.parse(saved).accessToken, undefined);
+    assert.deepEqual(JSON.parse(saved).identity, { sub: 'u1', tid: 't1' });
+    setSession(null);
+    storage.setItem('session', saved);
+    assert.equal(getSession()?.accessToken, '');
+    assert.deepEqual(readFlowRecovery('f1'), record);
+    assert.equal(writeFlowRecovery('f3', record), true);
     storage.setItem = () => {
       throw new Error('QuotaExceededError');
     };

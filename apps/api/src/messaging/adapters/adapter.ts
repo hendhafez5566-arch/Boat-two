@@ -47,8 +47,9 @@ export async function sendWithTyping(adapter:ChannelAdapter,credentials:Record<s
   const seconds=Math.min(5,Math.max(0,Number(content.typingSeconds)||0));
   if(seconds&&adapter.typing){
     // A cosmetic provider failure must not prevent delivery or replay the message.
-    try{if(await adapter.typing(credentials,recipientId,context)!==false)await wait(seconds*1000);}catch{}
+    try{if(await adapter.typing(credentials,recipientId,context)!==false)await wait(seconds*1000);}catch{/* Failed typing must not block or replay outbound delivery. */}
   }
-  const {typingSeconds:_typing,...message}=content;
+  const message={...content};
+  delete message.typingSeconds;
   return adapter.send(credentials,recipientId,message);
 }
