@@ -1,0 +1,57 @@
+name: Migration replay
+
+on:
+  pull_request:
+    branches: [qa/commercial-upgrade-20261214]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16
+        env:
+          POSTGRES_PASSWORD: isolated-ci-admin
+          POSTGRES_DB: boat_replay
+        ports: ['5432:5432']
+        options: >-
+          --health-cmd "pg_isready -U postgres -d boat_replay"
+          --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      NEXT_PUBLIC_API_URL: https://api.invalid
+      DATABASE_URL: postgres://test:test@localhost/test
+      REDIS_URL: redis://localhost:6379
+      JWT_SECRET: ci-only-fake-jwt-secret-000000000000
+      ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000000"
+      DATABASE_ADMIN_URL: postgres://postgres:isolated-ci-admin@localhost:5432/boat_replay
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Test SQL statement splitting
+        run: node --test scripts/port/split-statements.test.mjs
+      - name: Replay migrations on PostgreSQL 16
+        run: pnpm --filter api port:replay
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: migration-replay-report
+          path: docs/port/migration-replay-report.md
+          if-no-files-found: error
