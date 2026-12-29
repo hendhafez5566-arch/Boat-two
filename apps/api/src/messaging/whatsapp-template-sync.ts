@@ -67,7 +67,7 @@ export async function syncWhatsAppTemplates(
     await db.withTenant(tenantId, async (c) => {
       if (claim) {
         const current = await c.query(
-          `SELECT id FROM channels WHERE id=$1 AND tenant_id=$2 AND status='active'
+          `SELECT id FROM channels WHERE id=$1 AND tenant_id=$2 AND deleted_at IS NULL AND status='active'
             AND credentials_enc=$3 AND template_sync_lease=$4 FOR NO KEY UPDATE`,
           [id, tenantId, claim.channel.credentials_enc, claim.lease],
         );

@@ -114,7 +114,7 @@ export class SalesController {
       for (const rule of b.assignment.rules) {
         if (
           rule.channelId &&
-          !(await c.query('SELECT 1 FROM channels WHERE id=$1', [rule.channelId])).rowCount
+          !(await c.query('SELECT 1 FROM channels WHERE id=$1 AND deleted_at IS NULL', [rule.channelId])).rowCount
         )
           throw new NotFoundException('Channel not in workspace');
         if (

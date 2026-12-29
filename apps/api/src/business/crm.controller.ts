@@ -335,7 +335,7 @@ export class CrmController {
     if (id === b.sourceId) throw new BadRequestException('Cannot merge a contact into itself');
     return this.crm.db.withTenant(r.user.tenantId, async (c) => {
       // Inbound takes channel locks first; campaign workers lock recipients before budget rows.
-      await c.query('SELECT id FROM channels ORDER BY id FOR UPDATE');
+      await c.query('SELECT id FROM channels WHERE deleted_at IS NULL ORDER BY id FOR UPDATE');
       await c.query(
         'SELECT id FROM campaign_recipients WHERE canonical_contact_id=ANY($1::uuid[]) ORDER BY id FOR UPDATE',
         [[id, b.sourceId]],
@@ -456,7 +456,7 @@ export class CrmController {
     );
     return this.crm.db.withTenant(r.user.tenantId, async (c) => {
       await this.crm.get(r.user.tenantId, id);
-      if (!(await c.query('SELECT 1 FROM channels WHERE id=$1', [b.channelId])).rowCount)
+      if (!(await c.query('SELECT 1 FROM channels WHERE id=$1 AND deleted_at IS NULL', [b.channelId])).rowCount)
         throw new NotFoundException('Channel not found');
       return (
         await c.query(

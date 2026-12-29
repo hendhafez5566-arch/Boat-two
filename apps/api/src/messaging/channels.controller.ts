@@ -101,7 +101,7 @@ export class ChannelsController {
   botReadiness(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     return this.db.withTenant(req.user.tenantId, async (c) => {
       const channel = (
-        await c.query('SELECT id,type,status,settings FROM channels WHERE id=$1', [id])
+        await c.query('SELECT id,type,status,settings FROM channels WHERE id=$1 AND deleted_at IS NULL', [id])
       ).rows[0];
       if (!channel) throw new NotFoundException('Channel not found');
       const flows = (
@@ -278,7 +278,7 @@ export class ChannelsController {
     return this.db.withTenant(req.user.tenantId, async (c) => {
       const channel = (
         await c.query(
-          "SELECT id,settings FROM channels WHERE id=$1 AND type='whatsapp' AND status='active'",
+          "SELECT id,settings FROM channels WHERE id=$1 AND deleted_at IS NULL AND type='whatsapp' AND status='active'",
           [id],
         )
       ).rows[0];
@@ -346,7 +346,7 @@ export class ChannelsController {
   async whatsappAuthDiagnostics(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
     const result = await this.db.withTenant(req.user.tenantId, async (c) => {
       const channel = (
-        await c.query("SELECT * FROM channels WHERE id=$1 AND type='whatsapp'", [id])
+        await c.query("SELECT * FROM channels WHERE id=$1 AND deleted_at IS NULL AND type='whatsapp'", [id])
       ).rows[0];
       if (!channel) throw new NotFoundException('WhatsApp channel not found');
       const recent = (

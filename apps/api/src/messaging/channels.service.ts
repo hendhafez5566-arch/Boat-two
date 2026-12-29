@@ -224,7 +224,7 @@ export class ChannelsService {
   /** Fetch the actual provider display number, never infer it from the phone number ID. */
   async refreshPhoneIdentity(tenantId: string, id: string) {
     const row = await this.db.withTenant(tenantId, async c =>
-      (await c.query("SELECT * FROM channels WHERE id=$1 AND type='whatsapp'", [id])).rows[0]);
+      (await c.query("SELECT * FROM channels WHERE id=$1 AND deleted_at IS NULL AND type='whatsapp'", [id])).rows[0]);
     if (!row) throw new NotFoundException('WhatsApp channel not found');
     if (row.status !== 'active') throw new BadRequestException('Enable the channel before refreshing its phone number');
     const token = this.credentials(row).accessToken;
@@ -244,7 +244,7 @@ export class ChannelsService {
       throw new BadRequestException('Meta could not provide the phone number. Check the account permissions and retry.');
     }
     const saved = await this.db.withTenant(tenantId, c => c.query(
-      "UPDATE channels SET settings=settings || $2::jsonb WHERE id=$1 AND type='whatsapp' AND status='active' AND credentials_enc IS NOT DISTINCT FROM $3 AND external_id=$4 RETURNING "+PUBLIC_COLS,
+      "UPDATE channels SET settings=settings || $2::jsonb WHERE id=$1 AND deleted_at IS NULL AND type='whatsapp' AND status='active' AND credentials_enc IS NOT DISTINCT FROM $3 AND external_id=$4 RETURNING "+PUBLIC_COLS,
       [id, JSON.stringify({providerDisplayPhone:phone, providerPhoneCheckedAt:new Date().toISOString()}), row.credentials_enc, row.external_id],
     ));
     if (!saved.rowCount) throw new ConflictException('Channel credentials changed; refresh again');
@@ -255,7 +255,7 @@ export class ChannelsService {
   async verify(tenantId: string, id: string) {
     const row = await this.db.withTenant(
       tenantId,
-      async (c) => (await c.query('SELECT * FROM channels WHERE id=$1', [id])).rows[0],
+      async (c) => (await c.query('SELECT * FROM channels WHERE id=$1 AND deleted_at IS NULL', [id])).rows[0],
     );
     if (!row) throw new NotFoundException('Channel not found');
     if (row.type === 'web' || row.status !== 'active') return connectionHealth(row);
@@ -375,7 +375,7 @@ export class ChannelsService {
     }
     const saved = await this.db.withTenant(tenantId, (c) =>
       c.query(
-        `UPDATE channels SET settings=jsonb_set(settings,'{connectionHealth}',$2::jsonb) || $4::jsonb WHERE id=$1 AND status='active' AND credentials_enc IS NOT DISTINCT FROM $3`,
+        `UPDATE channels SET settings=jsonb_set(settings,'{connectionHealth}',$2::jsonb) || $4::jsonb WHERE id=$1 AND deleted_at IS NULL AND status='active' AND credentials_enc IS NOT DISTINCT FROM $3`,
         [
           id,
           JSON.stringify(health!),
@@ -406,7 +406,7 @@ export class ChannelsService {
       async (c) =>
         (
           await c.query(
-            "SELECT * FROM channels WHERE id=$1 AND type='whatsapp' AND status='active'",
+            "SELECT * FROM channels WHERE id=$1 AND deleted_at IS NULL AND type='whatsapp' AND status='active'",
             [id],
           )
         ).rows[0],
@@ -446,7 +446,7 @@ export class ChannelsService {
     const row = await this.db.withTenant(
       tenantId,
       async (c) =>
-        (await c.query("SELECT * FROM channels WHERE id=$1 AND type='whatsapp'", [id])).rows[0],
+        (await c.query("SELECT * FROM channels WHERE id=$1 AND deleted_at IS NULL AND type='whatsapp'", [id])).rows[0],
     );
     if (!row) throw new NotFoundException('WhatsApp channel not found');
     const auth = await inspectMetaMessagingPermission(this.credentials(row).accessToken ?? '');
@@ -454,7 +454,7 @@ export class ChannelsService {
     const saved = await this.db.withTenant(tenantId, (c) =>
       c.query(
         `UPDATE channels SET settings=jsonb_set(settings,'{metaAuthorization}',$2::jsonb)
-       WHERE id=$1 AND credentials_enc IS NOT DISTINCT FROM $3 RETURNING settings`,
+       WHERE id=$1 AND deleted_at IS NULL AND credentials_enc IS NOT DISTINCT FROM $3 RETURNING settings`,
         [id, JSON.stringify({ ...auth, checkedAt }), row.credentials_enc],
       ),
     );
@@ -484,7 +484,7 @@ export class ChannelsService {
 
   list(tenantId: string) {
     return this.db.withTenant(tenantId, async (c) => {
-      const r = await c.query(`SELECT ${PUBLIC_COLS} FROM channels ORDER BY created_at`);
+      const r = await c.query(`SELECT ${PUBLIC_COLS} FROM channels WHERE deleted_at IS NULL ORDER BY created_at`);
       return r.rows.map((x) => this.view(x));
     });
   }
@@ -547,7 +547,7 @@ export class ChannelsService {
     try {
       return await this.db.withTenant(tenantId, async (c) => {
         await c.query('SELECT id FROM tenants FOR NO KEY UPDATE');
-        const count = (await c.query('SELECT count(*)::int AS n FROM channels')).rows[0].n;
+        const count = (await c.query('SELECT count(*)::int AS n FROM channels WHERE deleted_at IS NULL')).rows[0].n;
         await this.plans.assertWithinLimit(c, 'channels', count);
         if (input.type === 'facebook' || input.type === 'instagram')
           await this.plans.assertWithinLimit(c,'social_accounts',await marketingCounter(c,'social_accounts'));
@@ -568,12 +568,12 @@ export class ChannelsService {
 
   update(tenantId: string, id: string, input: z.infer<typeof updateChannelSchema>) {
     return this.db.withTenant(tenantId, async (c) => {
-      const cur = (await c.query('SELECT settings FROM channels WHERE id = $1 FOR UPDATE', [id])).rows[0];
+      const cur = (await c.query('SELECT settings FROM channels WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id])).rows[0];
       if (!cur) throw new NotFoundException('Channel not found');
       const settings = input.settings ? { ...cur.settings, ...input.settings } : cur.settings;
       const r = await c.query(
         `UPDATE channels SET name = COALESCE($2, name), status = COALESCE($3, status), settings = $4
-         WHERE id = $1 RETURNING ${PUBLIC_COLS}`,
+         WHERE id = $1 AND deleted_at IS NULL RETURNING ${PUBLIC_COLS}`,
         [id, input.name ?? null, input.status ?? null, JSON.stringify(settings)],
       );
       return this.view(r.rows[0]);
@@ -582,7 +582,7 @@ export class ChannelsService {
 
   getBotSettings(tenantId: string, id: string) {
     return this.db.withTenant(tenantId, async (c) => {
-      const row = (await c.query('SELECT settings FROM channels WHERE id=$1', [id])).rows[0];
+      const row = (await c.query('SELECT settings FROM channels WHERE id=$1 AND deleted_at IS NULL', [id])).rows[0];
       if (!row) throw new NotFoundException('Channel not found');
       return row.settings?.botManager ?? {};
     });
@@ -590,7 +590,7 @@ export class ChannelsService {
 
   updateBotSettings(tenantId: string, id: string, input: BotManagerSettings) {
     return this.db.withTenant(tenantId, async (c) => {
-      const row = (await c.query('SELECT settings FROM channels WHERE id=$1 FOR UPDATE', [id]))
+      const row = (await c.query('SELECT settings FROM channels WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [id]))
         .rows[0];
       if (!row) throw new NotFoundException('Channel not found');
       const current = row.settings ?? {};
@@ -600,7 +600,7 @@ export class ChannelsService {
       }
       const updated = (
         await c.query(
-          "UPDATE channels SET settings=jsonb_set($2::jsonb,'{botManager}',$3::jsonb,true) WHERE id=$1 RETURNING settings",
+          "UPDATE channels SET settings=jsonb_set($2::jsonb,'{botManager}',$3::jsonb,true) WHERE id=$1 AND deleted_at IS NULL RETURNING settings",
           [id, JSON.stringify(current), JSON.stringify(botManager)],
         )
       ).rows[0];
@@ -610,7 +610,7 @@ export class ChannelsService {
 
   activateBotSettings(tenantId: string, id: string, expected: BotManagerSettings) {
     return this.db.withTenant(tenantId, async (c) => {
-      const row = (await c.query('SELECT settings FROM channels WHERE id=$1 FOR UPDATE', [id]))
+      const row = (await c.query('SELECT settings FROM channels WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [id]))
         .rows[0];
       if (!row) throw new NotFoundException('Channel not found');
       const current = row.settings ?? {};
@@ -686,7 +686,7 @@ export class ChannelsService {
         };
       }
       await c.query(
-        "UPDATE channels SET settings=jsonb_set(settings,'{botManagerActive}',$2::jsonb,true) WHERE id=$1",
+        "UPDATE channels SET settings=jsonb_set(settings,'{botManagerActive}',$2::jsonb,true) WHERE id=$1 AND deleted_at IS NULL",
         [id, JSON.stringify(active)],
       );
       return {
@@ -709,7 +709,7 @@ export class ChannelsService {
     return this.db.withTenant(tenantId, async (c) => {
       const row = (
         await c.query(
-          'SELECT type,external_id,credentials_enc FROM channels WHERE id=$1 FOR UPDATE',
+          'SELECT type,external_id,credentials_enc FROM channels WHERE id=$1 AND deleted_at IS NULL FOR UPDATE',
           [id],
         )
       ).rows[0];
@@ -764,7 +764,7 @@ export class ChannelsService {
       ] = accessToken;
       if (row.type === 'whatsapp' && wabaId) credentials.wabaId = wabaId;
       await c.query(
-        "UPDATE channels SET credentials_enc=$2,status='active',settings=(settings-'connectionHealth'-'metaAuthorization'-'providerDisplayPhone'-'providerPhoneCheckedAt') || $3::jsonb WHERE id=$1",
+        "UPDATE channels SET credentials_enc=$2,status='active',settings=(settings-'connectionHealth'-'metaAuthorization'-'providerDisplayPhone'-'providerPhoneCheckedAt') || $3::jsonb WHERE id=$1 AND deleted_at IS NULL",
         [
           id,
           this.crypto.encrypt(credentials),
@@ -778,7 +778,7 @@ export class ChannelsService {
   retryWebhook(tenantId: string, id: string, jobId: string) {
     return this.db.withTenant(tenantId, async (c) => {
       const r = await c.query(
-        "UPDATE webhook_jobs SET status='pending',attempts=0,error=NULL,available_at=now(),lease_until=NULL,updated_at=now() WHERE id=$1 AND channel_id=$2 AND status='failed' RETURNING id",
+        "UPDATE webhook_jobs SET status='pending',attempts=0,error=NULL,available_at=now(),lease_until=NULL,updated_at=now() WHERE id=$1 AND channel_id=$2 AND status='failed' AND EXISTS (SELECT 1 FROM channels WHERE id=$2 AND deleted_at IS NULL) RETURNING id",
         [jobId, id],
       );
       if (!r.rowCount) throw new NotFoundException('Failed job not found');
@@ -796,7 +796,7 @@ export class ChannelsService {
       async (c) =>
         (
           await c.query(
-            "SELECT * FROM channels WHERE id=$1 AND type='telegram' AND status='active'",
+            "SELECT * FROM channels WHERE id=$1 AND deleted_at IS NULL AND type='telegram' AND status='active'",
             [id],
           )
         ).rows[0],
@@ -817,7 +817,7 @@ export class ChannelsService {
 
   remove(tenantId: string, id: string) {
     return this.db.withTenant(tenantId, async (c) => {
-      const r = await c.query('DELETE FROM channels WHERE id = $1', [id]);
+      const r = await c.query("UPDATE channels SET deleted_at = now(), status = 'disabled' WHERE id = $1 AND deleted_at IS NULL", [id]);
       if (!r.rowCount) throw new NotFoundException('Channel not found');
       return { removed: true };
     });

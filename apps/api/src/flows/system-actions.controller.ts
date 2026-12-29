@@ -31,7 +31,7 @@ export class SystemActionsController {
     @Param('id', ParseUUIDPipe) id: string,
   ) {
     return this.db.withTenant(req.user.tenantId, async (c) => {
-      const channel = (await c.query('SELECT settings FROM channels WHERE id=$1', [id])).rows[0];
+      const channel = (await c.query('SELECT settings FROM channels WHERE id=$1 AND deleted_at IS NULL', [id])).rows[0];
       if (!channel) throw new NotFoundException('Channel not found');
       return readSystemActions(channel.settings);
     });
@@ -43,7 +43,7 @@ export class SystemActionsController {
   ) {
     const input = parse(systemActionsSchema, body);
     return this.db.withTenant(req.user.tenantId, async (c) => {
-      const channel = (await c.query('SELECT settings FROM channels WHERE id=$1 FOR UPDATE', [id]))
+      const channel = (await c.query('SELECT settings FROM channels WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [id]))
         .rows[0];
       if (!channel) throw new NotFoundException('Channel not found');
       if (readSystemActions(channel.settings).revision !== input.revision)
@@ -61,7 +61,7 @@ export class SystemActionsController {
       }
       const next = { ...input, revision: input.revision + 1 };
       await c.query(
-        "UPDATE channels SET settings=jsonb_set(COALESCE(settings,'{}'),'{systemActions}',$2::jsonb,true) WHERE id=$1",
+        "UPDATE channels SET settings=jsonb_set(COALESCE(settings,'{}'),'{systemActions}',$2::jsonb,true) WHERE id=$1 AND deleted_at IS NULL",
         [id, JSON.stringify(next)],
       );
       return next;
@@ -103,7 +103,7 @@ export class SystemActionsController {
       bot: ['عدت إلى المساعد الآلي. كيف نساعدك؟', 'You are back with the bot. How can we help?'],
     };
     return this.db.withTenant(req.user.tenantId, async (c) => {
-      if (!(await c.query('SELECT 1 FROM channels WHERE id=$1', [id])).rowCount)
+      if (!(await c.query('SELECT 1 FROM channels WHERE id=$1 AND deleted_at IS NULL', [id])).rowCount)
         throw new NotFoundException('Channel not found');
       const flow = await this.flows.create(req.user.tenantId, req.user.userId, {
         name: names[key][language === 'ar' ? 0 : 1],

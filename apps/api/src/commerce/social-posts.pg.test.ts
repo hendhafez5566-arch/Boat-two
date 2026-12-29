@@ -55,7 +55,7 @@ test('social drafts preserve campaign metadata, migration is repeatable, and RLS
   };
   try {
     await pg.exec(`CREATE ROLE app_user NOSUPERUSER NOBYPASSRLS;
-      CREATE TABLE channels(id uuid PRIMARY KEY,tenant_id uuid,name text,type text,status text DEFAULT 'active',external_id text DEFAULT 'synthetic',credentials_enc text);
+      CREATE TABLE channels(id uuid PRIMARY KEY,tenant_id uuid,name text,type text,status text DEFAULT 'active',external_id text DEFAULT 'synthetic',credentials_enc text,deleted_at timestamptz);
       CREATE TABLE social_posts(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),tenant_id uuid,channel_id uuid,kind text,body text,media_urls jsonb,link_url text,status text DEFAULT 'draft',created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now(),scheduled_at timestamptz,lease_until timestamptz,error text,provider_id text);
       CREATE TABLE external_effects(tenant_id uuid,effect_key text,request_hash text,status text,result jsonb,error text,PRIMARY KEY(tenant_id,effect_key));
       ALTER TABLE external_effects ENABLE ROW LEVEL SECURITY; ALTER TABLE external_effects FORCE ROW LEVEL SECURITY;

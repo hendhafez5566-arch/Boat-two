@@ -2,7 +2,7 @@ import type { PoolClient } from 'pg';
 
 const counters = {
   social_accounts:
-    "SELECT count(*)::int AS value FROM channels WHERE type IN ('facebook','instagram')",
+    "SELECT count(*)::int AS value FROM channels WHERE deleted_at IS NULL AND type IN ('facebook','instagram')",
   social_posts_per_month:
     "SELECT count(*)::int AS value FROM social_posts WHERE created_at >= date_trunc('month',now())",
   social_scheduled_posts:

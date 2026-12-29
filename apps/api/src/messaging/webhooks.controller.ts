@@ -194,12 +194,12 @@ export class WebhooksController implements OnModuleInit, OnModuleDestroy {
           const row = await this.db.withTenant(
             job.tenant_id,
             async (c) =>
-              (await c.query('SELECT payload,attempts FROM webhook_jobs WHERE id=$1', [job.id]))
+              (await c.query('SELECT payload,attempts,channel_id FROM webhook_jobs WHERE id=$1', [job.id]))
                 .rows[0],
           );
           const ev = row.payload as InboundEvent;
           const channel = await this.channels.lookup(ev.channelType, ev.externalChannelId);
-          if (!channel || channel.tenant_id !== job.tenant_id || channel.status !== 'active')
+          if (!channel || channel.tenant_id !== job.tenant_id || channel.id !== row.channel_id || channel.status !== 'active')
             throw new Error('Channel unavailable or disabled');
           if (ev.kind === 'message')
             await this.messaging.receive(channel, {

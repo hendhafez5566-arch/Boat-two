@@ -60,7 +60,7 @@ export class MetaConnectController {
       (c) => c.type === 'whatsapp',
     );
     return this.db.withTenant(r.user.tenantId, async (c) => {
-      const rows = (await c.query("SELECT id,credentials_enc FROM channels WHERE type='whatsapp'"))
+      const rows = (await c.query("SELECT id,credentials_enc FROM channels WHERE deleted_at IS NULL AND type='whatsapp'"))
         .rows;
       const businesses = new Map(
         rows.map((row) => [

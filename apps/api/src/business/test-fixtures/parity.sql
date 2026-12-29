@@ -2,7 +2,7 @@ CREATE ROLE app_user NOSUPERUSER NOBYPASSRLS;
 CREATE TABLE tenants(id uuid PRIMARY KEY,name text);
 CREATE TABLE users(id uuid PRIMARY KEY,full_name text);
 CREATE TABLE memberships(tenant_id uuid,user_id uuid);
-CREATE TABLE channels(id uuid PRIMARY KEY,tenant_id uuid,name text,type text DEFAULT 'web',status text DEFAULT 'active',credentials_enc text,settings jsonb DEFAULT '{}');
+CREATE TABLE channels(id uuid PRIMARY KEY,tenant_id uuid,name text,type text DEFAULT 'web',status text DEFAULT 'active',credentials_enc text,settings jsonb DEFAULT '{}',deleted_at timestamptz);
 CREATE TABLE contacts(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),tenant_id uuid,name text,email text,phone text,lifecycle text DEFAULT 'lead',tags text[] DEFAULT '{}',attributes jsonb DEFAULT '{}',owner_id uuid,archived_at timestamptz,merged_into_id uuid,created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now());
 CREATE TABLE contact_channels(tenant_id uuid,contact_id uuid,channel_id uuid,external_id text);
 CREATE TABLE contact_consents(tenant_id uuid,contact_id uuid,channel_id uuid,status text,evidence text,updated_at timestamptz DEFAULT now(),UNIQUE(tenant_id,contact_id,channel_id));

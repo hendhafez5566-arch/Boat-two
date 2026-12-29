@@ -128,7 +128,7 @@ export class SequencesService implements OnModuleInit, OnModuleDestroy {
   async create(tenantId: string, input: z.infer<typeof sequenceSchema>) {
     this.validate(input);
     return this.db.withTenant(tenantId, async (c) => {
-      const ch = (await c.query('SELECT type FROM channels WHERE id = $1', [input.channelId]))
+      const ch = (await c.query('SELECT type FROM channels WHERE id = $1 AND deleted_at IS NULL', [input.channelId]))
         .rows[0];
       if (!ch)
         throw new BadRequestException({

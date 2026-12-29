@@ -9,7 +9,7 @@ export async function subscriptionUsage(c: PoolClient, plan: TenantPlan) {
       date_trunc('month',now()) + interval '1 month' AS "cycleEnd",
       (SELECT count(*)::int FROM contacts) AS contacts,
       (SELECT count(*)::int FROM memberships) AS agents,
-      (SELECT count(*)::int FROM channels) AS channels,
+      (SELECT count(*)::int FROM channels WHERE deleted_at IS NULL) AS channels,
       (SELECT count(*)::int FROM flows) AS flows,
       (SELECT count(*)::int FROM flows WHERE NOT is_component) AS bots,
       (SELECT count(*)::int FROM messages WHERE direction='out' AND NOT is_internal

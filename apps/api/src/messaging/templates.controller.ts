@@ -58,7 +58,7 @@ export class TemplatesController {
   ) {}
   private async channel(r: AuthedRequest, id: string) {
     return this.db.withTenant(r.user.tenantId, async (c) => {
-      const row = (await c.query("SELECT * FROM channels WHERE id=$1 AND type='whatsapp'", [id]))
+      const row = (await c.query("SELECT * FROM channels WHERE id=$1 AND deleted_at IS NULL AND type='whatsapp'", [id]))
         .rows[0];
       if (!row) throw new NotFoundException('WhatsApp channel not found');
       return row;

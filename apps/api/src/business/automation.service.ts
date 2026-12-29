@@ -162,7 +162,7 @@ export class AutomationService {
                 `SELECT cv.id FROM conversations cv JOIN channels ch ON ch.id=cv.channel_id
                  JOIN contact_consents s ON s.contact_id=cv.contact_id AND s.channel_id=cv.channel_id
                  WHERE cv.contact_id=$1 AND cv.channel_id=$2 AND cv.status<>'closed'
-                   AND ch.type='whatsapp' AND ch.status='active' AND s.status='opted_in'
+                   AND ch.type='whatsapp' AND ch.deleted_at IS NULL AND ch.status='active' AND s.status='opted_in'
                  ORDER BY cv.created_at DESC,cv.id DESC LIMIT 1`,
                 [contactId,action.channelId],
               )).rows[0];
