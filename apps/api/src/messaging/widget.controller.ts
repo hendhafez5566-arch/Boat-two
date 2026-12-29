@@ -12,9 +12,10 @@ import {
   Query,
   Req,
   UnauthorizedException,
+  ServiceUnavailableException,
 } from '@nestjs/common';
 import type { Request } from 'express';
-import { createHmac, randomBytes, timingSafeEqual } from 'node:crypto';
+import { randomBytes } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { z } from 'zod';
@@ -24,6 +25,7 @@ import { env } from '../config/env';
 import { DatabaseService } from '../database/database.service';
 import { ChannelRow, ChannelsService, widgetSettingsSchema } from './channels.service';
 import { MessagingService } from './messaging.service';
+import { signWidgetToken, verifyWidgetToken, WIDGET_TOKEN_LIFETIME_SECONDS } from '../security/widget-token';
 
 const VISITOR_ID = /^[A-Za-z0-9_-]{8,64}$/;
 const sessionSchema = z.object({
@@ -38,8 +40,11 @@ const sendSchema = z
   })
   .refine((v) => v.text || v.reply, 'text or reply required');
 
-const token = (channelId: string, visitorId: string) =>
-  createHmac('sha256', env.JWT_SECRET).update(`widget:${channelId}:${visitorId}`).digest('hex');
+function widgetSecret(): string {
+  if (!env.WIDGET_TOKEN_SECRET)
+    throw new ServiceUnavailableException('Widget signing key is not configured');
+  return env.WIDGET_TOKEN_SECRET;
+}
 
 @Controller()
 export class WidgetAssetController {
@@ -70,15 +75,14 @@ export class WidgetController {
     const origin = req.headers.origin;
     if (allowed.length && origin && !allowed.includes(origin))
       throw new ForbiddenException('Origin not allowed');
+    widgetSecret();
     return ch;
   }
 
   private checkToken(ch: ChannelRow, visitorId: string, given?: string) {
     if (!VISITOR_ID.test(visitorId) || !given)
       throw new UnauthorizedException('Invalid visitor token');
-    const a = Buffer.from(token(ch.id, visitorId));
-    const b = Buffer.from(given);
-    if (a.length !== b.length || !timingSafeEqual(a, b))
+    if (!verifyWidgetToken(widgetSecret(), ch.id, visitorId, given, Math.floor(Date.now() / 1000)))
       throw new UnauthorizedException('Invalid visitor token');
   }
 
@@ -120,7 +124,7 @@ export class WidgetController {
     const ch = await this.channel(key, req);
     const input = parse(sessionSchema, body);
     const visitorId = input.visitorId ?? randomBytes(12).toString('hex');
-    return { visitorId, token: token(ch.id, visitorId) };
+    return { visitorId, token: signWidgetToken(widgetSecret(), ch.id, visitorId, Math.floor(Date.now() / 1000) + WIDGET_TOKEN_LIFETIME_SECONDS) };
   }
 
   @Public()
