@@ -58,7 +58,7 @@ export class TemplatesController {
   ) {}
   private async channel(r: AuthedRequest, id: string) {
     return this.db.withTenant(r.user.tenantId, async (c) => {
-      const row = (await c.query("SELECT * FROM channels WHERE id=$1 AND type='whatsapp'", [id]))
+      const row = (await c.query("SELECT * FROM channels WHERE id=$1 AND deleted_at IS NULL AND type='whatsapp'", [id]))
         .rows[0];
       if (!row) throw new NotFoundException('WhatsApp channel not found');
       return row;
@@ -364,6 +364,7 @@ export class TemplatesController {
     const header = row.components.find((c: { type: string }) => c.type === 'HEADER');
     const footer = row.components.find((c: { type: string }) => c.type === 'FOOTER')?.text;
     const buttons = row.components.find((c: { type: string }) => c.type === 'BUTTONS')?.buttons;
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars -- Exclude provider components from the portable draft.
     const { components: _components, ...draft } = portableDraft({
       name: row.name, language: row.language, category: row.category,
       body: row.body, examples: row.examples, header, footer, buttons,

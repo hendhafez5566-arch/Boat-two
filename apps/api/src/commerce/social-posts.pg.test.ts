@@ -55,7 +55,7 @@ test('social drafts preserve campaign metadata, migration is repeatable, and RLS
   };
   try {
     await pg.exec(`CREATE ROLE app_user NOSUPERUSER NOBYPASSRLS;
-      CREATE TABLE channels(id uuid PRIMARY KEY,tenant_id uuid,name text,type text,status text DEFAULT 'active',external_id text DEFAULT 'synthetic',credentials_enc text);
+      CREATE TABLE channels(id uuid PRIMARY KEY,tenant_id uuid,name text,type text,status text DEFAULT 'active',external_id text DEFAULT 'synthetic',credentials_enc text,deleted_at timestamptz);
       CREATE TABLE social_posts(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),tenant_id uuid,channel_id uuid,kind text,body text,media_urls jsonb,link_url text,status text DEFAULT 'draft',created_at timestamptz DEFAULT now(),updated_at timestamptz DEFAULT now(),scheduled_at timestamptz,lease_until timestamptz,error text,provider_id text);
       CREATE TABLE external_effects(tenant_id uuid,effect_key text,request_hash text,status text,result jsonb,error text,PRIMARY KEY(tenant_id,effect_key));
       ALTER TABLE external_effects ENABLE ROW LEVEL SECURITY; ALTER TABLE external_effects FORCE ROW LEVEL SECURITY;
@@ -227,7 +227,7 @@ test('social drafts preserve campaign metadata, migration is repeatable, and RLS
     assert.equal(socialSchema.safeParse({channelId:fb,kind:'cta',body:'test',linkUrl:'javascript:alert(1)'}).success,false);
     await assert.rejects(()=>service.queue(tenant,older.id,new Date(Date.now()+60000).toISOString()),/disabled/);
     // Provider is an in-process fake, never a real network call. Exercise the real worker and effect ledger.
-    const requests:{url:string;body:any}[]=[];let readiness=0;
+    const requests:{url:string;body:Record<string,unknown>|null}[]=[];let readiness=0;
     globalThis.fetch=async(url,options)=>{assert.match(String(url),/^https:\/\/graph.facebook.com\/v21\.0\//);const body=options?.body?JSON.parse(String(options.body)):null;requests.push({url:String(url),body});if(body?.message==='Ambiguous fixture')throw Error('Synthetic lost response');if(String(url).includes('fields=status_code'))return new Response(JSON.stringify({status_code:readiness++===0?'IN_PROGRESS':'FINISHED'}));return new Response(JSON.stringify({id:'fake-'+requests.length}));};
     env.EXTERNAL_DELIVERY_ENABLED='true';
     env.META_APP_ID = '4242';
@@ -428,7 +428,7 @@ test('social drafts preserve campaign metadata, migration is repeatable, and RLS
     const carousel=await service.save(tenant,{...input,name:'Worker carousel'});
     await service.queue(tenant,carousel.id,new Date().toISOString());await service.tick();
     assert.equal((await service.detail(tenant,carousel.id)).status,'published');
-    assert.ok(requests.some(r=>r.body?.attached_media?.length===2));
+    assert.ok(requests.some(r=>Array.isArray(r.body?.attached_media)&&r.body.attached_media.length===2));
     const reel=await service.save(tenant,socialSchema.parse({channelId:ig,kind:'video',body:'Synthetic reel',mediaUrls:['https://example.test/reel.mp4']}));
     await service.queue(tenant,reel.id,new Date().toISOString());await service.tick();
     assert.equal((await service.detail(tenant,reel.id)).status,'scheduled');

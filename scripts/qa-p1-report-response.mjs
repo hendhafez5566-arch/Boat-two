@@ -5,7 +5,7 @@ for(const key of ['DATABASE_URL','DATABASE_ADMIN_URL'])assert.ok(['localhost','1
 assert.equal(process.env.EXTERNAL_DELIVERY_ENABLED,'false');
 const require=createRequire(new URL('../apps/api/package.json',import.meta.url));const {Pool}=require('pg');
 const db=new Pool({connectionString:process.env.DATABASE_ADMIN_URL});
-const {fixtures,companies}=JSON.parse(readFileSync('/tmp/boat-p1-recovery.json','utf8'));
+const {companies}=JSON.parse(readFileSync('/tmp/boat-p1-recovery.json','utf8'));
 async function api(path,token,body){const r=await fetch('http://localhost:4000'+path,{method:body?'POST':'GET',headers:{'content-type':'application/json',authorization:'Bearer '+token},...(body?{body:JSON.stringify(body)}:{})});assert.ok(r.ok,path+' HTTP'+r.status);return r.json();}
 try{for(let company=0;company<2;company++){
  const token=companies[company].accessToken,cv=(await api('/conversations',token)).items[0];

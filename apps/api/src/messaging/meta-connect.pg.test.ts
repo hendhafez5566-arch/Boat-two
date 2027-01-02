@@ -31,7 +31,7 @@ test('Meta onboarding and token rotation preserve tenant and phone identity in P
     secondUser = '44444444-4444-4444-8444-444444444444';
   await pg.exec(`CREATE ROLE app_user; CREATE TABLE tenants(id uuid PRIMARY KEY); CREATE TABLE users(id uuid PRIMARY KEY);
     CREATE TABLE memberships(tenant_id uuid, user_id uuid, role text);
-    CREATE TABLE channels(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),tenant_id uuid NOT NULL,type text,name text,external_id text UNIQUE,credentials_enc text,settings jsonb NOT NULL DEFAULT '{}',status text DEFAULT 'active',created_at timestamptz DEFAULT now());
+    CREATE TABLE channels(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),tenant_id uuid NOT NULL,type text,name text,external_id text UNIQUE,credentials_enc text,settings jsonb NOT NULL DEFAULT '{}',status text DEFAULT 'active',created_at timestamptz DEFAULT now(),deleted_at timestamptz);
     INSERT INTO tenants VALUES('${tenant}'),('${other}'); INSERT INTO users VALUES('${user}'),('${secondUser}');
     INSERT INTO memberships VALUES('${tenant}','${user}','owner'),('${tenant}','${secondUser}','admin');
     GRANT SELECT,INSERT,UPDATE,DELETE ON tenants,users,memberships,channels TO app_user;`);

@@ -58,7 +58,8 @@ export class MessagingService {
     const type = messageTypeOf(msg.content);
 
     const result = await this.db.withTenant(channel.tenant_id, async (c) => {
-      await c.query('SELECT id FROM channels WHERE id=$1 FOR UPDATE', [channel.id]);
+      if (!(await c.query('SELECT id FROM channels WHERE id=$1 AND deleted_at IS NULL FOR UPDATE', [channel.id])).rowCount)
+        return { duplicate: true as const };
       if (restore && !(await c.query('SELECT 1 FROM held_inbound_messages WHERE id=$1', [restore.id])).rowCount)
         return { duplicate: true as const };
       if (msg.externalMessageId) {
@@ -273,7 +274,7 @@ export class MessagingService {
         `SELECT ch.id, ch.tenant_id, ch.type, h.id AS held_id, h.created_at AS held_created_at,
           h.contact_external_id, h.contact_name, h.external_message_id, h.content
           FROM held_inbound_messages h JOIN channels ch ON ch.id=h.channel_id AND ch.tenant_id=h.tenant_id
-          WHERE ch.status = 'active'
+          WHERE ch.deleted_at IS NULL AND ch.status = 'active'
           ORDER BY h.created_at,h.id LIMIT 50`,
       )).rows,
     );
@@ -365,7 +366,7 @@ export class MessagingService {
                         AND s.channel_id=cv.channel_id AND s.status='opted_in'
                     )) AS crm_consent_denied
            FROM conversations cv
-           JOIN channels ch ON ch.id = cv.channel_id
+           JOIN channels ch ON ch.id = cv.channel_id AND ch.deleted_at IS NULL
            JOIN contacts ct ON ct.id = cv.contact_id
            JOIN contact_channels cc ON cc.contact_id = cv.contact_id AND cc.channel_id = cv.channel_id
            WHERE cv.id = $1`,

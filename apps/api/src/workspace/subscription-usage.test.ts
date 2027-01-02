@@ -11,7 +11,7 @@ test('subscription meters match quota counters and keep attempts, tokens and cos
     await db.exec(`
       CREATE TABLE contacts(id integer);
       CREATE TABLE memberships(id integer);
-      CREATE TABLE channels(id integer);
+      CREATE TABLE channels(id integer,deleted_at timestamptz);
       CREATE TABLE flows(id integer,is_component boolean);
       INSERT INTO memberships VALUES(1),(2);
       INSERT INTO channels VALUES(1);

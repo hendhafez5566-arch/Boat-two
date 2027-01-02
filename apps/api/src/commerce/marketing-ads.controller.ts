@@ -90,7 +90,7 @@ export class MarketingAdsController {
       ]) {
         if (
           channel &&
-          !(await c.query('SELECT id FROM channels WHERE id=$1 AND type=$2', [channel, type]))
+          !(await c.query('SELECT id FROM channels WHERE id=$1 AND deleted_at IS NULL AND type=$2', [channel, type]))
             .rowCount
         )
           throw new BadRequestException('The selected channel is unavailable in this workspace');

@@ -58,7 +58,7 @@ export class WorkspaceController {
       const agents = (await c.query('SELECT count(*)::int AS n FROM memberships')).rows[0].n;
       const counts = (
         await c.query(`SELECT
-        (SELECT count(*)::int FROM channels) AS channels,
+        (SELECT count(*)::int FROM channels WHERE deleted_at IS NULL) AS channels,
         (SELECT count(*)::int FROM contacts) AS contacts,
         (SELECT count(*)::int FROM flows) AS flows,
         (SELECT count(*)::int FROM messages WHERE created_at>=date_trunc('month',now() AT TIME ZONE 'UTC') AT TIME ZONE 'UTC' AND direction='out' AND NOT is_internal) AS messages_per_month`)
@@ -145,7 +145,7 @@ export class WorkspaceController {
 
   @Get('workspace/overview')
   overview(@Req() req:AuthedRequest){return this.db.withTenant(req.user.tenantId,async c=>{
-    const channels=(await c.query('SELECT id,type,name,status,settings FROM channels ORDER BY created_at')).rows.map(row=>({...row,health:connectionHealth(row)}));
+    const channels=(await c.query('SELECT id,type,name,status,settings FROM channels WHERE deleted_at IS NULL ORDER BY created_at')).rows.map(row=>({...row,health:connectionHealth(row)}));
     const growth=(await c.query("SELECT day::date::text AS day,(SELECT count(*)::int FROM contacts WHERE created_at>=day AND created_at<day+interval '1 day') AS contacts,(SELECT count(*)::int FROM messages WHERE created_at>=day AND created_at<day+interval '1 day' AND direction='out' AND NOT is_internal) AS messages FROM generate_series((now() AT TIME ZONE 'UTC')::date-13,(now() AT TIME ZONE 'UTC')::date,interval '1 day') day")).rows;
     const delivery=(await c.query("SELECT status,count(*)::int AS count FROM messages WHERE direction='out' AND NOT is_internal AND created_at>=now()-interval '30 days' GROUP BY status")).rows;
     const drafts=(await c.query("SELECT id,name,status FROM flows ORDER BY updated_at DESC LIMIT 5")).rows;
@@ -208,7 +208,7 @@ export class WorkspaceController {
   @Post('workspace/onboarding/complete')
   completeOnboarding(@Req() req: AuthedRequest) {
     return this.db.withTenant(req.user.tenantId, async (c) => {
-      const channels = await c.query("SELECT 1 FROM channels WHERE status='active' LIMIT 1");
+      const channels = await c.query("SELECT 1 FROM channels WHERE deleted_at IS NULL AND status='active' LIMIT 1");
       if (!channels.rowCount) throw new BadRequestException('Connect at least one channel first');
       return (
         await c.query(

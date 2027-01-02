@@ -11,7 +11,7 @@ export async function validateCampaignContent(
   content: MessageContent,
 ) {
   validateOutbound(content);
-  const channel = (await c.query('SELECT type FROM channels WHERE id=$1', [channelId])).rows[0];
+  const channel = (await c.query('SELECT type FROM channels WHERE id=$1 AND deleted_at IS NULL', [channelId])).rows[0];
   if (!channel) throw new NotFoundException('Channel not found');
   if (content.media) {
     const u = new URL(content.media.url!);

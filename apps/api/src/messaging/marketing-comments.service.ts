@@ -89,7 +89,7 @@ export class MarketingCommentsService {
         (
           await c.query(
             `SELECT mc.provider_comment_id,mc.replied_at,ch.* FROM marketing_comments mc
-    JOIN channels ch ON ch.id=mc.channel_id WHERE mc.id=$1 AND ch.status='active'`,
+    JOIN channels ch ON ch.id=mc.channel_id WHERE mc.id=$1 AND ch.deleted_at IS NULL AND ch.status='active'`,
             [id],
           )
         ).rows[0],
@@ -137,7 +137,7 @@ export class MarketingCommentsService {
       return (
         await c.query(
           `SELECT mc.provider_comment_id,mc.private_reply_at,ch.* FROM marketing_comments mc
-         JOIN channels ch ON ch.id=mc.channel_id WHERE mc.id=$1 AND ch.status='active'`,
+         JOIN channels ch ON ch.id=mc.channel_id WHERE mc.id=$1 AND ch.deleted_at IS NULL AND ch.status='active'`,
           [id],
         )
       ).rows[0];
@@ -226,7 +226,7 @@ export class MarketingCommentsService {
       async (c) =>
         (
           await c.query<ChannelRow & { external_id: string }>(
-            "SELECT * FROM channels WHERE id=$1 AND status='active' AND type IN ('facebook','instagram')",
+            "SELECT * FROM channels WHERE id=$1 AND deleted_at IS NULL AND status='active' AND type IN ('facebook','instagram')",
             [channelId],
           )
         ).rows[0],
@@ -291,7 +291,7 @@ export class MarketingCommentsService {
       tenant,
       async (c) =>
         (
-          await c.query("SELECT * FROM channels WHERE id=$1 AND type IN ('facebook','instagram')", [
+          await c.query("SELECT * FROM channels WHERE id=$1 AND deleted_at IS NULL AND type IN ('facebook','instagram')", [
             input.channelId,
           ])
         ).rows[0],

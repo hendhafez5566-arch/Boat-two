@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-const schema = z.object({
+export const envSchema = z.object({
   GOOGLE_CLIENT_ID: z.string().optional(),
   GOOGLE_CLIENT_SECRET: z.string().optional(),
   EMAIL_RECEIPTS_ENABLED: z.enum(['true', 'false']).default('false'),
@@ -32,6 +32,7 @@ const schema = z.object({
   DATABASE_ADMIN_URL: z.string().url().optional(),
   REDIS_URL: z.string().url(),
   JWT_SECRET: z.string().min(32, 'JWT_SECRET must be at least 32 characters'),
+  WIDGET_TOKEN_SECRET: z.string().min(32).optional(),
   JWT_ACCESS_TTL_SECONDS: z.coerce.number().default(900),
   REFRESH_TTL_DAYS: z.coerce.number().default(30),
   TRIAL_DAYS: z.coerce.number().default(14),
@@ -62,16 +63,20 @@ const schema = z.object({
   STRIPE_SECRET_KEY: z.string().optional(),
   STRIPE_WEBHOOK_SECRET: z.string().optional(),
 }).superRefine((settings, ctx) => {
+  if (settings.NODE_ENV === 'production' && !settings.WIDGET_TOKEN_SECRET)
+    ctx.addIssue({ code: 'custom', path: ['WIDGET_TOKEN_SECRET'], message: 'Required in production' });
+  if (settings.WIDGET_TOKEN_SECRET === settings.JWT_SECRET)
+    ctx.addIssue({ code: 'custom', path: ['WIDGET_TOKEN_SECRET'], message: 'Must differ from JWT_SECRET' });
   if (settings.ATTACHMENT_STORAGE === 's3') {
     for (const key of ['S3_ENDPOINT', 'S3_BUCKET', 'S3_ACCESS_KEY_ID', 'S3_SECRET_ACCESS_KEY'] as const)
       if (!settings[key]) ctx.addIssue({code: 'custom', path: [key], message: 'Required for S3 attachment storage'});
   }
 });
 
-export type Env = z.infer<typeof schema>;
+export type Env = z.infer<typeof envSchema>;
 
 export function loadEnv(): Env {
-  const parsed = schema.safeParse(process.env);
+  const parsed = envSchema.safeParse(process.env);
   if (!parsed.success) {
     console.error('Invalid environment variables:', parsed.error.flatten().fieldErrors);
     process.exit(1);

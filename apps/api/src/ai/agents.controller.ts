@@ -293,7 +293,7 @@ export class AgentsController {
         throw new NotFoundException('Agent not found');
       const table = b.scope === 'channel' ? 'channels' : 'flows',
         column = b.scope === 'channel' ? 'channel_id' : 'flow_id';
-      if (!(await c.query(`SELECT 1 FROM ${table} WHERE id=$1`, [b.scopeId])).rowCount)
+      if (!(await c.query(`SELECT 1 FROM ${table} WHERE id=$1${b.scope === 'channel' ? ' AND deleted_at IS NULL' : ''}`, [b.scopeId])).rowCount)
         throw new NotFoundException('Scope not found');
       await c.query(`DELETE FROM ai_routes WHERE ${column}=$1`, [b.scopeId]);
       return (

@@ -73,6 +73,12 @@ The route status covers browser operations and visual checks at desktop and mobi
 | `/platform` | BLOCKED | NOT TESTED | NOT TESTED | NOT TESTED | BLOCKED | NOT TESTED | Authenticated test session and role evidence pending. |
 | `/qa/whatsapp-template-viewport` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Preview QA fixture. |
 | `/register` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Current four-way visual and functional coverage pending. |
+| `/dashboard/marketing` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Review navigation, permissions and first-load state. |
+| `/dashboard/marketing/ads` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Review OAuth, account selection, campaign list, draft creation, ad routing and status updates with authorized test assets. |
+| `/dashboard/marketing/analytics` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Review date filters, conversion attribution, currency separation, CSV and absent provider metrics. |
+| `/dashboard/marketing/comments` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Review inbox filters, public and private replies, rules, duplicate protection and handoff. |
+| `/dashboard/marketing/posts` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Review draft editor, per-account media and captions, scheduling, calendar and publishing results. |
+| `/qa/marketing-viewport` | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | NOT TESTED | Preview-only fixture for visual checks. See marketing acceptance for earlier viewport evidence. |
 
 ## Findings and dependencies
 

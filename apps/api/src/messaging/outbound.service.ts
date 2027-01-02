@@ -64,18 +64,18 @@ export class OutboundService implements OnModuleInit, OnModuleDestroy {
           }
           const message = (
             await c.query(
-              `SELECT m.*,ch.type AS channel_type,ch.status AS channel_status,ch.credentials_enc,cv.last_inbound_at,(SELECT im.external_id FROM messages im WHERE im.conversation_id=m.conversation_id AND im.direction='in' AND im.external_id IS NOT NULL ORDER BY im.created_at DESC LIMIT 1) AS last_inbound_message_id,cc.external_id AS recipient,cc.blocked_at,
+              `SELECT m.*,live_ch.type AS channel_type,live_ch.status AS channel_status,live_ch.credentials_enc,ch.deleted_at,cv.last_inbound_at,(SELECT im.external_id FROM messages im WHERE im.conversation_id=m.conversation_id AND im.direction='in' AND im.external_id IS NOT NULL ORDER BY im.created_at DESC LIMIT 1) AS last_inbound_message_id,cc.external_id AS recipient,cc.blocked_at,
                cv.crm_initiated AND cv.last_inbound_at IS NULL AND
                  (ct.archived_at IS NOT NULL OR ct.merged_into_id IS NOT NULL OR NOT EXISTS(
                    SELECT 1 FROM contact_consents s WHERE s.contact_id=cv.contact_id
                      AND s.channel_id=cv.channel_id AND s.status='opted_in'
                  )) AS crm_consent_denied
-               FROM messages m JOIN channels ch ON ch.id=m.channel_id JOIN conversations cv ON cv.id=m.conversation_id JOIN contacts ct ON ct.id=cv.contact_id JOIN contact_channels cc ON cc.channel_id=m.channel_id AND cc.contact_id=cv.contact_id WHERE m.id=$1`,
+               FROM messages m JOIN channels ch ON ch.id=m.channel_id LEFT JOIN channels live_ch ON live_ch.id=ch.id AND live_ch.deleted_at IS NULL JOIN conversations cv ON cv.id=m.conversation_id JOIN contacts ct ON ct.id=cv.contact_id LEFT JOIN contact_channels cc ON cc.channel_id=m.channel_id AND cc.contact_id=cv.contact_id WHERE m.id=$1`,
               [j.message_id],
             )
           ).rows[0];
-          if (message?.blocked_at || message?.crm_consent_denied) {
-            const reason = message.blocked_at ? 'RECIPIENT_BLOCKED' : 'CRM_CONSENT_WITHDRAWN';
+          if (message?.deleted_at || message?.blocked_at || message?.crm_consent_denied) {
+            const reason = message.deleted_at ? 'CHANNEL_ARCHIVED' : message.blocked_at ? 'RECIPIENT_BLOCKED' : 'CRM_CONSENT_WITHDRAWN';
             await c.query(
               "UPDATE outbound_jobs SET status='failed',error=$2,updated_at=now() WHERE id=$1",
               [j.id, reason],
@@ -149,11 +149,11 @@ export class OutboundService implements OnModuleInit, OnModuleDestroy {
             previewAgentDeliveryAllowed(message, !!marketing) ||
             previewWhatsAppConversationsAllowed(message, !!marketing);
           if (
-            !message ||
+            !message || !message.recipient ||
             message.channel_status !== 'active' ||
             (env.EXTERNAL_DELIVERY_ENABLED !== 'true' && !previewDeliveryAllowed)
           ) {
-            const reason = !message
+            const reason = !message || !message.recipient
               ? 'RECIPIENT_UNAVAILABLE'
               : message.channel_status !== 'active'
                 ? 'CHANNEL_INACTIVE'
@@ -298,7 +298,7 @@ export class OutboundService implements OnModuleInit, OnModuleDestroy {
               // An in-flight failure must never invalidate a newly rotated token.
               await c.query(
                 `UPDATE channels SET settings=jsonb_set(settings,'{metaAuthorization}',$2::jsonb)
-                 WHERE id=$1 AND credentials_enc IS NOT DISTINCT FROM $3`,
+                 WHERE id=$1 AND deleted_at IS NULL AND credentials_enc IS NOT DISTINCT FROM $3`,
                 [row.channel_id, JSON.stringify({ status: 'invalid_token', reason: 'invalid',
                   checkedAt: new Date().toISOString(), expiresAt: null }), row.credentials_enc],
               );

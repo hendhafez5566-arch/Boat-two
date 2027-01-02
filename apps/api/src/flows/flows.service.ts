@@ -280,7 +280,7 @@ export class FlowsService {
       const channelIds = [...new Set(input.channelIds ?? [])];
       if (channelIds.length) {
         const channels = await c.query(
-          'SELECT count(*)::int AS n FROM channels WHERE id = ANY($1::uuid[])',
+          'SELECT count(*)::int AS n FROM channels WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL',
           [channelIds],
         );
         if (channels.rows[0].n !== channelIds.length)
@@ -324,7 +324,7 @@ export class FlowsService {
       if (input.channelIds?.length) {
         const uniqueIds = [...new Set(input.channelIds)];
         const existing = await c.query<{ id: string }>(
-          'SELECT id FROM channels WHERE id = ANY($1::uuid[])',
+          'SELECT id FROM channels WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL',
           [uniqueIds],
         );
         const known = new Set(existing.rows.map((row) => row.id));
@@ -454,7 +454,7 @@ export class FlowsService {
       // Never silently drop missing IDs: an empty selection means ALL channels.
       if (f.channel_ids?.length) {
         const available = await c.query<{ id: string }>(
-          'SELECT id FROM channels WHERE id = ANY($1::uuid[])',
+          'SELECT id FROM channels WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL',
           [f.channel_ids],
         );
         const known = new Set(available.rows.map((row) => row.id));
@@ -525,7 +525,7 @@ export class FlowsService {
              COALESCE(settings,'{}'::jsonb),
              '{activeBotFlowId}', to_jsonb($1::text), true
            )
-         WHERE cardinality($2::uuid[])=0 OR id=ANY($2::uuid[])
+         WHERE deleted_at IS NULL AND (cardinality($2::uuid[])=0 OR id=ANY($2::uuid[]))
          RETURNING id`,
             [id, f.channel_ids ?? []],
           );
@@ -552,7 +552,7 @@ export class FlowsService {
       // Never leave a channel pointing to a bot that has just been unpublished.
       await c.query(
         `UPDATE channels SET settings=settings-'activeBotFlowId'
-         WHERE settings->>'activeBotFlowId'=$1`,
+         WHERE deleted_at IS NULL AND settings->>'activeBotFlowId'=$1`,
         [id],
       );
       return { published: false, updated_at: r.rows[0].updated_at };
@@ -565,7 +565,7 @@ export class FlowsService {
       if (!r.rowCount) throw new NotFoundException('Flow not found');
       await c.query(
         `UPDATE channels SET settings=settings-'activeBotFlowId'
-         WHERE settings->>'activeBotFlowId'=$1`,
+         WHERE deleted_at IS NULL AND settings->>'activeBotFlowId'=$1`,
         [id],
       );
       return { removed: true };
@@ -731,7 +731,7 @@ export class FlowsService {
           const names = bindings.includes('company.name') || bindings.includes('channel.name')
             ? await this.db.withTenant(tenantId, async (c) => (await c.query<{ company_name: string; channel_name: string | null }>(
               `SELECT co.name AS company_name,ch.name AS channel_name FROM tenants co
-               LEFT JOIN channels ch ON ch.tenant_id=co.id AND ch.id=$2 WHERE co.id=$1`,
+               LEFT JOIN channels ch ON ch.tenant_id=co.id AND ch.id=$2 AND ch.deleted_at IS NULL WHERE co.id=$1`,
               [tenantId, channels.length === 1 ? channels[0] : null],
             )).rows[0])
             : undefined;

@@ -1,4 +1,4 @@
-import { getSession } from './api';
+import { decodeSessionIdentity, getSession } from './api';
 export type FlowRecovery = {
   version: 1;
   content: string;
@@ -8,11 +8,10 @@ export type FlowRecovery = {
 };
 const MAX_BYTES = 3_000_000;
 function key(id: string) {
-  const token = getSession()?.accessToken;
-  if (!token) return null;
-  const claims = JSON.parse(atob(token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')));
-  return typeof claims.sub === 'string' && typeof claims.tid === 'string'
-    ? `boat:flow-recovery:v1:${claims.tid}:${claims.sub}:${id}`
+  const session = getSession();
+  const identity = session?.identity ?? (session?.accessToken ? decodeSessionIdentity(session.accessToken) : undefined);
+  return typeof identity?.sub === 'string' && typeof identity.tid === 'string'
+    ? `boat:flow-recovery:v1:${identity.tid}:${identity.sub}:${id}`
     : null;
 }
 export function validRecovery(value: unknown): value is FlowRecovery {

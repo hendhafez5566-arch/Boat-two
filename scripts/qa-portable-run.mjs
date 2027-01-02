@@ -9,7 +9,7 @@ const s3=process.env.BOAT_STORAGE_CASE==='s3',args=['compose','--env-file','depl
 const env=Object.fromEntries(readFileSync('deploy/portable/.env','utf8').trim().split('\n').map(l=>l.split('=')));
 const compose=(...a)=>execFileSync('docker',[...args,...a],{maxBuffer:32*1024*1024,encoding:'utf8'});
 const node=(...a)=>execFileSync('node',a,{env:process.env,stdio:'inherit'});
-async function ready(){for(let i=0;i<180;i++){try{const r=await fetch('http://localhost:4000/health');if(r.ok)return;}catch{}await new Promise(r=>setTimeout(r,500));}throw Error('Portable API did not recover');}
+async function ready(){for(let i=0;i<180;i++){try{const r=await fetch('http://localhost:4000/health');if(r.ok)return;}catch{/* Retry the readiness probe until the timeout. */}await new Promise(r=>setTimeout(r,500));}throw Error('Portable API did not recover');}
 await ready();
 if(s3){
  const js="const {S3Client,CreateBucketCommand}=require('@aws-sdk/client-s3');const c=new S3Client({endpoint:process.env.S3_ENDPOINT,region:process.env.S3_REGION,forcePathStyle:true,credentials:{accessKeyId:process.env.S3_ACCESS_KEY_ID,secretAccessKey:process.env.S3_SECRET_ACCESS_KEY}});(async()=>{for(let i=0;i<60;i++){try{await c.send(new CreateBucketCommand({Bucket:process.env.S3_BUCKET}));return;}catch(e){if(e.name==='BucketAlreadyOwnedByYou')return;if(i===59)throw e;await new Promise(r=>setTimeout(r,500));}}})().catch(()=>process.exit(1));";

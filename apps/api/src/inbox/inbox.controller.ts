@@ -331,7 +331,11 @@ export class InboxController {
   @Get('crm/contacts/:id/conversation-options')
   @Roles('owner', 'admin')
   async conversationOptions(@Req() req: AuthedRequest, @Param('id', ParseUUIDPipe) id: string) {
-    return (await this.crmConversationOptions(req.user.tenantId, id)).map(({ recipient, ...option }) => option);
+    return (await this.crmConversationOptions(req.user.tenantId, id)).map((option) => {
+      const copy = { ...option };
+      delete copy.recipient;
+      return copy;
+    });
   }
 
   private crmConversationOptions(tenantId: string, id: string) {
@@ -344,7 +348,7 @@ export class InboxController {
          LEFT JOIN contact_channels cc ON cc.contact_id=ct.id AND cc.channel_id=ch.id
          JOIN whatsapp_templates t ON t.channel_id=ch.id
          WHERE ct.id=$1 AND ct.archived_at IS NULL AND ct.merged_into_id IS NULL
-           AND ch.type='whatsapp' AND ch.status='active' AND cc.blocked_at IS NULL
+           AND ch.type='whatsapp' AND ch.deleted_at IS NULL AND ch.status='active' AND cc.blocked_at IS NULL
            AND (cc.external_id IS NOT NULL OR (
              ct.phone ~ '^[+][1-9][0-9]{7,14}$' AND NOT EXISTS(
                SELECT 1 FROM contacts duplicate
@@ -456,7 +460,7 @@ export class InboxController {
       }
       const product = (await c.query(
         `SELECT p.image_url FROM catalog_products p JOIN conversations cv ON cv.tenant_id=p.tenant_id
-         JOIN channels ch ON ch.id=cv.channel_id WHERE p.id=$1 AND cv.id=$2 AND ch.type='whatsapp'`,
+         JOIN channels ch ON ch.id=cv.channel_id WHERE p.id=$1 AND cv.id=$2 AND ch.deleted_at IS NULL AND ch.type='whatsapp'`,
         [selection.productId, id],
       )).rows[0];
       if (!product) throw new BadRequestException('Select an internal product and a WhatsApp conversation');
@@ -502,7 +506,7 @@ export class InboxController {
        LEFT JOIN channel_delivery_policy dp ON dp.channel_id=ch.id
        JOIN contacts ct ON ct.id=cv.contact_id
        JOIN contact_channels cc ON cc.contact_id=cv.contact_id AND cc.channel_id=ch.id
-       WHERE cv.id=$1 AND ch.type='whatsapp' AND ch.status='active'
+       WHERE cv.id=$1 AND ch.type='whatsapp' AND ch.deleted_at IS NULL AND ch.status='active'
          AND ct.archived_at IS NULL AND ct.merged_into_id IS NULL AND cc.blocked_at IS NULL`,
       [id],
     )).rows[0];
@@ -520,7 +524,7 @@ export class InboxController {
           (SELECT part->>'text' FROM jsonb_array_elements(t.components) part WHERE part->>'type'='FOOTER') AS footer
           FROM conversations cv JOIN channels ch ON ch.id=cv.channel_id
           JOIN whatsapp_templates t ON t.channel_id=ch.id
-          WHERE cv.id=$1 AND ch.type='whatsapp' AND ch.status='active'
+          WHERE cv.id=$1 AND ch.type='whatsapp' AND ch.deleted_at IS NULL AND ch.status='active'
             AND t.status='APPROVED' AND t.supported AND t.tenant_id=cv.tenant_id
           ORDER BY t.name,t.language`,
         [id],

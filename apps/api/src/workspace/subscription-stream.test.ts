@@ -15,7 +15,7 @@ test('full contact quota retains a single inbound copy and only signals the owni
     await pg.exec(`
       CREATE ROLE app_user;
       CREATE TABLE tenants(id uuid PRIMARY KEY);
-      CREATE TABLE channels(id uuid PRIMARY KEY, tenant_id uuid, type text, status text DEFAULT 'active');
+      CREATE TABLE channels(id uuid PRIMARY KEY, tenant_id uuid, type text, status text DEFAULT 'active',deleted_at timestamptz);
       CREATE TABLE contacts(tenant_id uuid, id uuid DEFAULT gen_random_uuid(), name text, phone text);
       CREATE TABLE messages(channel_id uuid, external_id text, tenant_id uuid, conversation_id uuid,
         direction text,sender_type text,type text,content jsonb,status text,created_at timestamptz,
