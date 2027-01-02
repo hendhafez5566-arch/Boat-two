@@ -2,7 +2,7 @@
 -- Original file: apps/api/src/database/migrations/012_ai_reservation_audit.sql
 -- Original number: 012
 -- Source commit: 3aea9dc7 (main)
--- Ported number: 145. Body below is byte-identical to the original.
+-- Ported number: 905. Body below is byte-identical to the original.
 
 CREATE TABLE ai_reservation_audit (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

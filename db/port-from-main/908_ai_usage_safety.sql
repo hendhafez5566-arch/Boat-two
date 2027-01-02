@@ -2,7 +2,7 @@
 -- Original file: apps/api/src/database/migrations/015_ai_usage_safety.sql
 -- Original number: 015
 -- Source commit: 3aea9dc7 (main)
--- Ported number: 148. Body below is byte-identical to the original.
+-- Ported number: 908. Body below is byte-identical to the original.
 
 REVOKE EXECUTE ON FUNCTION public.ai_usage_admin_page(date, uuid) FROM app_user;
 ALTER FUNCTION public.ai_usage_admin_page(date, uuid) SECURITY INVOKER;

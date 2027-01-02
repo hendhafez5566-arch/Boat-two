@@ -2,7 +2,7 @@
 -- Original file: apps/api/src/database/migrations/010_ai_reply_reservations.sql
 -- Original number: 010
 -- Source commit: 3aea9dc7 (main)
--- Ported number: 143. Body below is byte-identical to the original.
+-- Ported number: 903. Body below is byte-identical to the original.
 
 CREATE TABLE ai_reply_reservations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

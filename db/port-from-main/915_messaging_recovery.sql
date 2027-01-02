@@ -2,7 +2,7 @@
 -- Original file: apps/api/src/database/migrations/022_messaging_recovery.sql
 -- Original number: 022
 -- Source commit: 3aea9dc7 (main)
--- Ported number: 155. Body below is byte-identical to the original.
+-- Ported number: 915. Body below is byte-identical to the original.
 
 
 ALTER TABLE public.messages ADD COLUMN dispatch_exhausted boolean NOT NULL DEFAULT false;

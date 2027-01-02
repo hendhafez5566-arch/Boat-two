@@ -12,7 +12,7 @@ const migrations = 'apps/api/src/database/migrations';
 const runner = 'apps/api/src/database/migrate.ts';
 const portDirectory = join(root, 'db/port-from-main');
 const reportPath = join(root, 'docs/port/migration-replay-report.md');
-const designCommit = 'ae987ec62e40c6931f8f70f9eb7e3521432f674f';
+const designCommit = git('rev-parse', 'HEAD').toString().trim();
 const sourceCommit = '3aea9dc753fcabf03d407b149e24fb006a52fa34';
 const require = createRequire(join(api, 'package.json'));
 const { Client } = require('pg');
@@ -22,18 +22,27 @@ function git(...args) {
 }
 
 async function guards() {
-  git('diff', '--quiet', designCommit, '--', runner, migrations);
+  const eventBase = process.env.REPLAY_BASE_REF;
+  const baseRef = eventBase ? 'refs/remotes/origin/' + eventBase : 'origin/qa/commercial-upgrade-20261214';
+  const base = git('merge-base', baseRef, 'HEAD').toString().trim();
+  try {
+    git('diff', '--quiet', base, '--', runner);
+    // Additions are native to this run. Existing files must stay intact.
+    git('diff', '--quiet', '--no-renames', '--diff-filter=a', base, '--', migrations);
+  } catch {
+    throw new Error('The migration runner or an existing native migration differs from the merge base');
+  }
   const baseline = (await readdir(join(root, migrations), { withFileTypes: true }))
     .filter((entry) => entry.name.endsWith('.sql'));
-  if (baseline.some((entry) => !entry.isFile() || Number(entry.name.match(/^\d+/)?.[0]) >= 140)) {
+  if (baseline.some((entry) => !entry.isFile() || Number(entry.name.match(/^\d+/)?.[0]) >= 900)) {
     throw new Error('An active migration is not a regular file or has a port number');
   }
   const files = (await readdir(portDirectory, { withFileTypes: true })).sort((a, b) =>
     a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
   );
-  if (files.length !== 24 || files.some((entry) => !entry.isFile() || !/^\d{3}a?_[a-z0-9_]+\.sql$/.test(entry.name) ||
-    Number(entry.name.slice(0, 3)) < 140)) {
-    throw new Error('Port directory must contain exactly 24 regular, numbered SQL files');
+  if (files.length !== 22 || files.some((entry) => !entry.isFile() || !/^\d{3}a?_[a-z0-9_]+\.sql$/.test(entry.name) ||
+    Number(entry.name.slice(0, 3)) < 900)) {
+    throw new Error('Port directory must contain exactly 22 regular, numbered SQL files');
   }
 
   const portable = [];
@@ -47,8 +56,9 @@ async function guards() {
     if (heading !== '-- Ported from main. Not applied anywhere yet.' || blank !== '' || !originalName ||
       number !== '-- Original number: ' + originalNumber || source !== '-- Source commit: 3aea9dc7 (main)' ||
       port !== '-- Ported number: ' + portNumber + '. Body below is byte-identical to the original.' ||
-      Number(originalNumber.slice(0, 3)) < 7 || Number(originalNumber.slice(0, 3)) > 29 ||
-      name !== String(Number(originalNumber.slice(0, 3)) + 133) + originalName.slice(3) ||
+      Number(originalNumber.slice(0, 3)) < 8 || Number(originalNumber.slice(0, 3)) > 29 ||
+      originalNumber === '009' ||
+      name !== String(Number(originalNumber.slice(0, 3)) + 893) + originalName.slice(3) ||
       originals.has(originalName)) {
       throw new Error('Incorrect provenance header: ' + name);
     }

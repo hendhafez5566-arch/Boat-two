@@ -2,7 +2,7 @@
 -- Original file: apps/api/src/database/migrations/017a_reconcile_durable_messaging.sql
 -- Original number: 017a
 -- Source commit: 3aea9dc7 (main)
--- Ported number: 150a. Body below is byte-identical to the original.
+-- Ported number: 910a. Body below is byte-identical to the original.
 
 -- Reconcile databases that already applied the original 017 before running 018–020.
 ALTER TABLE public.messages

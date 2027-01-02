@@ -2,7 +2,7 @@
 -- Original file: apps/api/src/database/migrations/008_login_attempts.sql
 -- Original number: 008
 -- Source commit: 3aea9dc7 (main)
--- Ported number: 141. Body below is byte-identical to the original.
+-- Ported number: 901. Body below is byte-identical to the original.
 
 CREATE TABLE login_attempts (
   email_hash text PRIMARY KEY,

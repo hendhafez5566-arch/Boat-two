@@ -2,7 +2,7 @@
 -- Original file: apps/api/src/database/migrations/028_ops_aggregate_access.sql
 -- Original number: 028
 -- Source commit: 3aea9dc7 (main)
--- Ported number: 161. Body below is byte-identical to the original.
+-- Ported number: 921. Body below is byte-identical to the original.
 
 CREATE FUNCTION public.ops_launch_counts()
 RETURNS TABLE(channels bigint, contacts bigint, conversations bigint, messages bigint)

@@ -2,7 +2,7 @@
 -- Original file: apps/api/src/database/migrations/014_ai_usage_admin.sql
 -- Original number: 014
 -- Source commit: 3aea9dc7 (main)
--- Ported number: 147. Body below is byte-identical to the original.
+-- Ported number: 907. Body below is byte-identical to the original.
 
 CREATE TABLE ai_usage_correction_audit (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),

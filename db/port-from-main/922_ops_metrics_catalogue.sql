@@ -2,7 +2,7 @@
 -- Original file: apps/api/src/database/migrations/029_ops_metrics_catalogue.sql
 -- Original number: 029
 -- Source commit: 3aea9dc7 (main)
--- Ported number: 162. Body below is byte-identical to the original.
+-- Ported number: 922. Body below is byte-identical to the original.
 
 ALTER TABLE public.webhook_inbox ADD COLUMN accepted_at timestamptz;
 ALTER TABLE public.webhook_inbox ALTER COLUMN accepted_at SET DEFAULT now();

@@ -2,7 +2,7 @@
 -- Original file: apps/api/src/database/migrations/013_ai_token_budget.sql
 -- Original number: 013
 -- Source commit: 3aea9dc7 (main)
--- Ported number: 146. Body below is byte-identical to the original.
+-- Ported number: 906. Body below is byte-identical to the original.
 
 ALTER TABLE ai_reply_reservations ADD COLUMN reserved_tokens bigint NOT NULL DEFAULT 0 CHECK (reserved_tokens >= 0);
 
