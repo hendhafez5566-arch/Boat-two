@@ -50,7 +50,7 @@ export class WhatsAppFlowsService {
     const row = await this.db.withTenant(
       tenant,
       async (c) =>
-        (await c.query("SELECT * FROM channels WHERE id=$1 AND type='whatsapp'", [channel]))
+        (await c.query("SELECT * FROM channels WHERE id=$1 AND deleted_at IS NULL AND type='whatsapp'", [channel]))
           .rows[0],
     );
     if (!row) throw new NotFoundException('WhatsApp account not found');

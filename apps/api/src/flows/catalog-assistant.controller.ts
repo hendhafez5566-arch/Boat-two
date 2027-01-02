@@ -36,7 +36,7 @@ export class CatalogAssistantController {
         [tenant, setup.productIds ?? null],
       )).rows;
       const channel = (await c.query(
-        'SELECT id,type,status FROM channels WHERE tenant_id=$1 AND id=$2 FOR SHARE',
+        'SELECT id,type,status FROM channels WHERE tenant_id=$1 AND id=$2 AND deleted_at IS NULL FOR SHARE',
         [tenant, setup.channelId],
       )).rows[0];
       const blockers: string[] = [];

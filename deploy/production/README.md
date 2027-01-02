@@ -8,7 +8,7 @@ Proposed independent production: Web/API, pgvector/PostgreSQL and Redis in a sep
 - Obtain Railway quote for region, RAM/CPU/storage, backups, log retention and traffic. Also identify provider/AI/payment costs and merchant-country eligibility. No guessed monthly total.
 - Choose launch channel subset based on actual official-provider acceptance. Do not advertise unaccepted channels.
 - Separate DATABASE_URL (NOSUPERUSER/NOBYPASSRLS app_user) from DATABASE_ADMIN_URL (deployment-only migration role). Never reuse Preview data or JWT/encryption secrets.
-- Prepare independent HTTPS APP_URL/PUBLIC_API_URL/INTERNAL_API_URL; JWT_SECRET random >=32 chars and ENCRYPTION_KEY random 32 bytes. Set delivery/AI/billing flags false until corresponding sandbox acceptance and launch approval. Secrets belong in the platform secret store, never source.
+- Prepare independent HTTPS APP_URL/PUBLIC_API_URL/INTERNAL_API_URL; JWT_SECRET and WIDGET_TOKEN_SECRET independently random >=32 chars (must differ), and ENCRYPTION_KEY random 32 bytes. Set delivery/AI/billing flags false until corresponding sandbox acceptance and launch approval. Secrets belong in the platform secret store, never source.
 - Persistent attachment storage is mandatory: current UPLOAD_DIR is filesystem based. Production must have an approved persistent/shared attachment strategy before enabling uploads or multiple replicas. CI database dump does not back up attachments.
 
 ## Backup, restore and recovery gates

@@ -4,6 +4,7 @@ x-api-env: &api-env
   DATABASE_URL: postgres://app_user:${APP_DATABASE_PASSWORD:?Generate portable .env}@postgres:5432/boat
   REDIS_URL: redis://redis:6379
   JWT_SECRET: ${JWT_SECRET:?Generate portable .env}
+  WIDGET_TOKEN_SECRET: ${WIDGET_TOKEN_SECRET:?Generate independent widget signing secret}
   ENCRYPTION_KEY: ${ENCRYPTION_KEY:?Generate portable .env}
   APP_URL: ${BOAT_APP_URL:-http://localhost:3000}
   PUBLIC_API_URL: ${BOAT_PUBLIC_API_URL:-http://localhost:4000}

@@ -16,7 +16,7 @@ test('publish/unpublish revisions allow subsequent saves and reject stale editor
     WHATSAPP_PREVIEW_BOT_CONVERSATION_ID: conversation,
   });
   try {
-    await pg.exec(`CREATE TABLE channels(id uuid PRIMARY KEY, settings jsonb DEFAULT '{}'); CREATE TABLE flows (
+    await pg.exec(`CREATE TABLE channels(id uuid PRIMARY KEY, settings jsonb DEFAULT '{}',deleted_at timestamptz); CREATE TABLE flows (
       id text primary key, name text, description text, status text, priority int,
       triggers jsonb, channel_ids uuid[], published_version_id text, created_at timestamptz,
       updated_at timestamptz, folder_name text, draft_graph jsonb, is_component boolean DEFAULT false

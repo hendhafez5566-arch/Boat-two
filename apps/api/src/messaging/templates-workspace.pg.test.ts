@@ -25,7 +25,7 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
   const owner = { user: { tenantId: a, role: 'owner' } } as AuthedRequest;
   const other = { user: { tenantId: b, role: 'admin' } } as AuthedRequest;
   await pg.exec(`CREATE ROLE app_user; CREATE TABLE tenants(id uuid PRIMARY KEY);
-    CREATE TABLE channels(id uuid PRIMARY KEY, tenant_id uuid NOT NULL, type text, status text, name text, settings jsonb, credentials_enc text);
+    CREATE TABLE channels(id uuid PRIMARY KEY, tenant_id uuid NOT NULL, type text, status text, name text, settings jsonb, credentials_enc text,deleted_at timestamptz);
     INSERT INTO tenants VALUES ('${a}'), ('${b}');
     INSERT INTO channels VALUES ('${channel}','${a}','whatsapp','active','Test', '{}','encrypted'),
       ('${foreign}','${b}','whatsapp','disabled','Other', '{}','encrypted');

@@ -25,7 +25,7 @@ export class DeliveryPolicyController {
       async (c) =>
         (
           await c.query(
-            'SELECT ch.id,ch.name,ch.type,COALESCE(p.interval_ms,1000) AS interval_ms,COALESCE(p.marketing_enabled,false) AS marketing_enabled,p.next_send_at,p.account_id FROM channels ch LEFT JOIN channel_delivery_policy p ON p.channel_id=ch.id ORDER BY ch.name',
+            'SELECT ch.id,ch.name,ch.type,COALESCE(p.interval_ms,1000) AS interval_ms,COALESCE(p.marketing_enabled,false) AS marketing_enabled,p.next_send_at,p.account_id FROM channels ch LEFT JOIN channel_delivery_policy p ON p.channel_id=ch.id WHERE ch.deleted_at IS NULL ORDER BY ch.name',
           )
         ).rows,
     );
@@ -97,7 +97,7 @@ export class DeliveryPolicyController {
     );
     return this.db.withTenant(r.user.tenantId, async (c) => {
       await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,7))', [id]);
-      const channel = (await c.query('SELECT type FROM channels WHERE id=$1', [id])).rows[0];
+      const channel = (await c.query('SELECT type FROM channels WHERE id=$1 AND deleted_at IS NULL', [id])).rows[0];
       if (!channel) throw new NotFoundException();
       if (channel.type !== 'web' && b.marketingEnabled && b.intervalMs < 1000)
         throw new BadRequestException(

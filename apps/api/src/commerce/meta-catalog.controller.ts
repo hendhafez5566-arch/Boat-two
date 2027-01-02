@@ -36,7 +36,7 @@ export class MetaCatalogController {
 
   private async channel(tenant: string, id: string) {
     const row = await this.db.withTenant(tenant, async c => (await c.query(
-      "SELECT * FROM channels WHERE id=$1 AND type='whatsapp'", [id],
+      "SELECT * FROM channels WHERE id=$1 AND deleted_at IS NULL AND type='whatsapp'", [id],
     )).rows[0]);
     if (!row) throw new NotFoundException('WhatsApp channel unavailable');
     return row;
@@ -125,7 +125,7 @@ export class MetaCatalogController {
     }
     await this.db.withTenant(tenant, async c => {
       const current = await c.query(
-        "SELECT 1 FROM channels WHERE id=$1 AND settings->'metaCatalog'->>'id'=$2 FOR UPDATE", [id, selected],
+        "SELECT 1 FROM channels WHERE id=$1 AND deleted_at IS NULL AND settings->'metaCatalog'->>'id'=$2 FOR UPDATE", [id, selected],
       );
       if (!current.rowCount) throw new BadRequestException('The catalog link changed during publication');
       const updated = await c.query(
@@ -163,7 +163,7 @@ export class MetaCatalogController {
     }
     return this.db.withTenant(tenant, async c => {
       const current = await c.query(
-        "SELECT 1 FROM channels WHERE id=$1 AND settings->'metaCatalog'->>'id'=$2 FOR UPDATE", [id, selected],
+        "SELECT 1 FROM channels WHERE id=$1 AND deleted_at IS NULL AND settings->'metaCatalog'->>'id'=$2 FOR UPDATE", [id, selected],
       );
       if (!current.rowCount) throw new BadRequestException('The catalog link changed during import');
       let synced = 0;

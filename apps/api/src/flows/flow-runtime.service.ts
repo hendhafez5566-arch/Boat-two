@@ -101,7 +101,7 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
       async (c) =>
         (
           await c.query(
-            "SELECT cv.*,ch.type AS channel_type FROM conversations cv JOIN channels ch ON ch.id=cv.channel_id WHERE cv.contact_id=$1 AND cv.status<>'closed' AND cv.handled_by='bot'",
+            "SELECT cv.*,ch.type AS channel_type FROM conversations cv JOIN channels ch ON ch.id=cv.channel_id WHERE cv.contact_id=$1 AND ch.deleted_at IS NULL AND cv.status<>'closed' AND cv.handled_by='bot'",
             [e.payload.contactId],
           )
         ).rows,
@@ -125,7 +125,7 @@ export class FlowRuntimeService implements OnModuleInit, OnModuleDestroy {
       `SELECT cv.handled_by, cv.status, cv.channel_id, cv.contact_id, ch.type AS channel_type,
               ch.settings AS channel_settings, ct.name, ct.phone, ct.email, ct.attributes, ct.tags,EXISTS(SELECT 1 FROM contact_channels cc WHERE cc.contact_id=cv.contact_id AND cc.channel_id=cv.channel_id AND cc.blocked_at IS NOT NULL) AS blocked
        FROM conversations cv
-       JOIN channels ch ON ch.id = cv.channel_id
+       JOIN channels ch ON ch.id = cv.channel_id AND ch.deleted_at IS NULL
        JOIN contacts ct ON ct.id = cv.contact_id
        WHERE cv.id = $1`,
       [conversationId],

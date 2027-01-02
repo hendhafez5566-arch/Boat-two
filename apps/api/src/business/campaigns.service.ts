@@ -21,7 +21,7 @@ export class CampaignsService {
   async audience(tenant: string, channelId: string, filters: Filters,frequencyHours=24) {
     const w = contactWhere(filters);
     return this.db.withTenant(tenant, async (c) => {
-      const channel = (await c.query('SELECT ch.type,p.marketing_enabled FROM channels ch LEFT JOIN channel_delivery_policy p ON p.channel_id=ch.id WHERE ch.id=$1', [channelId])).rows[0];
+      const channel = (await c.query('SELECT ch.type,p.marketing_enabled FROM channels ch LEFT JOIN channel_delivery_policy p ON p.channel_id=ch.id WHERE ch.id=$1 AND ch.deleted_at IS NULL', [channelId])).rows[0];
       if (!channel) throw new NotFoundException('Channel not found');
       const counts = (await c.query(
         `WITH classified AS (
@@ -158,7 +158,7 @@ export class CampaignsService {
       ).rows[0];
       const channelPolicy = (
         await c.query(
-          'SELECT p.*,ch.type FROM channel_delivery_policy p JOIN channels ch ON ch.id=p.channel_id WHERE p.channel_id=$1',
+          'SELECT p.*,ch.type FROM channel_delivery_policy p JOIN channels ch ON ch.id=p.channel_id WHERE p.channel_id=$1 AND ch.deleted_at IS NULL',
           [r.channel_id],
         )
       ).rows[0];
