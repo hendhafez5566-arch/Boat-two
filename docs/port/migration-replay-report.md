@@ -1,56 +1,46 @@
 # Migration replay report
 
-- Design branch commit: ae987ec62e40c6931f8f70f9eb7e3521432f674f
+- Design branch commit: 65ee645c0b754967a692aaf3aad929824f1eac22
 - Source main commit: 3aea9dc753fcabf03d407b149e24fb006a52fa34
-- Scratch database: boat_migration_replay_ae987ec_2729_1798525528287
+- Scratch database: boat_migration_replay_65ee645_3206_1798903010303
 - PostgreSQL: 16.16 (Debian 16.16-1.pgdg13+1)
 - Node.js: v22.24.0
-- Started UTC: 2026-12-29T06:25:28.203Z
+- Started UTC: 2027-01-02T15:16:50.222Z
 
 ## Summary
 
 | Ported files | Clean | Failing | Statements applied | Statements failed | Baseline files |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 24 | 22 | 2 | 143 | 3 | 146 |
+| 22 | 20 | 2 | 139 | 3 | 147 |
 
-The migration ledger contained **146** rows before replay and **146** after replay.
+The migration ledger contained **147** rows before replay and **147** after replay.
 
 | Ported file | Original file | Statements | Verdict | First failure SQLSTATE |
 | --- | --- | ---: | --- | --- |
-| `140_soft_delete.sql` | `007_soft_delete.sql` | 2 | clean | — |
-| `141_login_attempts.sql` | `008_login_attempts.sql` | 4 | clean | — |
-| `142_reusable_channel_identifier.sql` | `009_reusable_channel_identifier.sql` | 2 | clean | — |
-| `143_ai_reply_reservations.sql` | `010_ai_reply_reservations.sql` | 11 | clean | — |
-| `144_ai_daily_plan_limits.sql` | `011_ai_daily_plan_limits.sql` | 2 | clean | — |
-| `145_ai_reservation_audit.sql` | `012_ai_reservation_audit.sql` | 6 | clean | — |
-| `146_ai_token_budget.sql` | `013_ai_token_budget.sql` | 2 | clean | — |
-| `147_ai_usage_admin.sql` | `014_ai_usage_admin.sql` | 8 | clean | — |
-| `148_ai_usage_safety.sql` | `015_ai_usage_safety.sql` | 8 | clean | — |
-| `149_ai_quota_review.sql` | `016_ai_quota_review.sql` | 4 | clean | — |
-| `150_durable_messaging.sql` | `017_durable_messaging.sql` | 23 | clean | — |
-| `150a_reconcile_durable_messaging.sql` | `017a_reconcile_durable_messaging.sql` | 11 | clean | — |
-| `151_messages_idempotency_key_idx.sql` | `018_messages_idempotency_key_idx.sql` | 1 | clean | — |
-| `152_messages_outbound_pending_idx.sql` | `019_messages_outbound_pending_idx.sql` | 1 | clean | — |
-| `153_messages_pending_flow_idx.sql` | `020_messages_pending_flow_idx.sql` | 1 | clean | — |
-| `154_webhook_inbox_completed_idx.sql` | `021_webhook_inbox_completed_idx.sql` | 1 | clean | — |
-| `155_messaging_recovery.sql` | `022_messaging_recovery.sql` | 13 | clean | — |
-| `156_messages_resend_lookup_idx.sql` | `023_messages_resend_lookup_idx.sql` | 1 | clean | — |
-| `157_team_audit.sql` | `024_team_audit.sql` | 12 | clean | — |
-| `158_templates_pricing.sql` | `025_templates_pricing.sql` | 17 | failing | 42P07 |
-| `159_plan_features_template_status.sql` | `026_plan_features_template_status.sql` | 2 | failing | 42704 |
-| `160_outbound_lease_heartbeat.sql` | `027_outbound_lease_heartbeat.sql` | 2 | clean | — |
-| `161_ops_aggregate_access.sql` | `028_ops_aggregate_access.sql` | 2 | clean | — |
-| `162_ops_metrics_catalogue.sql` | `029_ops_metrics_catalogue.sql` | 10 | clean | — |
+| `901_login_attempts.sql` | `008_login_attempts.sql` | 4 | clean | — |
+| `903_ai_reply_reservations.sql` | `010_ai_reply_reservations.sql` | 11 | clean | — |
+| `904_ai_daily_plan_limits.sql` | `011_ai_daily_plan_limits.sql` | 2 | clean | — |
+| `905_ai_reservation_audit.sql` | `012_ai_reservation_audit.sql` | 6 | clean | — |
+| `906_ai_token_budget.sql` | `013_ai_token_budget.sql` | 2 | clean | — |
+| `907_ai_usage_admin.sql` | `014_ai_usage_admin.sql` | 8 | clean | — |
+| `908_ai_usage_safety.sql` | `015_ai_usage_safety.sql` | 8 | clean | — |
+| `909_ai_quota_review.sql` | `016_ai_quota_review.sql` | 4 | clean | — |
+| `910_durable_messaging.sql` | `017_durable_messaging.sql` | 23 | clean | — |
+| `910a_reconcile_durable_messaging.sql` | `017a_reconcile_durable_messaging.sql` | 11 | clean | — |
+| `911_messages_idempotency_key_idx.sql` | `018_messages_idempotency_key_idx.sql` | 1 | clean | — |
+| `912_messages_outbound_pending_idx.sql` | `019_messages_outbound_pending_idx.sql` | 1 | clean | — |
+| `913_messages_pending_flow_idx.sql` | `020_messages_pending_flow_idx.sql` | 1 | clean | — |
+| `914_webhook_inbox_completed_idx.sql` | `021_webhook_inbox_completed_idx.sql` | 1 | clean | — |
+| `915_messaging_recovery.sql` | `022_messaging_recovery.sql` | 13 | clean | — |
+| `916_messages_resend_lookup_idx.sql` | `023_messages_resend_lookup_idx.sql` | 1 | clean | — |
+| `917_team_audit.sql` | `024_team_audit.sql` | 12 | clean | — |
+| `918_templates_pricing.sql` | `025_templates_pricing.sql` | 17 | failing | 42P07 |
+| `919_plan_features_template_status.sql` | `026_plan_features_template_status.sql` | 2 | failing | 42704 |
+| `920_outbound_lease_heartbeat.sql` | `027_outbound_lease_heartbeat.sql` | 2 | clean | — |
+| `921_ops_aggregate_access.sql` | `028_ops_aggregate_access.sql` | 2 | clean | — |
+| `922_ops_metrics_catalogue.sql` | `029_ops_metrics_catalogue.sql` | 10 | clean | — |
 
-## 140_soft_delete.sql
-
-Original: `007_soft_delete.sql` (007), source `3aea9dc7`. Verdict: **clean**. Statements: 2.
-
-### Statement 1 · line 1 · applied
-
-### Statement 2 · line 9 · applied
-
-## 141_login_attempts.sql
+## 901_login_attempts.sql
 
 Original: `008_login_attempts.sql` (008), source `3aea9dc7`. Verdict: **clean**. Statements: 4.
 
@@ -62,15 +52,7 @@ Original: `008_login_attempts.sql` (008), source `3aea9dc7`. Verdict: **clean**.
 
 ### Statement 4 · line 14 · applied
 
-## 142_reusable_channel_identifier.sql
-
-Original: `009_reusable_channel_identifier.sql` (009), source `3aea9dc7`. Verdict: **clean**. Statements: 2.
-
-### Statement 1 · line 1 · applied
-
-### Statement 2 · line 8 · applied
-
-## 143_ai_reply_reservations.sql
+## 903_ai_reply_reservations.sql
 
 Original: `010_ai_reply_reservations.sql` (010), source `3aea9dc7`. Verdict: **clean**. Statements: 11.
 
@@ -96,7 +78,7 @@ Original: `010_ai_reply_reservations.sql` (010), source `3aea9dc7`. Verdict: **c
 
 ### Statement 11 · line 32 · applied
 
-## 144_ai_daily_plan_limits.sql
+## 904_ai_daily_plan_limits.sql
 
 Original: `011_ai_daily_plan_limits.sql` (011), source `3aea9dc7`. Verdict: **clean**. Statements: 2.
 
@@ -104,7 +86,7 @@ Original: `011_ai_daily_plan_limits.sql` (011), source `3aea9dc7`. Verdict: **cl
 
 ### Statement 2 · line 20 · applied
 
-## 145_ai_reservation_audit.sql
+## 905_ai_reservation_audit.sql
 
 Original: `012_ai_reservation_audit.sql` (012), source `3aea9dc7`. Verdict: **clean**. Statements: 6.
 
@@ -120,7 +102,7 @@ Original: `012_ai_reservation_audit.sql` (012), source `3aea9dc7`. Verdict: **cl
 
 ### Statement 6 · line 21 · applied
 
-## 146_ai_token_budget.sql
+## 906_ai_token_budget.sql
 
 Original: `013_ai_token_budget.sql` (013), source `3aea9dc7`. Verdict: **clean**. Statements: 2.
 
@@ -128,7 +110,7 @@ Original: `013_ai_token_budget.sql` (013), source `3aea9dc7`. Verdict: **clean**
 
 ### Statement 2 · line 9 · applied
 
-## 147_ai_usage_admin.sql
+## 907_ai_usage_admin.sql
 
 Original: `014_ai_usage_admin.sql` (014), source `3aea9dc7`. Verdict: **clean**. Statements: 8.
 
@@ -148,7 +130,7 @@ Original: `014_ai_usage_admin.sql` (014), source `3aea9dc7`. Verdict: **clean**.
 
 ### Statement 8 · line 34 · applied
 
-## 148_ai_usage_safety.sql
+## 908_ai_usage_safety.sql
 
 Original: `015_ai_usage_safety.sql` (015), source `3aea9dc7`. Verdict: **clean**. Statements: 8.
 
@@ -168,7 +150,7 @@ Original: `015_ai_usage_safety.sql` (015), source `3aea9dc7`. Verdict: **clean**
 
 ### Statement 8 · line 26 · applied
 
-## 149_ai_quota_review.sql
+## 909_ai_quota_review.sql
 
 Original: `016_ai_quota_review.sql` (016), source `3aea9dc7`. Verdict: **clean**. Statements: 4.
 
@@ -180,7 +162,7 @@ Original: `016_ai_quota_review.sql` (016), source `3aea9dc7`. Verdict: **clean**
 
 ### Statement 4 · line 13 · applied
 
-## 150_durable_messaging.sql
+## 910_durable_messaging.sql
 
 Original: `017_durable_messaging.sql` (017), source `3aea9dc7`. Verdict: **clean**. Statements: 23.
 
@@ -230,7 +212,7 @@ Original: `017_durable_messaging.sql` (017), source `3aea9dc7`. Verdict: **clean
 
 ### Statement 23 · line 119 · applied
 
-## 150a_reconcile_durable_messaging.sql
+## 910a_reconcile_durable_messaging.sql
 
 Original: `017a_reconcile_durable_messaging.sql` (017a), source `3aea9dc7`. Verdict: **clean**. Statements: 11.
 
@@ -256,31 +238,31 @@ Original: `017a_reconcile_durable_messaging.sql` (017a), source `3aea9dc7`. Verd
 
 ### Statement 11 · line 74 · applied
 
-## 151_messages_idempotency_key_idx.sql
+## 911_messages_idempotency_key_idx.sql
 
 Original: `018_messages_idempotency_key_idx.sql` (018), source `3aea9dc7`. Verdict: **clean**. Statements: 1.
 
 ### Statement 1 · line 1 · applied
 
-## 152_messages_outbound_pending_idx.sql
+## 912_messages_outbound_pending_idx.sql
 
 Original: `019_messages_outbound_pending_idx.sql` (019), source `3aea9dc7`. Verdict: **clean**. Statements: 1.
 
 ### Statement 1 · line 1 · applied
 
-## 153_messages_pending_flow_idx.sql
+## 913_messages_pending_flow_idx.sql
 
 Original: `020_messages_pending_flow_idx.sql` (020), source `3aea9dc7`. Verdict: **clean**. Statements: 1.
 
 ### Statement 1 · line 1 · applied
 
-## 154_webhook_inbox_completed_idx.sql
+## 914_webhook_inbox_completed_idx.sql
 
 Original: `021_webhook_inbox_completed_idx.sql` (021), source `3aea9dc7`. Verdict: **clean**. Statements: 1.
 
 ### Statement 1 · line 1 · applied
 
-## 155_messaging_recovery.sql
+## 915_messaging_recovery.sql
 
 Original: `022_messaging_recovery.sql` (022), source `3aea9dc7`. Verdict: **clean**. Statements: 13.
 
@@ -310,13 +292,13 @@ Original: `022_messaging_recovery.sql` (022), source `3aea9dc7`. Verdict: **clea
 
 ### Statement 13 · line 57 · applied
 
-## 156_messages_resend_lookup_idx.sql
+## 916_messages_resend_lookup_idx.sql
 
 Original: `023_messages_resend_lookup_idx.sql` (023), source `3aea9dc7`. Verdict: **clean**. Statements: 1.
 
 ### Statement 1 · line 1 · applied
 
-## 157_team_audit.sql
+## 917_team_audit.sql
 
 Original: `024_team_audit.sql` (024), source `3aea9dc7`. Verdict: **clean**. Statements: 12.
 
@@ -344,7 +326,7 @@ Original: `024_team_audit.sql` (024), source `3aea9dc7`. Verdict: **clean**. Sta
 
 ### Statement 12 · line 38 · applied
 
-## 158_templates_pricing.sql
+## 918_templates_pricing.sql
 
 Original: `025_templates_pricing.sql` (025), source `3aea9dc7`. Verdict: **failing**. Statements: 17.
 
@@ -358,7 +340,7 @@ Original: `025_templates_pricing.sql` (025), source `3aea9dc7`. Verdict: **faili
 -- Original file: apps/api/src/database/migrations/025_templates_pricing.sql
 -- Original number: 025
 -- Source commit: 3aea9dc7 (main)
--- Ported number: 158. Body below is byte-identical to the original.
+-- Ported number: 918. Body below is byte-identical to the original.
 
 CREATE TABLE whatsapp_templates (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -414,7 +396,7 @@ CREATE POLICY tenant_isolation ON whatsapp_templates USING
 
 ### Statement 17 · line 51 · applied
 
-## 159_plan_features_template_status.sql
+## 919_plan_features_template_status.sql
 
 Original: `026_plan_features_template_status.sql` (026), source `3aea9dc7`. Verdict: **failing**. Statements: 2.
 
@@ -433,7 +415,7 @@ ALTER TABLE whatsapp_templates
   ADD COLUMN provider_status text;
 ```
 
-## 160_outbound_lease_heartbeat.sql
+## 920_outbound_lease_heartbeat.sql
 
 Original: `027_outbound_lease_heartbeat.sql` (027), source `3aea9dc7`. Verdict: **clean**. Statements: 2.
 
@@ -441,7 +423,7 @@ Original: `027_outbound_lease_heartbeat.sql` (027), source `3aea9dc7`. Verdict: 
 
 ### Statement 2 · line 9 · applied
 
-## 161_ops_aggregate_access.sql
+## 921_ops_aggregate_access.sql
 
 Original: `028_ops_aggregate_access.sql` (028), source `3aea9dc7`. Verdict: **clean**. Statements: 2.
 
@@ -449,7 +431,7 @@ Original: `028_ops_aggregate_access.sql` (028), source `3aea9dc7`. Verdict: **cl
 
 ### Statement 2 · line 19 · applied
 
-## 162_ops_metrics_catalogue.sql
+## 922_ops_metrics_catalogue.sql
 
 Original: `029_ops_metrics_catalogue.sql` (029), source `3aea9dc7`. Verdict: **clean**. Statements: 10.
 
