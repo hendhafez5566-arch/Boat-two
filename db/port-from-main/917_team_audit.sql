@@ -2,7 +2,7 @@
 -- Original file: apps/api/src/database/migrations/024_team_audit.sql
 -- Original number: 024
 -- Source commit: 3aea9dc7 (main)
--- Ported number: 157. Body below is byte-identical to the original.
+-- Ported number: 917. Body below is byte-identical to the original.
 
 ALTER TABLE invitations ADD COLUMN revoked_at timestamptz;
 WITH duplicates AS (

@@ -2,7 +2,7 @@
 -- Original file: apps/api/src/database/migrations/011_ai_daily_plan_limits.sql
 -- Original number: 011
 -- Source commit: 3aea9dc7 (main)
--- Ported number: 144. Body below is byte-identical to the original.
+-- Ported number: 904. Body below is byte-identical to the original.
 
 WITH defaults AS (
   SELECT id, GREATEST(50, CEIL(COALESCE((limits->>'ai_credits')::numeric, 0) / 10))::int AS daily,

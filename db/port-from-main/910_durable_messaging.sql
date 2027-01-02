@@ -2,7 +2,7 @@
 -- Original file: apps/api/src/database/migrations/017_durable_messaging.sql
 -- Original number: 017
 -- Source commit: 3aea9dc7 (main)
--- Ported number: 150. Body below is byte-identical to the original.
+-- Ported number: 910. Body below is byte-identical to the original.
 
 CREATE TABLE webhook_inbox (
   id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,

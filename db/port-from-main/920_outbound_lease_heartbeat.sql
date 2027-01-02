@@ -2,7 +2,7 @@
 -- Original file: apps/api/src/database/migrations/027_outbound_lease_heartbeat.sql
 -- Original number: 027
 -- Source commit: 3aea9dc7 (main)
--- Ported number: 160. Body below is byte-identical to the original.
+-- Ported number: 920. Body below is byte-identical to the original.
 
 ALTER TABLE public.messages ADD COLUMN dispatch_lease_until timestamptz;
 

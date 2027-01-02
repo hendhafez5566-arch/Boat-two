@@ -27,6 +27,7 @@ jobs:
           --health-cmd "pg_isready -U postgres -d boat_replay"
           --health-interval 5s --health-timeout 5s --health-retries 10
     env:
+      REPLAY_BASE_REF: ${{ github.base_ref }}
       NEXT_PUBLIC_API_URL: https://api.invalid
       DATABASE_URL: postgres://test:test@localhost/test
       REDIS_URL: redis://localhost:6379

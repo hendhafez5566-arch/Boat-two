@@ -2,7 +2,7 @@
 -- Original file: apps/api/src/database/migrations/016_ai_quota_review.sql
 -- Original number: 016
 -- Source commit: 3aea9dc7 (main)
--- Ported number: 149. Body below is byte-identical to the original.
+-- Ported number: 909. Body below is byte-identical to the original.
 
 ALTER TABLE ai_usage_correction_audit
   ADD COLUMN action text NOT NULL DEFAULT 'correction' CHECK (action IN ('correction', 'unblock')),

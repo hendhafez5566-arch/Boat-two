@@ -2,7 +2,7 @@
 -- Original file: apps/api/src/database/migrations/025_templates_pricing.sql
 -- Original number: 025
 -- Source commit: 3aea9dc7 (main)
--- Ported number: 158. Body below is byte-identical to the original.
+-- Ported number: 918. Body below is byte-identical to the original.
 
 CREATE TABLE whatsapp_templates (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
