@@ -75,6 +75,7 @@ test('archive preserves history, tenant isolation, lookup privileges and reusabl
         } });
       }),
     };
+    await pg.exec('ALTER TABLE channels ADD COLUMN waba_id text');
     const counts: number[] = [];
     const channels = new ChannelsService(db as never, {
       assertWithinLimit: (_c: unknown, type: string, count: number) => {

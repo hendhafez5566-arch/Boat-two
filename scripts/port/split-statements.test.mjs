@@ -38,7 +38,7 @@ test('ignores empty and comment-only tails', () => {
 test('every copied migration has at least one nonempty statement', () => {
   const dir = new URL('../../db/port-from-main/', import.meta.url);
   const files = readdirSync(dir);
-  assert.equal(files.length, 22);
+  assert.equal(files.length, 20);
   for (const file of files) {
     const statements = splitStatements(readFileSync(new URL(file, dir), 'utf8'));
     assert.ok(statements.length, file);

@@ -15,6 +15,7 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     EXTERNAL_DELIVERY_ENABLED: 'true',
     META_APP_ID: '500',
   });
+  const { syncWhatsAppTemplate } = await import('./whatsapp-template-sync');
   const { TemplatesController } = await import('./templates.controller');
   const { WhatsAppTemplateSyncWorker } = await import('./whatsapp-template-sync.worker');
   const pg = new PGlite();
@@ -22,9 +23,11 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
   const b = '22222222-2222-4222-8222-222222222222';
   const channel = '33333333-3333-4333-8333-333333333333';
   const foreign = '44444444-4444-4444-8444-444444444444';
-  const owner = { user: { tenantId: a, role: 'owner' } } as AuthedRequest;
+  const owner = { user: { tenantId: a, userId: a, role: 'owner' } } as AuthedRequest;
   const other = { user: { tenantId: b, role: 'admin' } } as AuthedRequest;
   await pg.exec(`CREATE ROLE app_user; CREATE TABLE tenants(id uuid PRIMARY KEY);
+    CREATE TABLE plans(id uuid PRIMARY KEY, price_cents int, limits jsonb);
+    CREATE TABLE subscriptions(plan_id uuid, status text, current_period_end timestamptz);
     CREATE TABLE channels(id uuid PRIMARY KEY, tenant_id uuid NOT NULL, type text, status text, name text, settings jsonb, credentials_enc text,deleted_at timestamptz);
     INSERT INTO tenants VALUES ('${a}'), ('${b}');
     INSERT INTO channels VALUES ('${channel}','${a}','whatsapp','active','Test', '{}','encrypted'),
@@ -42,6 +45,8 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     '128_template_history.sql',
     '129_whatsapp_template_sync.sql',
     '130_template_sync_failures.sql',
+    '141_whatsapp_template_approval.sql',
+    '142_subscription_limits_snapshot.sql',
   ]) {
     const schema = readFileSync(resolve(__dirname, '../database/migrations', name), 'utf8');
     await pg.exec(name.startsWith('011') ? schema.split('ALTER TABLE domain_events')[0] : schema);
@@ -103,6 +108,7 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     body: 'حجز {{1}} مؤكد.',
     examples: ['QA-47'],
   };
+  let targetedStatus = 'PAUSED';
   let providerQuality = 'RED';
   let pagedRefresh = false;
   let providerUnavailable = false;
@@ -114,6 +120,12 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     if (input.includes('/upload:abc')) return Response.json({ h: '2:synthetic-media-reference' });
     if (init?.method === 'POST') return Response.json({ id: '991' });
     if (providerUnavailable) return Response.json({ error: { message: 'Synthetic provider details' } }, { status: 503 });
+    if (new URL(input).searchParams.get('name') === 'targeted') return Response.json({
+      data: [{
+        id: '994', name: 'targeted', language: 'ar', category: 'UTILITY', status: targetedStatus,
+        rejected_reason: 'synthetic '.repeat(100), components: [{ type: 'BODY', text: 'Provider text' }],
+      }],
+    });
     const after = new URL(input).searchParams.get('after');
     if (pagedRefresh && !after) return Response.json({
       data: [], paging: { next: 'https://example.test/ignored', cursors: { after: 'worker-page' } },
@@ -316,6 +328,29 @@ test('template drafts isolate tenants and remain recoverable without resubmittin
     );
     assert.equal(new Headers(calls.at(-1)?.headers).get('file_offset'), '0');
   } finally {
-    await pg.close();
+    const syncTarget = () => syncWhatsAppTemplate(
+    db, a, channel, { wabaId: '900', accessToken: 'synthetic-token' }, 'targeted', 'ar',
+  );
+  const readTarget = async () => (await pg.query<{
+    status: string; provider_status: string; revision: number;
+    decided_at: Date; last_synced_at: Date; rejection_reason: string;
+  }>("SELECT status,provider_status,revision,decided_at,last_synced_at,rejection_reason FROM whatsapp_templates WHERE name='targeted'")).rows[0];
+  assert.equal(await syncTarget(), true);
+  const paused = await readTarget();
+  assert.equal(paused.status, 'PAUSED');
+  assert.equal(paused.rejection_reason, 'synthetic '.repeat(100));
+  assert.ok(paused.last_synced_at);
+  assert.ok(paused.decided_at);
+  assert.equal(await syncTarget(), true);
+  assert.deepEqual(await readTarget(), paused);
+  targetedStatus = 'SOMETHING_NEW';
+  assert.equal(await syncTarget(), true);
+  const unknown = await readTarget();
+  assert.equal(unknown.status, 'UNKNOWN');
+  assert.equal(unknown.provider_status, 'SOMETHING_NEW');
+  assert.equal(unknown.revision, paused.revision + 1);
+  assert.deepEqual(unknown.decided_at, paused.decided_at);
+
+  await pg.close();
   }
 });
