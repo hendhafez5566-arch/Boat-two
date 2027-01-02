@@ -66,8 +66,10 @@ export class WhatsAppTemplateSyncWorker implements OnModuleInit, OnModuleDestroy
     let delayMinutes = 360;
     let completed = false;
     let failed = false;
+    let wabaId: string | undefined;
     try {
       const credentials = this.channels.credentials(channel);
+      wabaId = credentials.wabaId;
       if (credentials.wabaId && credentials.accessToken) {
         const result = await syncWhatsAppTemplates(
           this.db, tenantId, id, credentials, channel.template_sync_cursor ?? undefined, 1,
@@ -85,11 +87,14 @@ export class WhatsAppTemplateSyncWorker implements OnModuleInit, OnModuleDestroy
 
     await this.db.withTenant(tenantId, (client) => client.query(
       `UPDATE channels SET template_sync_lease=NULL, template_sync_cursor=$3,
+          waba_id=CASE WHEN waba_id IS NULL AND credentials_enc IS NOT DISTINCT FROM $9
+                           AND deleted_at IS NULL AND $8 ~ '^[0-9]{1,32}$'
+                       THEN $8 ELSE waba_id END,
           template_sync_due_at=now()+$4::int*interval '1 minute',
           template_sync_completed_at=CASE WHEN $6 THEN now() ELSE template_sync_completed_at END,
           template_sync_failed_at=CASE WHEN $7 THEN now() WHEN $6 THEN NULL ELSE template_sync_failed_at END
         WHERE id=$1 AND tenant_id=$5 AND template_sync_lease=$2`,
-      [id, lease, cursor, delayMinutes, tenantId, completed, failed],
+      [id, lease, cursor, delayMinutes, tenantId, completed, failed, wabaId ?? null, channel.credentials_enc],
     ));
   }
 }

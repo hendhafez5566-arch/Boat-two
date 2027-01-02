@@ -1,19 +1,19 @@
 # Migration replay report
 
-- Design branch commit: 65ee645c0b754967a692aaf3aad929824f1eac22
+- Design branch commit: db05d797174da76d1c1a7ada2435b33a5c1aca12
 - Source main commit: 3aea9dc753fcabf03d407b149e24fb006a52fa34
-- Scratch database: boat_migration_replay_65ee645_3206_1798903010303
+- Scratch database: boat_migration_replay_db05d79_2713_1798923798123
 - PostgreSQL: 16.16 (Debian 16.16-1.pgdg13+1)
 - Node.js: v22.24.0
-- Started UTC: 2027-01-02T15:16:50.222Z
+- Started UTC: 2027-01-02T21:03:18.014Z
 
 ## Summary
 
 | Ported files | Clean | Failing | Statements applied | Statements failed | Baseline files |
 | ---: | ---: | ---: | ---: | ---: | ---: |
-| 22 | 20 | 2 | 139 | 3 | 147 |
+| 20 | 20 | 0 | 123 | 0 | 149 |
 
-The migration ledger contained **147** rows before replay and **147** after replay.
+The migration ledger contained **149** rows before replay and **149** after replay.
 
 | Ported file | Original file | Statements | Verdict | First failure SQLSTATE |
 | --- | --- | ---: | --- | --- |
@@ -34,8 +34,6 @@ The migration ledger contained **147** rows before replay and **147** after repl
 | `915_messaging_recovery.sql` | `022_messaging_recovery.sql` | 13 | clean | — |
 | `916_messages_resend_lookup_idx.sql` | `023_messages_resend_lookup_idx.sql` | 1 | clean | — |
 | `917_team_audit.sql` | `024_team_audit.sql` | 12 | clean | — |
-| `918_templates_pricing.sql` | `025_templates_pricing.sql` | 17 | failing | 42P07 |
-| `919_plan_features_template_status.sql` | `026_plan_features_template_status.sql` | 2 | failing | 42704 |
 | `920_outbound_lease_heartbeat.sql` | `027_outbound_lease_heartbeat.sql` | 2 | clean | — |
 | `921_ops_aggregate_access.sql` | `028_ops_aggregate_access.sql` | 2 | clean | — |
 | `922_ops_metrics_catalogue.sql` | `029_ops_metrics_catalogue.sql` | 10 | clean | — |
@@ -325,95 +323,6 @@ Original: `024_team_audit.sql` (024), source `3aea9dc7`. Verdict: **clean**. Sta
 ### Statement 11 · line 36 · applied
 
 ### Statement 12 · line 38 · applied
-
-## 918_templates_pricing.sql
-
-Original: `025_templates_pricing.sql` (025), source `3aea9dc7`. Verdict: **failing**. Statements: 17.
-
-### Statement 1 · line 1 · failed
-
-- SQLSTATE: `42P07`
-- Message: relation "whatsapp_templates" already exists
-
-```sql
--- Ported from main. Not applied anywhere yet.
--- Original file: apps/api/src/database/migrations/025_templates_pricing.sql
--- Original number: 025
--- Source commit: 3aea9dc7 (main)
--- Ported number: 918. Body below is byte-identical to the original.
-
-CREATE TABLE whatsapp_templates (
-  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-  tenant_id uuid NOT NULL REFERENCES tenants(id) ON DELETE CASCADE,
-  channel_id uuid NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
-  name text NOT NULL, language text NOT NULL, category text NOT NULL,
-  components jsonb NOT NULL, variable_examples jsonb NOT NULL DEFAULT '{}',
-  status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','pending','approved','rejected','paused','disabled')),
-  meta_template_id text, rejected_reason text, submitted_at timestamptz,
-  decided_at timestamptz, last_synced_at timestamptz, created_by uuid,
-  updated_at timestamptz NOT NULL DEFAULT now(),
-  UNIQUE (channel_id, name, language)
-);
-```
-
-### Statement 2 · line 19 · applied
-
-### Statement 3 · line 27 · applied
-
-### Statement 4 · line 28 · applied
-
-### Statement 5 · line 29 · applied
-
-### Statement 6 · line 30 · applied
-
-### Statement 7 · line 31 · failed
-
-- SQLSTATE: `42710`
-- Message: policy "tenant_isolation" for table "whatsapp_templates" already exists
-
-```sql
-CREATE POLICY tenant_isolation ON whatsapp_templates USING
- (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::uuid);
-```
-
-### Statement 8 · line 33 · applied
-
-### Statement 9 · line 35 · applied
-
-### Statement 10 · line 36 · applied
-
-### Statement 11 · line 37 · applied
-
-### Statement 12 · line 38 · applied
-
-### Statement 13 · line 39 · applied
-
-### Statement 14 · line 40 · applied
-
-### Statement 15 · line 44 · applied
-
-### Statement 16 · line 50 · applied
-
-### Statement 17 · line 51 · applied
-
-## 919_plan_features_template_status.sql
-
-Original: `026_plan_features_template_status.sql` (026), source `3aea9dc7`. Verdict: **failing**. Statements: 2.
-
-### Statement 1 · line 1 · applied
-
-### Statement 2 · line 11 · failed
-
-- SQLSTATE: `42704`
-- Message: constraint "whatsapp_templates_status_check" of relation "whatsapp_templates" does not exist
-
-```sql
-ALTER TABLE whatsapp_templates
-  DROP CONSTRAINT whatsapp_templates_status_check,
-  ADD CONSTRAINT whatsapp_templates_status_check
-    CHECK (status IN ('draft','pending','approved','rejected','paused','disabled','in_appeal','limit_exceeded','unknown')),
-  ADD COLUMN provider_status text;
-```
 
 ## 920_outbound_lease_heartbeat.sql
 

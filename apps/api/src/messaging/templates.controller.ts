@@ -1,3 +1,4 @@
+import { PROVIDER_TEMPLATE_STATUS } from './template-status';
 import { carouselFormat, TemplateComponent } from './template-contract';
 import { templateBinding } from './template-bindings';
 import { parseTemplateDraft } from './template-draft';
@@ -71,7 +72,7 @@ export class TemplatesController {
       async (c) =>
         (
           await c.query(
-            `SELECT t.*,CASE WHEN t.category<>'AUTHENTICATION' AND ch.settings->'templateParameters'->(t.id::text)->>'body'=t.body THEN ch.settings->'templateParameters'->(t.id::text)->'parameters' ELSE NULL END AS parameter_settings FROM whatsapp_templates t JOIN channels ch ON ch.id=t.channel_id AND ch.tenant_id=t.tenant_id WHERE t.channel_id=$1 ORDER BY t.updated_at DESC`,
+            `SELECT t.*,CASE WHEN t.supported THEN NULL ELSE 'TEMPLATE_UNSUPPORTED_DEFINITION' END AS send_block_reason,CASE WHEN t.category<>'AUTHENTICATION' AND ch.settings->'templateParameters'->(t.id::text)->>'body'=t.body THEN ch.settings->'templateParameters'->(t.id::text)->'parameters' ELSE NULL END AS parameter_settings FROM whatsapp_templates t JOIN channels ch ON ch.id=t.channel_id AND ch.tenant_id=t.tenant_id WHERE t.channel_id=$1 ORDER BY t.updated_at DESC`,
             [id],
           )
         ).rows,
@@ -399,10 +400,10 @@ export class TemplatesController {
     const b = parseTemplateDraft(body);
     const result = await this.db.withTenant(r.user.tenantId, (c) =>
       c.query(
-        `INSERT INTO whatsapp_templates(tenant_id,channel_id,name,language,category,body,examples,components)
-         VALUES($1,$2,$3,$4,$5,$6,$7,$8) ON CONFLICT(channel_id,name,language) DO NOTHING RETURNING *`,
+        `INSERT INTO whatsapp_templates(tenant_id,channel_id,name,language,category,body,examples,components,created_by)
+         VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9) ON CONFLICT(channel_id,name,language) DO NOTHING RETURNING *`,
         [r.user.tenantId, id, b.name, b.language, b.category, b.body,
-          JSON.stringify(b.examples), JSON.stringify(b.components)],
+          JSON.stringify(b.examples), JSON.stringify(b.components), r.user.userId],
       ),
     );
     if (!result.rowCount) throw new ConflictException('A template already uses this name and language');
@@ -545,6 +546,15 @@ export class TemplatesController {
         'External provider access is disabled by the environment operator',
       );
   }
+  private async backfillWabaId(tenantId: string, id: string, wabaId: string, credentials: string | null) {
+    await this.db.withTenant(tenantId, (c) => c.query(
+      `UPDATE channels SET waba_id=$3
+       WHERE id=$1 AND tenant_id=$2 AND type='whatsapp' AND deleted_at IS NULL
+         AND waba_id IS NULL AND credentials_enc IS NOT DISTINCT FROM $4 AND $3 ~ '^[0-9]{1,32}$'`,
+      [id, tenantId, wabaId, credentials],
+    ));
+  }
+
   @Post('sync') async sync(
     @Req() r: AuthedRequest,
     @Param('channelId', ParseUUIDPipe) id: string,
@@ -555,6 +565,7 @@ export class TemplatesController {
     const creds = this.channels.credentials(ch);
     if (!creds.wabaId)
       throw new BadRequestException('Reconnect this channel with its WhatsApp Business Account ID');
+    await this.backfillWabaId(r.user.tenantId, id, creds.wabaId, ch.credentials_enc);
     const initialCursor = parse(z.string().min(1).max(4096).optional(), cursor);
     const result = await syncWhatsAppTemplates(this.db, r.user.tenantId, id, creds, initialCursor);
     // Only a successfully completed provider sync advances the durable manual timestamp.
@@ -579,6 +590,7 @@ export class TemplatesController {
     this.requireExternal(channelId);
     const creds = this.channels.credentials(ch);
     if (!creds.wabaId) throw new BadRequestException('WABA ID required');
+    await this.backfillWabaId(r.user.tenantId, channelId, creds.wabaId, ch.credentials_enc);
     // Durable claim prevents double submission and freezes edits across replicas.
     const template = await this.db.withTenant(r.user.tenantId, async (c) => {
       const row = (
@@ -622,8 +634,8 @@ export class TemplatesController {
       if (typeof result.id !== 'string' || !result.id) throw new Error('Missing provider evidence');
       await this.db.withTenant(r.user.tenantId, (c) =>
         c.query(
-          "UPDATE whatsapp_templates SET provider_id=$2,status='PENDING',updated_at=now() WHERE id=$1 AND status='SUBMITTING' AND revision=$3",
-          [id, result.id, template.revision + 1],
+          "UPDATE whatsapp_templates SET provider_id=$2,status=$4,submitted_at=now(),updated_at=now() WHERE id=$1 AND status='SUBMITTING' AND revision=$3",
+          [id, result.id, template.revision + 1, PROVIDER_TEMPLATE_STATUS.pending],
         ),
       );
     } catch {
@@ -637,6 +649,6 @@ export class TemplatesController {
         'Submission outcome requires provider synchronization; automatic retry is disabled',
       );
     }
-    return { submitted: true, status: 'PENDING' };
+    return { submitted: true, status: PROVIDER_TEMPLATE_STATUS.pending };
   }
 }

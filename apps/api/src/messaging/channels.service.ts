@@ -513,10 +513,32 @@ export class ChannelsService {
     }
   }
 
+  private async verifyWhatsAppPhone(wabaId: string, phoneNumberId: string, accessToken: string) {
+    if (!/^[0-9]{1,32}$/.test(wabaId)) throw new BadRequestException('Invalid WABA ID');
+    const response = await fetch(
+      `${GRAPH}/${encodeURIComponent(wabaId)}/phone_numbers?fields=id&limit=100`,
+      {
+        headers: { Authorization: `Bearer ${accessToken}` },
+        signal: AbortSignal.timeout(10000),
+        redirect: 'error',
+      },
+    );
+    const data = (await response.json()) as { data?: { id?: string }[] };
+    if (
+      !response.ok ||
+      !Array.isArray(data.data) ||
+      !data.data.some((p) => p.id === phoneNumberId)
+    )
+      throw new BadRequestException(
+        'Meta token must have access to this exact phone number and WABA',
+      );
+  }
+
   async create(tenantId: string, input: CreateChannelInput) {
     let externalId: string;
     let credentialsEnc: string | null = null;
     let settings: Record<string, unknown> = {};
+    let wabaId: string | null = null;
 
     switch (input.type) {
       case 'telegram':
@@ -532,6 +554,10 @@ export class ChannelsService {
         break;
       case 'whatsapp':
         externalId = input.credentials.phoneNumberId;
+        if (input.credentials.wabaId) {
+          await this.verifyWhatsAppPhone(input.credentials.wabaId, externalId, input.credentials.accessToken);
+          wabaId = input.credentials.wabaId;
+        }
         credentialsEnc = this.crypto.encrypt(input.credentials);
         break;
       case 'facebook':
@@ -552,9 +578,9 @@ export class ChannelsService {
         if (input.type === 'facebook' || input.type === 'instagram')
           await this.plans.assertWithinLimit(c,'social_accounts',await marketingCounter(c,'social_accounts'));
         const r = await c.query(
-          `INSERT INTO channels (tenant_id, type, name, external_id, credentials_enc, settings)
-           VALUES ($1, $2, $3, $4, $5, $6) RETURNING ${PUBLIC_COLS}`,
-          [tenantId, input.type, input.name, externalId, credentialsEnc, JSON.stringify(settings)],
+          `INSERT INTO channels (tenant_id, type, name, external_id, credentials_enc, settings, waba_id)
+           VALUES ($1, $2, $3, $4, $5, $6, $7) RETURNING ${PUBLIC_COLS}`,
+          [tenantId, input.type, input.name, externalId, credentialsEnc, JSON.stringify(settings), wabaId],
         );
         return this.view(r.rows[0]);
       });
@@ -732,22 +758,7 @@ export class ChannelsService {
           throw new BadRequestException('WABA ID required to verify the same phone number');
         if (credentials.wabaId && accountId !== credentials.wabaId)
           throw new BadRequestException('Token refresh cannot change the connected WABA');
-        const response = await fetch(
-          `${GRAPH}/${encodeURIComponent(accountId)}/phone_numbers?fields=id&limit=100`,
-          {
-            headers: { Authorization: `Bearer ${accessToken}` },
-            signal: AbortSignal.timeout(10000),
-          },
-        );
-        const data = (await response.json()) as { data?: { id?: string }[] };
-        if (
-          !response.ok ||
-          !Array.isArray(data.data) ||
-          !data.data.some((p) => p.id === row.external_id)
-        )
-          throw new BadRequestException(
-            'Meta token must have access to this exact phone number and WABA',
-          );
+        await this.verifyWhatsAppPhone(accountId, row.external_id, accessToken);
       }
       if (
         row.type === 'telegram' &&
@@ -764,11 +775,12 @@ export class ChannelsService {
       ] = accessToken;
       if (row.type === 'whatsapp' && wabaId) credentials.wabaId = wabaId;
       await c.query(
-        "UPDATE channels SET credentials_enc=$2,status='active',settings=(settings-'connectionHealth'-'metaAuthorization'-'providerDisplayPhone'-'providerPhoneCheckedAt') || $3::jsonb WHERE id=$1 AND deleted_at IS NULL",
+        "UPDATE channels SET credentials_enc=$2,waba_id=$4,status='active',settings=(settings-'connectionHealth'-'metaAuthorization'-'providerDisplayPhone'-'providerPhoneCheckedAt') || $3::jsonb WHERE id=$1 AND deleted_at IS NULL",
         [
           id,
           this.crypto.encrypt(credentials),
           JSON.stringify(authorization ? { metaAuthorization: authorization } : {}),
+          row.type === 'whatsapp' ? credentials.wabaId : null,
         ],
       );
       return { saved: true, verified: false };

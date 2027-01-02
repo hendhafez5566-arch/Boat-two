@@ -40,9 +40,9 @@ async function guards() {
   const files = (await readdir(portDirectory, { withFileTypes: true })).sort((a, b) =>
     a.name < b.name ? -1 : a.name > b.name ? 1 : 0,
   );
-  if (files.length !== 22 || files.some((entry) => !entry.isFile() || !/^\d{3}a?_[a-z0-9_]+\.sql$/.test(entry.name) ||
+  if (files.length !== 20 || files.some((entry) => !entry.isFile() || !/^\d{3}a?_[a-z0-9_]+\.sql$/.test(entry.name) ||
     Number(entry.name.slice(0, 3)) < 900)) {
-    throw new Error('Port directory must contain exactly 22 regular, numbered SQL files');
+    throw new Error('Port directory must contain exactly 20 regular, numbered SQL files');
   }
 
   const portable = [];
